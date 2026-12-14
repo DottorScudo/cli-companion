@@ -15,6 +15,7 @@ mod milestones;
 mod replan;
 
 use super::history::Events;
+use super::links::TaskLinks;
 use super::model::{Project, ProjectAuthor, ProjectEvent};
 use super::ops::ProjectOp;
 use crate::validate::{ErrorCode, ValidationError};
@@ -36,12 +37,14 @@ pub struct Applied {
     pub events: Vec<ProjectEvent>,
 }
 
-/// Applica `ops` in ordine a una copia di `project`. Un errore porta l'indice
-/// dell'operazione (`operations[i]: ...`).
+/// Applica `ops` in ordine a una copia di `project`. `links` sono i task della
+/// board collegati agli obiettivi (servono alla regola di rimozione). Un errore
+/// porta l'indice dell'operazione (`operations[i]: ...`).
 pub fn apply_ops(
     project: &Project,
     ops: &[ProjectOp],
     author: &ProjectAuthor,
+    links: &TaskLinks,
     now: i64,
 ) -> Result<Applied, ValidationError> {
     if ops.is_empty() {
@@ -53,7 +56,7 @@ pub fn apply_ops(
     let mut next = project.clone();
     let mut events = Events::new(author, now);
     for (index, op) in ops.iter().enumerate() {
-        apply_op(&mut next, op, &mut events).map_err(|e| e.in_operation(index))?;
+        apply_op(&mut next, op, links, &mut events).map_err(|e| e.in_operation(index))?;
     }
     Ok(Applied { project: next, events: events.into_vec() })
 }
@@ -64,15 +67,16 @@ pub fn apply_one(
     project: &Project,
     op: &ProjectOp,
     author: &ProjectAuthor,
+    links: &TaskLinks,
     now: i64,
 ) -> Result<Applied, ValidationError> {
     let mut next = project.clone();
     let mut events = Events::new(author, now);
-    apply_op(&mut next, op, &mut events)?;
+    apply_op(&mut next, op, links, &mut events)?;
     Ok(Applied { project: next, events: events.into_vec() })
 }
 
-fn apply_op(p: &mut Project, op: &ProjectOp, ev: &mut Events) -> Result<(), ValidationError> {
+fn apply_op(p: &mut Project, op: &ProjectOp, links: &TaskLinks, ev: &mut Events) -> Result<(), ValidationError> {
     match op {
         ProjectOp::CreateMilestone { id, title, description, target_date } => {
             milestones::create(p, ev, milestones::NewMilestone { id, title, description, target_date })
@@ -85,7 +89,7 @@ fn apply_op(p: &mut Project, op: &ProjectOp, ev: &mut Events) -> Result<(), Vali
             goals::create(p, ev, goals::NewGoal { id, title, description, milestone }, replan.as_ref())
         }
         ProjectOp::UpdateGoal { id, set, replan } => goals::update(p, ev, id, set, replan.as_ref()),
-        ProjectOp::RemoveGoal { id, replan } => goals::remove(p, ev, id, replan.as_ref()),
+        ProjectOp::RemoveGoal { id, replan } => goals::remove(p, ev, links, id, replan.as_ref()),
         ProjectOp::CreateBacklogItem { id, kind, title, body, goal, state } => {
             backlog::create(p, ev, backlog::NewItem { id, kind: *kind, title, body, goal, state: *state })
         }

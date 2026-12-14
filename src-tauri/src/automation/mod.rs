@@ -63,6 +63,7 @@ mod hooks;
 mod host;
 mod planner;
 mod process;
+mod project;
 mod questions;
 mod registry;
 mod review;
@@ -82,7 +83,7 @@ use auth::authenticate;
 pub use auth::SessionCredential;
 use auth::SessionKeys;
 pub use bridge::{
-    answer_question, board_views, decide_hub_proposal, defer, flush_on_exit, handle_rpc, hub_board_set,
+    answer_question, board_views, decide_hub_proposal, defer, flush_on_exit, goal_tasks, handle_rpc, hub_board_set,
     hub_task_action, hub_task_move, hub_task_update, hub_task_update_check, load_boards, on_hook_event,
     queue_hub_plan_task, user_input, IpcBridge,
 };
@@ -96,7 +97,7 @@ pub use questions::ASK_USER_SENT;
 use registry::MAX_TRACKED_WORKERS;
 pub(crate) use registry::TASK_UNASSIGNED;
 pub use registry::{Completion, Effect, Notice, Registry};
-pub use roles::{Method, Role};
+pub use roles::{Gate, Gates, Method, Role};
 pub use state::AutomationState;
 use worker::Worker;
 pub(crate) use worker::WorkerEnv;

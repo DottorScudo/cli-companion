@@ -5,7 +5,8 @@
 //! e' una richiesta RPC al listener dell'app (stesso socket delle notifiche,
 //! vedi `ipc::rpc_call`).
 //!
-//! L'insieme dei tool dipende dal ruolo (`whoami`): un worker legge il task e
+//! L'insieme dei tool dipende dal ruolo e dagli interruttori accesi (Agents
+//! HUB, Progetto del workspace), tutti da `whoami`: un worker legge il task e
 //! riferisce l'esito, un revisore (worker di un task di revisione) verifica il
 //! risultato integrato e puo' proporre task di correzione; una sessione normale
 //! (Intake compreso) propone task e consulta la coda. Fuori da cli-companion
@@ -116,13 +117,13 @@ pub fn handle_message(server: &Server, msg: &Value, backend: &dyn Backend) -> Op
                     "protocolVersion": version,
                     "capabilities": { "tools": { "listChanged": true } },
                     "serverInfo": { "name": "cli-companion", "version": env!("CARGO_PKG_VERSION") },
-                    "instructions": instructions(role, server.workspace().as_deref(), server.hub()),
+                    "instructions": instructions(role, server.workspace().as_deref(), server.gates()),
                 }),
             )
         }
         "ping" => ok_response(id, json!({})),
         "tools/list" => {
-            let tools = server.role(backend).map(|role| tools_for(role, server.hub())).unwrap_or_default();
+            let tools = server.role(backend).map(|role| tools_for(role, server.gates())).unwrap_or_default();
             server.tools_listed(tools.is_empty());
             ok_response(id, json!({ "tools": tools }))
         }
@@ -149,7 +150,7 @@ fn call_tool(server: &Server, params: &Value, backend: &dyn Backend) -> Value {
     let Some(name) = params.get("name").and_then(Value::as_str) else {
         return tool_result("the tool name is missing".to_string(), true);
     };
-    if !tools_for(role, server.hub()).iter().any(|t| t["name"] == name) {
+    if !tools_for(role, server.gates()).iter().any(|t| t["name"] == name) {
         return tool_result(format!("unknown tool, or not available for this session: {name}"), true);
     }
     let args = match params.get("arguments") {

@@ -7,6 +7,7 @@ use super::*;
 use crate::agents::{self, AutomationRequest, AutomationStart};
 use crate::bots::AgentBot;
 use crate::platform::{Target, TargetKind};
+use crate::project::{Project, ProposalRequest};
 use crate::schedule::{Schedule, ScheduleState};
 use crate::user_skills::targets;
 use crate::workspaces::{SettingsPatch, WorkspaceStore};
@@ -131,6 +132,14 @@ pub trait Host: Clone + Send + 'static {
     /// Prontezza fresca di `agent` nel target di `ws`; aggiorna quella nota.
     /// BLOCCANTE (lancia processi): mai sotto un lock.
     fn probe_agent(&self, ws: &Workspace, agent: &str) -> Readiness;
+    /// Il Progetto del workspace com'e' ora (vuoto se non c'e' ancora un file;
+    /// si legge anche spento). La prima volta legge il disco: mai sotto il lock
+    /// del registro.
+    fn project(&self, ws_id: &str) -> Result<Project, String>;
+    /// Registra o sostituisce una proposta di modifica del Progetto, validata
+    /// sullo stato corrente; ritorna il suo id. Rifiutata con il Progetto
+    /// spento. Errori in inglese (li legge il modello). Mai sotto il lock del registro.
+    fn submit_project_proposal(&self, ws_id: &str, request: ProposalRequest) -> Result<String, String>;
 }
 
 /// Timer di `Host::defer`: un solo thread con coda a priorita' al posto di un
@@ -440,6 +449,14 @@ impl Host for TauriHost {
 
     fn agent_bots(&self) -> Vec<AgentBot> {
         crate::bots::agent_bots(&self.0)
+    }
+
+    fn project(&self, ws_id: &str) -> Result<Project, String> {
+        crate::project::commands::load(&self.0, ws_id)
+    }
+
+    fn submit_project_proposal(&self, ws_id: &str, request: ProposalRequest) -> Result<String, String> {
+        crate::project::commands::submit_proposal(&self.0, ws_id, request).map_err(|e| e.message_en())
     }
 
     fn agent_readiness(&self, ws: &Workspace, agent: &str) -> Option<Readiness> {

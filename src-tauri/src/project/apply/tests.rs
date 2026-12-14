@@ -11,7 +11,7 @@ fn ops(value: Value) -> Vec<ProjectOp> {
 }
 
 fn apply(project: &Project, value: Value) -> Result<Applied, ValidationError> {
-    apply_ops(project, &ops(value), &ProjectAuthor::Pm, NOW)
+    apply_ops(project, &ops(value), &ProjectAuthor::Pm, &TaskLinks::default(), NOW)
 }
 
 /// Il progetto dopo le operazioni, con la storia aggiornata.
@@ -201,7 +201,7 @@ fn referenced_items_cannot_be_removed() {
     let e = error(&project, json!([{"op": "remove_goal", "id": "g2"}]));
     assert_eq!(
         e.message_en(),
-        "operations[0]: goal g2 is still referenced by backlog items or decisions: set its state to dropped instead"
+        "operations[0]: goal g2 is still referenced by tasks, backlog items or decisions: set its state to dropped instead"
     );
     assert_eq!(error(&project, json!([{"op": "remove_goal", "id": "g3"}])).code(), ErrorCode::ProjectGoalReferenced);
     let dropped = applied(&project, json!([{"op": "update_goal", "id": "g3", "set": {"state": "dropped"}}]));
@@ -433,8 +433,24 @@ fn a_failing_operation_leaves_the_project_as_it_was() {
 }
 
 #[test]
+fn a_goal_with_linked_tasks_is_dropped_not_removed() {
+    use crate::board::TaskStatus;
+    use crate::project::links::tests::linked;
+    let project = frozen();
+    let links = TaskLinks::new([linked("t1", "g2", TaskStatus::Done)]);
+    let remove = ops(json!([{"op": "remove_goal", "id": "g2"}]));
+    let e = apply_ops(&project, &remove, &ProjectAuthor::Pm, &links, NOW).unwrap_err();
+    assert_eq!(e.code(), ErrorCode::ProjectGoalReferenced);
+    let drop = ops(json!([{"op": "update_goal", "id": "g2", "set": {"state": "dropped"}}]));
+    let dropped = apply_ops(&project, &drop, &ProjectAuthor::Pm, &links, NOW).unwrap().project;
+    assert_eq!(dropped.goals[1].state, GoalState::Dropped);
+    let other = TaskLinks::new([linked("t1", "g1", TaskStatus::Queued)]);
+    assert!(apply_ops(&project, &remove, &ProjectAuthor::Pm, &other, NOW).is_ok());
+}
+
+#[test]
 fn a_single_direct_operation_has_no_index_in_its_error() {
     let op = ops(json!([{"op": "remove_goal", "id": "nope"}])).remove(0);
-    let e = apply_one(&Project::default(), &op, &ProjectAuthor::User, NOW).unwrap_err();
+    let e = apply_one(&Project::default(), &op, &ProjectAuthor::User, &TaskLinks::default(), NOW).unwrap_err();
     assert_eq!(e.message_it(), "obiettivo non trovato: nope");
 }

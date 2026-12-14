@@ -123,6 +123,10 @@ pub struct Task {
     /// Id del task di revisione il cui revisore ha messo in coda questo task di
     /// correzione (`Board::queue_review_fixes`); `None` = task normale.
     pub origin: Option<String>,
+    /// L'obiettivo del Progetto a cui il task contribuisce (`None` = nessuno).
+    /// Solo organizzativo: l'esecuzione non lo guarda. Che esista e sia aperto
+    /// lo verifica `automation` quando il task nasce o lo cambia.
+    pub goal: Option<String>,
     pub(in crate::board) state: TaskState,
     pub(in crate::board) attempts: u32,
     pub(in crate::board) last_report: Option<String>,

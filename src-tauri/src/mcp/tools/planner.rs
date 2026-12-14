@@ -64,6 +64,7 @@ pub fn planner_tools() -> Vec<Value> {
 mod tests {
     use super::*;
     use crate::automation::Role;
+    use crate::mcp::tests::{gates, HUB, NO_GATES};
     use crate::mcp::tools::{instructions, tools_for};
 
     /// The planner set (measured 4_117): its own get_task and complete_task plus the shared
@@ -85,13 +86,13 @@ mod tests {
     fn size_budget_of_the_planner_text() {
         let tools = serde_json::to_string(&planner_tools()).unwrap().chars().count();
         assert!(tools <= PLANNER_TOOLS_CEILING, "planner tools are {tools} chars, ceiling {PLANNER_TOOLS_CEILING}");
-        let hub_tools = serde_json::to_string(&tools_for(Role::Planner, true)).unwrap().chars().count();
+        let hub_tools = serde_json::to_string(&tools_for(Role::Planner, HUB)).unwrap().chars().count();
         assert!(
             hub_tools <= PLANNER_HUB_TOOLS_CEILING,
             "planner tools with the hub are {hub_tools} chars, ceiling {PLANNER_HUB_TOOLS_CEILING}"
         );
         for (hub, ceiling) in [(false, PLANNER_INSTRUCTIONS_CEILING), (true, PLANNER_HUB_INSTRUCTIONS_CEILING)] {
-            let text = instructions(Some(Role::Planner), None, hub);
+            let text = instructions(Some(Role::Planner), None, gates(hub));
             let n = text.chars().count();
             assert!(n <= ceiling, "planner instructions (hub {hub}) are {n} chars, ceiling {ceiling}");
             assert!(!text.contains('\n') && !text.contains("  "), "one line with single spaces");
@@ -112,7 +113,7 @@ mod tests {
         let settings = tool_named("get_workspace_settings");
         assert!(!settings["description"].as_str().unwrap().contains("propose_settings"));
         let names: Vec<String> =
-            tools_for(Role::Planner, false).iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
+            tools_for(Role::Planner, NO_GATES).iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
         assert_eq!(
             names,
             ["get_task", "complete_task", "propose_tasks", "list_tasks", "get_task_details", "get_workspace_settings"]

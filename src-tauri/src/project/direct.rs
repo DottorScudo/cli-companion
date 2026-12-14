@@ -3,6 +3,7 @@
 //! `apply_one` delle proposte, quindi dalle stesse regole e dagli stessi eventi.
 
 use super::apply::apply_one;
+use super::links::TaskLinks;
 use super::model::{BacklogKind, BacklogState, Project, ProjectAuthor};
 use super::ops::{BacklogPatch, ProjectOp};
 use crate::board::id_from_title;
@@ -41,8 +42,10 @@ impl Project {
         self.apply_direct(&ProjectOp::UpdateBacklogItem { id: id.to_string(), set }, now)
     }
 
+    /// Le azioni dirette toccano solo il backlog, mai la rimozione di un
+    /// obiettivo: i task collegati non servono.
     fn apply_direct(&mut self, op: &ProjectOp, now: i64) -> Result<(), ValidationError> {
-        let applied = apply_one(self, op, &ProjectAuthor::User, now)?;
+        let applied = apply_one(self, op, &ProjectAuthor::User, &TaskLinks::default(), now)?;
         *self = applied.project;
         self.record(applied.events, now);
         Ok(())

@@ -9,10 +9,10 @@ repository: tutto vive nei dati dell'app.
 della v0.26, rimossi nella v0.28 (commit `387a201`), erano invece legati all'esecuzione (branch `goal/`, task
 `deliver`, correzione a giri): è il precedente da non ripetere.
 
-Il codice sta in `src-tauri/src/project.rs` e `src-tauri/src/project/`; dipendenze e posto nella mappa dei moduli
-sono in [DESIGN.MD](DESIGN.MD), "`project/`". Questo documento descrive il backend di base: modello, regole,
-persistenza, proposte, comandi ed evento. Tool MCP, collegamento con i task, bot Project Manager e interfaccia
-arrivano dopo.
+Il codice sta in `src-tauri/src/project.rs` e `src-tauri/src/project/`; il cablaggio con la board e i tool MCP in
+`src-tauri/src/automation/project.rs`. Dipendenze e posto nella mappa dei moduli sono in [DESIGN.MD](DESIGN.MD),
+"`project/`". Questo documento descrive il backend: modello, regole, persistenza, proposte, comandi ed evento, i due
+tool MCP e il collegamento tra obiettivi e task. Bot Project Manager e interfaccia arrivano dopo.
 
 ## Interruttore
 
@@ -25,6 +25,8 @@ Con il Progetto **spento**:
 - `project_get` funziona (legge, se c'è, il file già salvato) e non crea nulla;
 - le modifiche (`project_proposal_decide`, `project_backlog_add`, `project_backlog_close` e la registrazione di una
   proposta) sono rifiutate: «il Progetto e' spento per questo workspace: attivalo nelle impostazioni»;
+- i tool MCP `get_project` e `propose_project_changes` e il campo `goal` dei task non compaiono: elenco dei tool,
+  schemi e istruzioni restano quelli di sempre (vedi "Tool MCP");
 - nessun comportamento esistente cambia.
 
 Spegnerlo **non cancella** i dati già salvati: riaccendendolo si ritrovano.
@@ -32,7 +34,8 @@ Spegnerlo **non cancella** i dati già salvati: riaccendendolo si ritrovano.
 ## Modello
 
 La gerarchia è roadmap → milestone → obiettivi → task, e **ogni livello è facoltativo**: un obiettivo può non avere
-milestone, un progetto può non avere roadmap. Il collegamento tra obiettivi e task arriva in un passo successivo.
+milestone, un progetto può non avere roadmap. Un task si collega a un obiettivo con il suo campo `goal` (vedi
+"Obiettivo dei task").
 
 ### Id
 
@@ -61,9 +64,9 @@ Ogni altro cambio (per esempio da `done`, o verso lo stesso stato) è rifiutato.
 
 `id`, `title`, `description`, `milestone` facoltativa, `state`: `open` (di partenza) | `done` | `dropped`.
 
-Un obiettivo **non si rimuove** se qualcosa lo riferisce: un elemento del backlog promosso in esso o una decisione
-collegata (e, quando ci sarà il collegamento, un task). In quel caso lo si porta a `dropped`. La regola sta in un
-punto solo (`ensure_removable` in `project/apply/goals.rs`), dove si aggiungeranno i task.
+Un obiettivo **non si rimuove** se qualcosa lo riferisce: un task della board collegato, un elemento del backlog
+promosso in esso o una decisione collegata. In quel caso lo si porta a `dropped`. La regola sta in un punto solo
+(`ensure_removable` in `project/apply/goals.rs`).
 
 ### Elemento del backlog
 
@@ -174,6 +177,75 @@ Regole:
 - Approvare applica le operazioni, toglie la proposta e scrive gli eventi delle operazioni più `proposal_approved`;
   scartare toglie la proposta e scrive solo `proposal_discarded`.
 
+## Obiettivo dei task
+
+Un task della board può portare il campo facoltativo **`goal`**: l'id dell'obiettivo a cui contribuisce. È solo
+organizzativo: scheduler, worktree e consegna non lo guardano. Si scrive in `propose_tasks`, `update_proposal` e
+`update_task` (e in ogni altra via che legge una specifica di task, `parse_spec`); `null` in una modifica lo toglie.
+
+Regole (`automation/project.rs`, `check_task_goals`; la regola dell'obiettivo è `Project::check_task_goal` in
+`project/links.rs`):
+
+- l'obiettivo **esiste ed è `open`**; altrimenti `task 'a': goal not found: g9` o
+  `task 'a': goal g2 is not open: link tasks only to open goals`;
+- con il Progetto **spento** un `goal` valorizzato è rifiutato (`task 'a': cannot link goal g1: the Project is
+  disabled for this workspace: ...`);
+- si **rivalida all'accettazione** di una proposta di task: se nel frattempo l'obiettivo è stato chiuso o rimosso
+  l'accettazione è rifiutata e la proposta resta in attesa;
+- una modifica del task che **non cambia** l'obiettivo non lo rivalida: un task resta collegato a un obiettivo che
+  poi si chiude;
+- un task senza `goal` non legge il Progetto: chi non lo usa non paga nulla.
+
+Il progetto riceve i task collegati come `TaskLinks` (`project/links.rs`: id, titolo, stato, riepilogo dell'ultimo
+report, obiettivo), contando per ora **solo i task presenti nella board** (non l'archivio). Li usano il progresso di
+`get_project` e la regola di rimozione di un obiettivo, sia alla registrazione di una proposta sia
+all'approvazione. All'approvazione dall'interfaccia (`project_proposal_decide`) li fornisce una sorgente registrata
+da `lib.rs` (`project::set_task_source(automation::goal_tasks)`), perché `project` non dipende da `automation`; i tool
+MCP li leggono dalla board e li passano nella `ProposalRequest`.
+
+Sul file della board `goal` è un campo del task (e della specifica nelle proposte), scritto solo se c'è. Lo schema
+resta 4: il passo 3 → 4 toglie ancora il `goal` dei vecchi goal della v0.26 dai file con schema 3, mentre una board
+già allo schema 4 conserva il nuovo campo.
+
+## Tool MCP
+
+Due tool, solo per la sessione normale (`Role::Session`) e **solo con il Progetto acceso** nel workspace del tab:
+`whoami` lo dichiara con `project: true` (assente se spento) e il server MCP li mostra solo allora, insieme al campo
+`goal` dei task in `propose_tasks` e `update_task` e a una frase in più nelle istruzioni. Worker, revisore e
+pianificatore non li vedono mai. Nella tabella dei ruoli sono metodi con l'interruttore `Gate::Project`
+(`automation/roles.rs`); chiamati con il Progetto spento rispondono «the Project is disabled for this workspace: the
+user can enable it in the workspace settings». L'interruttore si legge all'avvio del server MCP: dopo averlo
+cambiato, i tool compaiono nelle sessioni aperte da quel momento.
+
+### `get_project`
+
+Sola lettura (`project/agent_view.rs`). Senza argomenti restituisce un'**istantanea** compatta:
+
+| Campo | Contenuto |
+|---|---|
+| `enabled` | l'interruttore |
+| `roadmap` | le milestone in ordine: `id`, `title`, `state`, `target_date?`, `tasks` (`{done, total}` dei task collegati ai suoi obiettivi) e `goals` (`id`, `title`, `state`, `tasks`) |
+| `goals_without_milestone` | gli obiettivi **aperti** fuori dalla roadmap |
+| `backlog` | prima l'inbox, poi il backlog accolto (`id`, `kind`, `title`, `state`, `goal?`); i chiusi sono omessi; al massimo 100, gli altri contati in `backlog_not_shown` |
+| `decisions` | le ultime 10: `id`, `title`, `decision` (al massimo 300 caratteri), `superseded_by?` |
+| `history` | gli ultimi 20 eventi: `at`, `kind`, `text`, `by` (`user`, `pm`, `task:<id>`), `refs` (`goal:g1`...) |
+| `pending_proposals` | `id`, `by`, `reason` (al massimo 300 caratteri), numero di `operations` |
+
+Descrizioni e corpi non ci sono: stanno nel dettaglio. Con `id` restituisce il **dettaglio** completo degli elementi
+con quell'id, uno per tipo (gli id sono unici per tipo): `milestone` (campi, `position`, obiettivi, progresso, task
+collegati ai suoi obiettivi), `goal` (campi, progresso, `linked_tasks` con id, titolo, stato e riepilogo, backlog
+promosso, decisioni collegate), `backlog_item`, `decision`; ognuno con gli ultimi 20 eventi della sua storia. Un id
+che non esiste è un errore.
+
+### `propose_project_changes`
+
+Argomenti: `reason` (obbligatorio), `ops` (le operazioni della tabella sopra, al massimo 100) e `replaces`
+facoltativo (l'id di una proposta di progetto in attesa da sostituire). Lo schema delle operazioni è l'unione piatta
+dei loro campi, con i nomi presi da `ProjectOp::NAMES` (un test li confronta con il tipo); il server le legge una per
+una con il tipo `ProjectOp` (`operations[i]: unknown field ...`) e le valida tutte o niente con `apply_ops`. Restituisce
+`{proposal, status: "pending"}`: l'utente decide nell'app e l'agente non aspetta. Le proposte di una sessione portano
+l'autore `pm`.
+
 ## Azioni dirette dell'utente
 
 Senza proposta, dall'interfaccia:
@@ -200,9 +272,11 @@ regole e dagli stessi eventi.
 con `workspace_id` ed `enabled`. L'evento **`project-update`** (payload `ProjectView`) parte a ogni modifica; una
 chiamata che non cambia nulla non salva e non emette.
 
-Per i tool MCP c'è la funzione interna `project::commands::submit_proposal(app, workspace_id, ProposalRequest {
-author, reason, operations, replaces })`: registra o sostituisce una proposta e ne restituisce l'id. Gli errori sono
-un `ProjectError`: `message_en()` per il modello, `message_it()` per l'interfaccia.
+Per i tool MCP ci sono le funzioni interne `project::commands::load(app, workspace_id)` (il progetto com'è, anche
+spento) e `project::commands::submit_proposal(app, workspace_id, ProposalRequest { author, reason, operations,
+replaces, links })`: registra o sostituisce una proposta e ne restituisce l'id. Gli errori sono un `ProjectError`:
+`message_en()` per il modello, `message_it()` per l'interfaccia. L'automazione le raggiunge dal trait `Host`
+(`project`, `submit_project_proposal`).
 
 Gli errori di validazione sono `validate::ValidationError` con i due testi: in italiano nell'interfaccia, in inglese
 per il modello.

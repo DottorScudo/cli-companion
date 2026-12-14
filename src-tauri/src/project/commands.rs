@@ -1,14 +1,15 @@
-//! Comandi Tauri del progetto, l'evento `project-update` e la registrazione di
-//! una proposta per i tool MCP. Le letture funzionano anche con il Progetto
+//! Comandi Tauri del progetto, l'evento `project-update`, la lettura e la
+//! registrazione di una proposta per i tool MCP. Le letture funzionano anche con il Progetto
 //! spento (non creano file); le modifiche sono rifiutate. Ogni modifica emette
 //! `project-update` con la vista aggiornata.
 
 use super::error::ProjectError;
 use super::files::projects_dir;
-use super::model::{BacklogKind, Project, ProjectAuthor};
-use super::ops::ProjectOp;
-use super::proposals::NewProposal;
+use super::links::TaskLinks;
+use super::model::{BacklogKind, Project};
+use super::proposals::ProposalRequest;
 use super::state::{ProjectState, PROPOSAL_ID_PREFIX};
+use super::task_source::task_links;
 use super::view::ProjectView;
 use crate::store::data_dir;
 use crate::validate::{ErrorCode, ValidationError};
@@ -30,7 +31,8 @@ pub async fn project_get(app: AppHandle, workspace_id: String) -> Result<Project
 }
 
 /// Approva o scarta una proposta. Approvando, le operazioni si rivalidano sullo
-/// stato corrente: se non passano la proposta resta e l'errore lo spiega.
+/// stato corrente, task collegati compresi: se non passano la proposta resta e
+/// l'errore lo spiega.
 #[tauri::command]
 pub async fn project_proposal_decide(
     app: AppHandle,
@@ -39,9 +41,11 @@ pub async fn project_proposal_decide(
     accept: bool,
 ) -> Result<ProjectView, String> {
     crate::blocking(move || {
+        // Letti prima di prendere il progetto: la sorgente legge le board.
+        let links = if accept { task_links(&app, &workspace_id) } else { TaskLinks::default() };
         let (_, view) = modify(&app, &workspace_id, |project, now| {
             if accept {
-                project.approve_proposal(&proposal_id, now)
+                project.approve_proposal(&proposal_id, &links, now)
             } else {
                 project.discard_proposal(&proposal_id, now)
             }
@@ -80,33 +84,24 @@ pub async fn project_backlog_close(
     .await
 }
 
-/// Una proposta da registrare per conto di un task o del PM.
-#[derive(Debug, Clone)]
-pub struct ProposalRequest {
-    pub author: ProjectAuthor,
-    pub reason: String,
-    pub operations: Vec<ProjectOp>,
-    /// Id della proposta in attesa da sostituire.
-    pub replaces: Option<String>,
-}
-
-/// Registra (o sostituisce) una proposta, validata sullo stato corrente;
-/// ritorna il suo id. Per i tool MCP: gli errori si leggono con `message_en`.
-/// Bloccante: va chiamata fuori dal main thread.
-#[expect(dead_code, reason = "lo usera' il tool MCP delle proposte di progetto")]
+/// Registra (o sostituisce) una proposta, validata sullo stato corrente e sui
+/// task collegati della richiesta; ritorna il suo id. Per i tool MCP: gli
+/// errori si leggono con `message_en`. Bloccante: va chiamata fuori dal main thread.
 pub fn submit_proposal(app: &AppHandle, ws_id: &str, request: ProposalRequest) -> Result<String, ProjectError> {
-    let ProposalRequest { author, reason, operations, replaces } = request;
     let state = app.state::<ProjectState>();
     let (id, _) = modify(app, ws_id, |project, now| {
         let id = state.next_id(PROPOSAL_ID_PREFIX, now);
-        project.submit_proposal(
-            NewProposal { id: id.clone(), author, reason, operations },
-            replaces.as_deref(),
-            now,
-        )?;
+        request.submit_to(project, id.clone(), now)?;
         Ok(id)
     })?;
     Ok(id)
+}
+
+/// Il progetto del workspace `ws_id` com'e' ora (anche con il Progetto spento:
+/// non crea file). Bloccante la prima volta (legge il disco).
+pub fn load(app: &AppHandle, ws_id: &str) -> Result<Project, String> {
+    let ws = workspace(app, ws_id)?;
+    app.state::<ProjectState>().get(&projects_dir_of(app)?, &ws.id)
 }
 
 /// Applica `f` al progetto di un workspace con il Progetto acceso, salva ed

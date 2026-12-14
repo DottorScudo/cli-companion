@@ -702,8 +702,14 @@ automated sessions" (a un worker); un tab di un workspace archiviato risponde "w
 | `get_workspace_settings` | no | sì | sì | sì |
 | `update_task`, `delete_task`, `get_proposal`, `update_proposal`, `discard_proposal`, `propose_settings` | no | no | no | sì |
 | `save_skill`, `list_skills`, `delete_skill` | no | no | no | sì |
+| `get_project`, `propose_project_changes` (solo con il Progetto acceso) | no | no | no | sì |
 
-`ask_user` richiede l'Agents HUB (`Method::requires_hub`): è l'HUB che porta la domanda all'utente e raccoglie la risposta; senza HUB
+I tool del Progetto, e il campo `goal` dei task in `propose_tasks` e `update_task`, esistono solo con il Progetto
+acceso nel workspace del tab (`Gate::Project`): spento, elenco e schemi sono quelli di sempre e una chiamata risponde
+"the Project is disabled for this workspace: the user can enable it in the workspace settings". Contratto in
+[PROJECT.MD](PROJECT.MD), "Tool MCP" e "Obiettivo dei task".
+
+`ask_user` richiede l'Agents HUB (`Method::gate`, `Gate::Hub`): è l'HUB che porta la domanda all'utente e raccoglie la risposta; senza HUB
 nessuno potrebbe rispondere. Il revisore non lo ha apposta: la sua verifica non deve fermarsi su una risposta, e i dubbi
 li mette nel verdetto.
 
@@ -786,8 +792,8 @@ verify the integrated result without changing files; propose fixes with propose_
 finish with complete_task and a verdict.
 
 
-`whoami` risponde anche `hub: bool` (l'Agents HUB è acceso) a ogni ruolo; il server MCP lo legge una
-volta col ruolo (assente = spento). Con l'HUB acceso le istruzioni di worker e pianificatore dicono di
+`whoami` risponde anche `hub: bool` (l'Agents HUB è acceso) a ogni ruolo e, a una sessione il cui workspace ha il
+Progetto acceso, `project: true`; il server MCP li legge una volta col ruolo (assenti = spenti). Con l'HUB acceso le istruzioni di worker e pianificatore dicono di
 chiamare `ask_user` per un dubbio che blocca (invece di chiedere a parole); a HUB spento sono quelle di prima.
 
 `ask_user { question, options? }` (worker e planner, **solo con l'HUB acceso**; elencato subito dopo
@@ -843,7 +849,8 @@ always finish with complete_task; nobody reads the terminal.
 
 Sessione (workspace = quello del tab):
 - `propose_tasks { tasks: TaskSpec[] }` — `TaskSpec = { id, title, task, bot, model?, agent?,
-  depends_on?, repo?, kind? }` (`bot` obbligatorio nelle proposte: id di un Bot di `get_workspace_settings.bots` i cui `kinds`
+  depends_on?, repo?, kind?, goal? }` (`goal`, solo con il Progetto acceso: un obiettivo aperto, vedi
+  [PROJECT.MD](PROJECT.MD), "Obiettivo dei task"; `bot` obbligatorio nelle proposte: id di un Bot di `get_workspace_settings.bots` i cui `kinds`
   includono il `kind` della specifica (`general` solo per il lavoro, mai per una review), altrimenti "tasks[<i>]: task <id>: bot is required (see
   get_workspace_settings.bots)"; `model` è un override facoltativo del modello del Bot; `kind` `work` | `review`,
   default `work`; una `review` richiede almeno una dipendenza, controllata a proposta,
@@ -874,7 +881,7 @@ Sessione (workspace = quello del tab):
   waiting_on?, blocked_by? (id dei `failed` da cui dipende un `queued`), fail_reason? (solo se `failed` e noto), agent_unavailable? (`{ agent, reason }`, vedi “Agente e modello di un task”), summary? (300),
   note? (200) }` + `counts` + `proposals_pending`.
 - `get_task_details { id }` → task completo (testo, report, worktree, `agent`, `model`) con la sua vista (`agent_unavailable` compreso).
-- `update_task { id, title?, task?, depends_on?, repo?, bot?, agent?, model?, kind?, e2e? }` — solo `queued` o
+- `update_task { id, title?, task?, depends_on?, repo?, bot?, agent?, model?, kind?, e2e?, goal? }` — solo `queued` o
   `failed`; `repo` solo senza worktree. Ritorna il task senza testo. L'agente si ricontrolla
   solo se il patch contiene `agent`, `model` o `bot` (`agent: null` = quello del workspace o il
   predefinito globale, risolto adesso). Se il task ha un Bot, `agent` e `model` si azzerano salvo che il patch li

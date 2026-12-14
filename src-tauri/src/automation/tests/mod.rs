@@ -27,6 +27,7 @@ mod handoff;
 mod hub_hook;
 mod partial_accept;
 mod plan;
+mod project;
 mod proposals;
 mod questions;
 mod ready;
@@ -151,6 +152,9 @@ struct FakeHost {
     write_fails: Arc<std::sync::atomic::AtomicBool>,
     /// I Bot-agente (di default i predefiniti).
     bots: FakeBots,
+    /// Il Progetto di "ws-1" (vuoto di default) e le proposte registrate finora.
+    project: Arc<Mutex<crate::project::Project>>,
+    project_proposals: Arc<std::sync::atomic::AtomicU64>,
 }
 
 /// I Bot dell'host finto: parte dai predefiniti, ognuno abilitato a ogni tipo
@@ -279,6 +283,20 @@ impl FakeHost {
     /// Modifica i Bot dell'host (aggiungerne, disabilitarli, cambiarli).
     fn edit_bots(&self, f: impl FnOnce(&mut Vec<AgentBot>)) {
         f(&mut self.bots.0.lock().unwrap());
+    }
+    /// Accende o spegne il Progetto di "ws-1".
+    fn set_project_enabled(&self, on: bool) {
+        let mut w = self.ws_for("ws-1").expect("ws-1");
+        w.project_enabled = on;
+        self.store_ws1(w);
+    }
+    /// Il Progetto di "ws-1" com'e' ora.
+    fn project_now(&self) -> crate::project::Project {
+        self.project.lock().unwrap().clone()
+    }
+    /// Sostituisce il Progetto di "ws-1".
+    fn set_project(&self, project: crate::project::Project) {
+        *self.project.lock().unwrap() = project;
     }
     /// Aggiunge un Bot generico con l'agente fissato e ne ritorna l'id: per i
     /// task di una proposta che devono girare con un agente preciso.
@@ -532,6 +550,22 @@ impl Host for FakeHost {
     fn probe_agent(&self, _ws: &Workspace, agent: &str) -> Readiness {
         self.probed.lock().unwrap().push(agent.to_string());
         self.readiness.lock().unwrap().get(agent).copied().flatten().unwrap_or_else(|| unforced_readiness(agent))
+    }
+    fn project(&self, ws_id: &str) -> Result<crate::project::Project, String> {
+        self.ws_for(ws_id).ok_or_else(|| "workspace non trovato".to_string())?;
+        Ok(self.project_now())
+    }
+    /// Come in produzione: rifiutata con il Progetto spento, validata con la
+    /// stessa funzione pura (`ProposalRequest::submit_to`).
+    fn submit_project_proposal(&self, ws_id: &str, request: crate::project::ProposalRequest) -> Result<String, String> {
+        let ws = self.ws_for(ws_id).ok_or_else(|| "workspace non trovato".to_string())?;
+        if !ws.project_enabled {
+            return Err(super::project::project_off());
+        }
+        let n = self.project_proposals.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        let id = format!("pp-{n}");
+        request.submit_to(&mut self.project.lock().unwrap(), id.clone(), now_millis()).map_err(|e| e.message_en())?;
+        Ok(id)
     }
 }
 

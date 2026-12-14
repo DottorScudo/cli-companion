@@ -20,14 +20,21 @@
 //! - `files`: i file `projects/<workspace_id>.json`;
 //! - `state`: i progetti in memoria (caricamento pigro), stato gestito da Tauri;
 //! - `view`: la vista per il frontend;
-//! - `commands`: i comandi Tauri, l'evento `project-update` e `submit_proposal`.
+//! - `links`: i task della board collegati agli obiettivi (progresso, regola di
+//!   rimozione) e la regola di chi puo' ricevere un task;
+//! - `agent_view`: istantanea e dettaglio per gli agenti (tool `get_project`);
+//! - `task_source`: la sorgente dei task collegati, registrata da `lib.rs`;
+//! - `commands`: i comandi Tauri, l'evento `project-update`, `load` e
+//!   `submit_proposal` per i tool MCP.
 //!
 //! Dipendenze: `store` (persistenza), `validate` (errori e id del workspace),
-//! `board` (solo la regola degli id dei task e l'id ricavato da un titolo),
-//! `workspaces` (l'interruttore e l'esistenza del workspace, nei comandi).
-//! Nessuno dipende da `project` salvo la composizione (`lib.rs`) e la rimozione
-//! di un workspace.
+//! `board` (la regola degli id dei task, l'id ricavato da un titolo e lo stato
+//! di un task), `workspaces` (l'interruttore e l'esistenza del workspace, nei
+//! comandi). Dipendono da `project` la composizione (`lib.rs`), la rimozione di
+//! un workspace e `automation` (tool MCP e collegamento dei task); i task
+//! collegati arrivano dalla sorgente registrata, non da `automation`.
 
+mod agent_view;
 mod apply;
 pub mod commands;
 mod direct;
@@ -35,11 +42,21 @@ mod error;
 mod fields;
 mod files;
 mod history;
+mod links;
 mod model;
 mod ops;
 mod proposals;
 mod state;
+mod task_source;
 mod view;
 
+pub use agent_view::{detail, snapshot};
+pub use apply::OPS_MAX;
 pub use commands::forget_workspace;
+pub use fields::{REASON_MAX, TITLE_MAX};
+pub use links::{LinkedTask, TaskLinks};
+pub use model::{Project, ProjectAuthor};
+pub use ops::ProjectOp;
+pub use proposals::ProposalRequest;
 pub use state::ProjectState;
+pub use task_source::{set_task_source, ProjectTasks};

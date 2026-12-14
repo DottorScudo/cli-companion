@@ -187,3 +187,74 @@ pub enum ProjectOp {
         by: String,
     },
 }
+
+impl ProjectOp {
+    /// I nomi delle operazioni sul filo (`op`), nell'ordine del tipo: lo schema
+    /// del tool `propose_project_changes` li elenca (un test li confronta con il tipo).
+    pub const NAMES: [&'static str; 13] = [
+        "create_milestone",
+        "update_milestone",
+        "set_milestone_state",
+        "reorder_roadmap",
+        "remove_milestone",
+        "create_goal",
+        "update_goal",
+        "remove_goal",
+        "create_backlog_item",
+        "update_backlog_item",
+        "remove_backlog_item",
+        "add_decision",
+        "supersede_decision",
+    ];
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Un esemplare di ogni operazione: il `match` esaustivo obbliga ad
+    /// aggiungere qui (e in `NAMES`) un'operazione nuova.
+    fn sample(name: &str) -> ProjectOp {
+        let op = serde_json::from_value(match name {
+            "update_milestone" | "update_goal" | "update_backlog_item" => {
+                json!({"op": name, "id": "a", "set": {"title": "T"}})
+            }
+            "set_milestone_state" => json!({"op": name, "id": "a", "state": "done"}),
+            "reorder_roadmap" => json!({"op": name, "order": []}),
+            "create_backlog_item" => json!({"op": name, "id": "a", "kind": "bug", "title": "T"}),
+            "add_decision" => json!({"op": name, "id": "a", "title": "T", "decision": "D"}),
+            "supersede_decision" => json!({"op": name, "id": "a", "by": "b"}),
+            "create_milestone" | "create_goal" => json!({"op": name, "id": "a", "title": "T"}),
+            _ => json!({"op": name, "id": "a"}),
+        })
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
+        match op {
+            ProjectOp::CreateMilestone { .. }
+            | ProjectOp::UpdateMilestone { .. }
+            | ProjectOp::SetMilestoneState { .. }
+            | ProjectOp::ReorderRoadmap { .. }
+            | ProjectOp::RemoveMilestone { .. }
+            | ProjectOp::CreateGoal { .. }
+            | ProjectOp::UpdateGoal { .. }
+            | ProjectOp::RemoveGoal { .. }
+            | ProjectOp::CreateBacklogItem { .. }
+            | ProjectOp::UpdateBacklogItem { .. }
+            | ProjectOp::RemoveBacklogItem { .. }
+            | ProjectOp::AddDecision { .. }
+            | ProjectOp::SupersedeDecision { .. } => op,
+        }
+    }
+
+    #[test]
+    fn the_names_are_exactly_the_wire_names_of_the_operations() {
+        for name in ProjectOp::NAMES {
+            assert_eq!(serde_json::to_value(sample(name)).unwrap()["op"], name);
+        }
+        let distinct: std::collections::HashSet<_> =
+            ProjectOp::NAMES.iter().map(|n| std::mem::discriminant(&sample(n))).collect();
+        assert_eq!(distinct.len(), ProjectOp::NAMES.len(), "every operation once");
+        let unknown = serde_json::from_value::<ProjectOp>(json!({"op": "rename_goal", "id": "a"}));
+        assert!(unknown.is_err());
+    }
+}

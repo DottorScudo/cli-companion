@@ -26,6 +26,7 @@ impl Task {
             skill: s.skill,
             kind: s.kind,
             e2e: s.e2e,
+            goal: s.goal,
             created_at: now,
             updated_at: now,
             ..Task::default()
@@ -48,6 +49,7 @@ impl Task {
         self.skill = s.skill;
         self.kind = s.kind;
         self.e2e = s.e2e;
+        self.goal = s.goal;
         self.updated_at = now;
     }
 

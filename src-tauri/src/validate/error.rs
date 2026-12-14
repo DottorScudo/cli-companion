@@ -230,7 +230,15 @@ error_codes! {
     ),
     ProjectGoalReferenced => (
         "l'obiettivo {value} e' collegato ad altri elementi: portalo a dropped invece di rimuoverlo",
-        "goal {value} is still referenced by backlog items or decisions: set its state to dropped instead"
+        "goal {value} is still referenced by tasks, backlog items or decisions: set its state to dropped instead"
+    ),
+    ProjectItemNotFound => (
+        "nessun elemento del progetto con id {value}",
+        "no milestone, goal, backlog item or decision with id {value}"
+    ),
+    ProjectGoalNotOpen => (
+        "l'obiettivo {value} non e' aperto: si collegano task solo a obiettivi aperti",
+        "goal {value} is not open: link tasks only to open goals"
     ),
     ProjectRoadmapOrderInvalid => (
         "ordine della roadmap non valido: elenca ogni milestone una sola volta",

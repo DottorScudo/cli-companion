@@ -101,3 +101,25 @@ fn a_version_two_file_climbs_through_both_goal_steps() {
     let b = Board::from_json(&raw, NOW).unwrap();
     assert_eq!(b.tasks.len(), 3);
 }
+
+#[test]
+fn a_version_three_file_loses_its_old_goals_but_a_current_board_keeps_the_project_goal() {
+    // Schema 3: il `goal` dei task era l'appartenenza a un goal della v0.26 e se ne va.
+    let raw = json!({ "schema_version": 3, "data": v3_board() }).to_string();
+    let old = Board::from_json(&raw, NOW).unwrap();
+    assert!(old.tasks.iter().all(|t| t.goal.is_none()));
+    // Schema 4: il `goal` e' l'obiettivo del Progetto, e resta (anche nelle proposte).
+    let current = json!({ "schema_version": 4, "data": {
+        "workspace_id": "ws-1",
+        "tasks": [{ "id": "a", "title": "A", "task": "do a", "status": "queued", "goal": "login" }],
+        "proposals": [{ "id": "p-1", "source_tab": "t", "created_at": 1,
+                        "tasks": [{ "id": "b", "title": "B", "task": "do b", "goal": "login" }] }]
+    }})
+    .to_string();
+    let b = Board::from_json(&current, NOW).unwrap();
+    assert_eq!(b.task("a").unwrap().goal.as_deref(), Some("login"));
+    assert_eq!(b.proposals[0].tasks[0].goal.as_deref(), Some("login"));
+    let saved = serde_json::to_value(&b).unwrap();
+    assert_eq!(saved["tasks"][0]["goal"], "login");
+    assert_eq!(Board::from_json(&json!({ "schema_version": 4, "data": saved }).to_string(), NOW).unwrap(), b);
+}

@@ -125,3 +125,21 @@ fn the_snapshot_fields_are_written_only_when_present() {
     assert_eq!(wire["skill"], json!({"kind": "user", "id": "s"}));
     assert_eq!(serde_json::from_value::<TaskSpec>(wire).unwrap(), snapshot);
 }
+
+#[test]
+fn the_goal_is_an_optional_id_kept_by_a_patch_and_cleared_by_null() {
+    let goal_of = |v: serde_json::Value, base: Option<&TaskSpec>| parse_spec(&v, base).map(|s| s.goal);
+    assert_eq!(goal_of(json!({"title": "T", "task": "x"}), None), Ok(None));
+    assert_eq!(goal_of(json!({"title": "T", "task": "x", "goal": " login "}), None), Ok(Some("login".into())));
+    assert_eq!(goal_of(json!({"title": "T", "task": "x", "goal": ""}), None), Ok(None));
+    let err = goal_of(json!({"title": "T", "task": "x", "goal": "Login!"}), None).unwrap_err();
+    assert_eq!(err, "invalid goal id: Login!");
+    assert_eq!(goal_of(json!({"title": "T", "task": "x", "goal": 1}), None), Err("goal must be a string".into()));
+    let base = TaskSpec { id: "a".into(), goal: Some("login".into()), ..TaskSpec::default() };
+    assert_eq!(goal_of(json!({"title": "New"}), Some(&base)), Ok(Some("login".into())));
+    assert_eq!(goal_of(json!({"goal": null}), Some(&base)), Ok(None));
+    assert_eq!(goal_of(json!({"goal": "export"}), Some(&base)), Ok(Some("export".into())));
+    let task =
+        Task::from_spec(parse_spec(&json!({"id": "a", "title": "T", "task": "x", "goal": "login"}), None).unwrap(), 1);
+    assert_eq!(TaskSpec::from_task(&task).goal.as_deref(), Some("login"));
+}

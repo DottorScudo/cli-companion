@@ -185,6 +185,18 @@ pub enum ProjectEntity {
     Proposal,
 }
 
+impl ProjectEntity {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ProjectEntity::Milestone => "milestone",
+            ProjectEntity::Goal => "goal",
+            ProjectEntity::Backlog => "backlog",
+            ProjectEntity::Decision => "decision",
+            ProjectEntity::Proposal => "proposal",
+        }
+    }
+}
+
 /// Riferimento a un elemento del progetto.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]

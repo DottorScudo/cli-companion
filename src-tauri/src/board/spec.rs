@@ -62,13 +62,19 @@ pub struct TaskSpec {
     // `default` e' sul contenitore: ts-rs non lo associa al campo, va dichiarato a mano.
     #[ts(as = "Option<bool>", optional)]
     pub e2e: bool,
+    /// L'obiettivo del Progetto a cui il task contribuisce. Qui solo la forma
+    /// di un id: che esista e sia aperto lo verifica `automation`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub goal: Option<String>,
 }
 
 mod args;
 
 pub use args::{NewTaskSpec, TaskPatch};
 
-const SPEC_KEYS: [&str; 10] = ["id", "title", "task", "depends_on", "repo", "agent", "model", "bot", "kind", "e2e"];
+const SPEC_KEYS: [&str; 11] =
+    ["id", "title", "task", "depends_on", "repo", "agent", "model", "bot", "kind", "e2e", "goal"];
 
 impl TaskSpec {
     pub fn from_task(t: &Task) -> TaskSpec {
@@ -85,6 +91,7 @@ impl TaskSpec {
             skill: t.skill.clone(),
             kind: t.kind,
             e2e: t.e2e,
+            goal: t.goal.clone(),
         }
     }
 }
@@ -235,9 +242,17 @@ pub fn parse_spec(v: &Value, base: Option<&TaskSpec>) -> Result<TaskSpec, String
         Some(Value::Bool(b)) => *b,
         Some(_) => return Err("e2e must be a boolean".to_string()),
     };
+    let goal = match obj.get("goal") {
+        None => base.and_then(|b| b.goal.clone()),
+        Some(Value::Null) => None,
+        Some(Value::String(g)) if g.trim().is_empty() => None,
+        Some(Value::String(g)) if valid_id(g.trim()) => Some(g.trim().to_string()),
+        Some(Value::String(g)) => return Err(format!("invalid goal id: {}", clip_chars(g, 50))),
+        Some(_) => return Err("goal must be a string".to_string()),
+    };
     // Effort e skill non si scrivono: restano quelli della copia del Bot di `base`.
     let (effort, skill) = base.map(|b| (b.effort, b.skill.clone())).unwrap_or_default();
-    Ok(TaskSpec { id, title, task, depends_on, repo, agent, model, bot, effort, skill, kind, e2e })
+    Ok(TaskSpec { id, title, task, depends_on, repo, agent, model, bot, effort, skill, kind, e2e, goal })
 }
 
 /// Parametri di `propose_tasks`: `{ tasks: [TaskSpec] }`, ogni task con id.

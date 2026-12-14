@@ -121,6 +121,13 @@ pub fn board_views(app: &AppHandle) -> Vec<BoardView> {
     app.state::<AutomationState>().views(&TauriHost(app.clone()))
 }
 
+/// I task della board del workspace collegati a un obiettivo del Progetto.
+/// `lib.rs` la registra come sorgente del Progetto (`project::set_task_source`),
+/// che la usa approvando una proposta. Prende il lock del registro.
+pub fn goal_tasks(app: &AppHandle, ws_id: &str) -> crate::project::TaskLinks {
+    app.state::<AutomationState>().with_board_tasks(ws_id, project::task_links)
+}
+
 /// Crea un task `plan` in coda nel workspace `ws_id` (vedi
 /// `planner::create_hub_plan_task`): l'API con cui l'Agents HUB delega la
 /// pianificazione, con il Bot scelto dal segretario. Ritorna l'id del task. Fa

@@ -7,7 +7,7 @@
 //! worker di un task `plan`, legge il suo task, la coda e le impostazioni e
 //! propone (`planner`), senza E2E; la sessione normale, Intake compreso, gestisce
 //! la coda (`boards`), le skill globali (`skills`) e le impostazioni del
-//! workspace (`settings`).
+//! workspace (`settings`) e, con il Progetto acceso, il Progetto (`project`).
 //! `whoami` e' l'handshake del server MCP, non un tool; dice anche se l'Agents
 //! HUB e' acceso (`hub`), da cui dipendono i tool riservati all'HUB (`ask_user`).
 
@@ -60,8 +60,10 @@ pub fn dispatch<H: Host>(
     if host.tab_workspace(session).is_some_and(|w| w.archived) {
         return Err("workspace is archived".to_string());
     }
-    if method.requires_hub() && !host.hub_enabled() {
-        return Err(questions::HUB_OFF.to_string());
+    match method.gate() {
+        Some(Gate::Hub) if !host.hub_enabled() => return Err(questions::HUB_OFF.to_string()),
+        Some(Gate::Project) if !project_enabled(host, session) => return Err(project::project_off()),
+        Some(_) | None => {}
     }
     match method {
         Method::Whoami => Ok(whoami(host, session, role)),
@@ -91,16 +93,26 @@ pub fn dispatch<H: Host>(
         | Method::DiscardProposal => boards::rpc_session(st, host, session, method.name(), params),
         Method::SaveSkill | Method::ListSkills | Method::DeleteSkill => skills::rpc(host, method, params),
         Method::GetWorkspaceSettings | Method::ProposeSettings => settings::rpc(st, host, session, method, params),
+        Method::GetProject | Method::ProposeProjectChanges => project::rpc(st, host, session, method, params),
     }
 }
 
-/// Ruolo del chiamante e, per una sessione normale, il suo workspace: lo usa il
-/// server MCP per scegliere i tool e scrivere le istruzioni.
+/// Il Progetto e' acceso nel workspace del tab `session`.
+fn project_enabled<H: Host>(host: &H, session: &str) -> bool {
+    host.tab_workspace(session).is_some_and(|w| w.project_enabled)
+}
+
+/// Ruolo del chiamante e, per una sessione normale, il suo workspace e se il
+/// suo Progetto e' acceso (`project`, solo quando lo e'): li usa il server MCP
+/// per scegliere i tool e scrivere le istruzioni.
 fn whoami<H: Host>(host: &H, session: &str, role: Role) -> Value {
     let mut out = json!({ "role": role.as_str(), "session": session, "hub": host.hub_enabled() });
     if role == Role::Session {
         if let Some(w) = host.tab_workspace(session) {
             out["workspace"] = json!({ "name": w.name, "kind": w.os_name(), "shell": w.shell_name(), "path": w.path });
+            if w.project_enabled {
+                out["project"] = Value::Bool(true);
+            }
         }
     }
     out

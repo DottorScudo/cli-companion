@@ -75,6 +75,7 @@ pub fn run() {
         .manage(hub::HubBoardActions::default())
         .manage(hub::SecretaryEngine::default())
         .manage(project::ProjectState::default())
+        .manage(project::ProjectTasks::default())
         .manage(connectors::runtime::manager::ConnectorsRuntime::default())
         .manage(AutomationState::default())
         .setup(|app| {
@@ -116,6 +117,9 @@ pub fn run() {
                     set_board: automation::hub_board_set,
                 },
             );
+            // Nemmeno `project` dipende da `automation`: i task collegati agli
+            // obiettivi arrivano da questa sorgente.
+            project::set_task_source(app.handle(), automation::goal_tasks);
             automation::skills::restore_in_background(automation::TauriHost(app.handle().clone()));
             startup::timed("ipc listener started", || {
                 ipc::start_listener(app.handle(), std::sync::Arc::new(automation::IpcBridge(app.handle().clone())))

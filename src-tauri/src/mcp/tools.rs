@@ -7,7 +7,7 @@
 
 use crate::agents::{registry, tier_models, PermissionMode, TierModels};
 use crate::automation::settings::REASON_MAX;
-use crate::automation::{Method, Role};
+use crate::automation::{Gates, Method, Role};
 use crate::board::{MAX_TASKS_PER_BOARD, OPTIONS_MAX, OPTION_MAX, QUESTION_MAX};
 use crate::workspaces::{
     DeliveryMode, MergeMethod, MAX_COMMAND_LEN, MAX_E2E_TIMEOUT_MIN, MAX_LAUNCH_NAME_LEN, MAX_PATCH_AGENTS,
@@ -17,9 +17,11 @@ use crate::workspaces::{
 use serde_json::{json, Value};
 
 mod planner;
+mod project;
 
 use planner::planner_instructions;
 pub use planner::planner_tools;
+use project::{add_goal_fields, project_tools, PROJECT_INSTRUCTIONS};
 
 fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
     json!({
@@ -620,28 +622,34 @@ fn ask_user_tool() -> Value {
     )
 }
 
-/// I tool del ruolo. I metodi che richiedono l'Agents HUB (`Method::requires_hub`)
-/// compaiono solo con `hub` e se la tabella dei ruoli li concede; `ask_user`
-/// segue `complete_task`.
-pub fn tools_for(role: Role, hub: bool) -> Vec<Value> {
+/// I tool del ruolo. Quelli dietro un interruttore (`Method::gate`) compaiono
+/// solo con l'interruttore acceso in `gates` e se la tabella dei ruoli li
+/// concede: `ask_user` (Agents HUB) segue `complete_task`; i tool del Progetto
+/// chiudono l'elenco della sessione e aggiungono `goal` ai suoi task.
+pub fn tools_for(role: Role, gates: Gates) -> Vec<Value> {
     let mut tools = match role {
         Role::Session => session_tools(),
         Role::Worker => worker_tools(),
         Role::Reviewer => reviewer_tools(),
         Role::Planner => planner_tools(),
     };
-    if hub && Method::AskUser.requires_hub() && Method::AskUser.allows(role) {
+    if gates.open(Method::AskUser.gate()) && Method::AskUser.allows(role) {
         let after = tools.iter().position(|t| t["name"] == "complete_task").map_or(0, |i| i + 1);
         tools.insert(after, ask_user_tool());
+    }
+    if gates.open(Method::GetProject.gate()) && Method::GetProject.allows(role) {
+        add_goal_fields(&mut tools);
+        tools.extend(project_tools());
     }
     tools
 }
 
 /// Nomi di tutti i tool del server, di qualunque ruolo (ordinati, senza doppioni).
 pub fn all_tool_names() -> Vec<String> {
+    let every_gate = Gates { hub: true, project: true };
     let mut names: Vec<String> = [Role::Session, Role::Worker, Role::Reviewer, Role::Planner]
         .into_iter()
-        .flat_map(|role| tools_for(role, true))
+        .flat_map(|role| tools_for(role, every_gate))
         .filter_map(|t| t["name"].as_str().map(str::to_string))
         .collect();
     names.sort();
@@ -650,7 +658,7 @@ pub fn all_tool_names() -> Vec<String> {
 }
 
 /// Istruzioni generali restituite in `initialize`.
-pub fn instructions(role: Option<Role>, workspace: Option<&str>, hub: bool) -> String {
+pub fn instructions(role: Option<Role>, workspace: Option<&str>, gates: Gates) -> String {
     match role {
         Some(Role::Session) => {
             let mut text = "cli-companion: you may propose tasks for this workspace's queue with propose_tasks. The user \
@@ -660,13 +668,16 @@ pub fn instructions(role: Option<Role>, workspace: Option<&str>, hub: bool) -> S
                 save_skill, list_skills and delete_skill manage the user's global skills. get_workspace_settings and \
                 propose_settings read and propose changes to the workspace settings; the user approves them in the app."
                 .to_string();
+            if gates.project {
+                text.push_str(PROJECT_INSTRUCTIONS);
+            }
             if let Some(w) = workspace {
                 text.push_str(&format!(" Your workspace: {w}."));
             }
             text
         }
         Some(Role::Worker) => {
-            let ask = if hub {
+            let ask = if gates.hub {
                 "If a doubt blocks you, call ask_user and end your turn: the answer arrives in your terminal."
             } else {
                 "If you need a decision from the user, ask in plain text and end your turn: the user answers in your \
@@ -682,7 +693,7 @@ pub fn instructions(role: Option<Role>, workspace: Option<&str>, hub: bool) -> S
              review: queued at once at the head, dependent tasks wait; `blocks` holds others). ALWAYS finish with complete_task \
              and a verdict. For a user decision, ask in plain text and end your turn."
             .to_string(),
-        Some(Role::Planner) => planner_instructions(hub).to_string(),
+        Some(Role::Planner) => planner_instructions(gates.hub).to_string(),
         None => "cli-companion: tools are only available in cli-companion terminals with the app running.".to_string(),
     }
 }

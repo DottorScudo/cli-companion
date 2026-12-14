@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
 
 use super::{Backend, ROLE_TIMEOUT};
-use crate::automation::{lock, Role};
+use crate::automation::{lock, Gates, Role};
 
 /// Tentativi di `whoami` in background: al massimo una serie per processo.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -22,9 +22,10 @@ enum Retry {
 #[derive(Debug, Default)]
 struct State {
     role: Option<Role>,
-    /// L'Agents HUB e' acceso (da `whoami`, risolto col ruolo): senza, i tool
-    /// che richiedono una risposta dell'utente non esistono.
-    hub: bool,
+    /// Gli interruttori accesi (da `whoami`, risolti col ruolo): l'Agents HUB,
+    /// senza il quale i tool che richiedono una risposta dell'utente non
+    /// esistono, e il Progetto del workspace, senza il quale non esistono i suoi tool.
+    gates: Gates,
     /// Workspace della sessione (da `whoami`), a parole: serve alle istruzioni.
     workspace: Option<String>,
     /// Arrivata `notifications/initialized`: da qui il server puo' notificare.
@@ -43,8 +44,8 @@ pub struct Server {
     state: Arc<Mutex<State>>,
 }
 
-/// Ruolo, HUB (assente = spento) e workspace dalla risposta di `whoami`.
-fn parse_whoami(v: &Value) -> Result<(Role, bool, Option<String>), String> {
+/// Ruolo, interruttori (assenti = spenti) e workspace dalla risposta di `whoami`.
+fn parse_whoami(v: &Value) -> Result<(Role, Gates, Option<String>), String> {
     let role = v
         .get("role")
         .and_then(Value::as_str)
@@ -56,8 +57,8 @@ fn parse_whoami(v: &Value) -> Result<(Role, bool, Option<String>), String> {
         let shell = field("shell").map(|s| format!(", shell: {s}")).unwrap_or_default();
         Some(format!("{} ({}, {}{shell})", field("name")?, field("kind")?, field("path")?))
     });
-    let hub = v.get("hub").and_then(Value::as_bool).unwrap_or(false);
-    Ok((role, hub, workspace))
+    let flag = |k: &str| v.get(k).and_then(Value::as_bool).unwrap_or(false);
+    Ok((role, Gates { hub: flag("hub"), project: flag("project") }, workspace))
 }
 
 impl Server {
@@ -68,18 +69,18 @@ impl Server {
         if let Some(role) = lock(&self.state).role {
             return Ok(role);
         }
-        let (role, hub, workspace) = parse_whoami(&backend.rpc("whoami", &json!({}), ROLE_TIMEOUT)?)?;
+        let (role, gates, workspace) = parse_whoami(&backend.rpc("whoami", &json!({}), ROLE_TIMEOUT)?)?;
         let state = &mut *lock(&self.state);
         if state.role.is_none() {
-            state.hub = hub;
+            state.gates = gates;
             state.workspace = workspace;
         }
         Ok(*state.role.get_or_insert(role))
     }
 
-    /// L'Agents HUB e' acceso; false finche' il ruolo non e' risolto.
-    pub(super) fn hub(&self) -> bool {
-        lock(&self.state).hub
+    /// Gli interruttori accesi; tutti spenti finche' il ruolo non e' risolto.
+    pub(super) fn gates(&self) -> Gates {
+        lock(&self.state).gates
     }
 
     pub(super) fn workspace(&self) -> Option<String> {

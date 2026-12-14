@@ -70,8 +70,39 @@ pub enum Method {
     DeleteSkill,
     GetWorkspaceSettings,
     ProposeSettings,
-    /// Domanda bloccante all'utente: solo con l'Agents HUB acceso (vedi `requires_hub`).
+    /// Domanda bloccante all'utente: solo con l'Agents HUB acceso (vedi `Method::gate`).
     AskUser,
+    /// Lettura del Progetto: solo con il Progetto acceso nel workspace.
+    GetProject,
+    /// Proposta di modifiche al Progetto: solo con il Progetto acceso.
+    ProposeProjectChanges,
+}
+
+/// Interruttore senza il quale un metodo non esiste, oltre al ruolo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gate {
+    /// L'Agents HUB: l'utente risponde attraverso l'HUB, senza non c'e' nessuno che possa farlo.
+    Hub,
+    /// Il Progetto del workspace del chiamante (`project_enabled`).
+    Project,
+}
+
+/// Gli interruttori accesi per una sessione, come li riporta `whoami`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Gates {
+    pub hub: bool,
+    pub project: bool,
+}
+
+impl Gates {
+    /// `true` se l'interruttore `gate` (nessuno = sempre) e' acceso.
+    pub fn open(self, gate: Option<Gate>) -> bool {
+        match gate {
+            None => true,
+            Some(Gate::Hub) => self.hub,
+            Some(Gate::Project) => self.project,
+        }
+    }
 }
 
 /// Tutti i ruoli.
@@ -99,7 +130,7 @@ const SESSION_ONLY: &[Role] = &[Role::Session];
 const ASKERS: &[Role] = &[Role::Worker, Role::Planner];
 
 impl Method {
-    pub const ALL: [Method; 19] = [
+    pub const ALL: [Method; 21] = [
         Method::Whoami,
         Method::GetTask,
         Method::CompleteTask,
@@ -119,6 +150,8 @@ impl Method {
         Method::GetWorkspaceSettings,
         Method::ProposeSettings,
         Method::AskUser,
+        Method::GetProject,
+        Method::ProposeProjectChanges,
     ];
 
     /// Nome sul filo.
@@ -143,6 +176,8 @@ impl Method {
             Method::GetWorkspaceSettings => "get_workspace_settings",
             Method::ProposeSettings => "propose_settings",
             Method::AskUser => "ask_user",
+            Method::GetProject => "get_project",
+            Method::ProposeProjectChanges => "propose_project_changes",
         }
     }
 
@@ -169,7 +204,9 @@ impl Method {
             | Method::SaveSkill
             | Method::ListSkills
             | Method::DeleteSkill
-            | Method::ProposeSettings => SESSION_ONLY,
+            | Method::ProposeSettings
+            | Method::GetProject
+            | Method::ProposeProjectChanges => SESSION_ONLY,
         }
     }
 
@@ -177,11 +214,11 @@ impl Method {
         self.roles().contains(&role)
     }
 
-    /// `true` se il metodo esiste solo con l'Agents HUB acceso: l'utente risponde
-    /// attraverso l'HUB, senza non c'e' nessuno che possa farlo.
-    pub fn requires_hub(self) -> bool {
+    /// L'interruttore senza il quale il metodo non esiste (`None` = nessuno).
+    pub fn gate(self) -> Option<Gate> {
         match self {
-            Method::AskUser => true,
+            Method::AskUser => Some(Gate::Hub),
+            Method::GetProject | Method::ProposeProjectChanges => Some(Gate::Project),
             Method::Whoami
             | Method::GetTask
             | Method::CompleteTask
@@ -199,7 +236,7 @@ impl Method {
             | Method::ListSkills
             | Method::DeleteSkill
             | Method::GetWorkspaceSettings
-            | Method::ProposeSettings => false,
+            | Method::ProposeSettings => None,
         }
     }
 
@@ -224,7 +261,9 @@ impl Method {
             | Method::DeleteSkill
             | Method::GetWorkspaceSettings
             | Method::ProposeSettings
-            | Method::AskUser => false,
+            | Method::AskUser
+            | Method::GetProject
+            | Method::ProposeProjectChanges => false,
         }
     }
 }
@@ -311,6 +350,8 @@ mod tests {
             Method::ListSkills,
             Method::DeleteSkill,
             Method::ProposeSettings,
+            Method::GetProject,
+            Method::ProposeProjectChanges,
         ] {
             assert_eq!(who(m), vec![Role::Session], "{}", m.name());
         }
@@ -318,8 +359,19 @@ mod tests {
     }
 
     #[test]
-    fn only_ask_user_requires_the_hub() {
-        let gated: Vec<Method> = Method::ALL.into_iter().filter(|m| m.requires_hub()).collect();
-        assert_eq!(gated, vec![Method::AskUser]);
+    fn only_ask_user_needs_the_hub_and_only_the_project_tools_need_the_project() {
+        let gated = |gate: Gate| Method::ALL.into_iter().filter(|m| m.gate() == Some(gate)).collect::<Vec<_>>();
+        assert_eq!(gated(Gate::Hub), vec![Method::AskUser]);
+        assert_eq!(gated(Gate::Project), vec![Method::GetProject, Method::ProposeProjectChanges]);
+    }
+
+    #[test]
+    fn a_gate_is_open_only_when_its_switch_is_on() {
+        let off = Gates::default();
+        assert!(off.open(None) && !off.open(Some(Gate::Hub)) && !off.open(Some(Gate::Project)));
+        let hub = Gates { hub: true, project: false };
+        assert!(hub.open(Some(Gate::Hub)) && !hub.open(Some(Gate::Project)));
+        let project = Gates { hub: false, project: true };
+        assert!(!project.open(Some(Gate::Hub)) && project.open(Some(Gate::Project)));
     }
 }

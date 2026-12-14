@@ -3,6 +3,7 @@
 
 use super::super::fields::{self, TEXT_MAX};
 use super::super::history::Events;
+use super::super::links::TaskLinks;
 use super::super::model::{GoalState, Project, ProjectEntity, ProjectEventKind, ProjectGoal, ProjectRef};
 use super::super::ops::{GoalPatch, Replan};
 use super::{duplicate, limit_reached, replan, GOALS_MAX};
@@ -88,11 +89,12 @@ pub(super) fn update(
 pub(super) fn remove(
     p: &mut Project,
     ev: &mut Events,
+    links: &TaskLinks,
     id: &str,
     replan_with: Option<&Replan>,
 ) -> Result<(), ValidationError> {
     let index = p.goal_position(id)?;
-    ensure_removable(p, id)?;
+    ensure_removable(p, links, id)?;
     let touched: Vec<&str> = p.goals[index].milestone.as_deref().into_iter().collect();
     replan::check(p, ev, &touched, replan_with, ProjectRef::new(ProjectEntity::Goal, id))?;
     let goal = p.goals.remove(index);
@@ -101,12 +103,12 @@ pub(super) fn remove(
 }
 
 /// L'unico punto che decide se un obiettivo si puo' rimuovere: no se qualcosa
-/// lo riferisce (elementi del backlog promossi, decisioni e, quando ci saranno,
-/// i task collegati). In quel caso lo si porta a `dropped`.
-fn ensure_removable(p: &Project, id: &str) -> Result<(), ValidationError> {
+/// lo riferisce (task della board collegati, elementi del backlog promossi,
+/// decisioni). In quel caso lo si porta a `dropped`.
+fn ensure_removable(p: &Project, links: &TaskLinks, id: &str) -> Result<(), ValidationError> {
     let in_backlog = p.backlog.iter().any(|b| b.goal.as_deref() == Some(id));
     let in_decisions = p.decisions.iter().any(|d| d.goals.iter().any(|g| g == id));
-    if in_backlog || in_decisions {
+    if links.has_tasks(id) || in_backlog || in_decisions {
         return Err(ValidationError::new(ErrorCode::ProjectGoalReferenced).value(id));
     }
     Ok(())

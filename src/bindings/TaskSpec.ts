@@ -41,4 +41,9 @@ skill?: SkillRef, kind: TaskKind,
 /**
  * Il task deve superare gli E2E del repository.
  */
-e2e?: boolean, };
+e2e?: boolean, 
+/**
+ * L'obiettivo del Progetto a cui il task contribuisce. Qui solo la forma
+ * di un id: che esista e sia aperto lo verifica `automation`.
+ */
+goal?: string, };

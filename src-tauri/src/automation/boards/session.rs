@@ -2,6 +2,7 @@
 //! propongono task e consultano la coda del workspace del tab chiamante.
 
 use super::commands::update_checked;
+use crate::automation::project::check_task_goals;
 use crate::automation::worktrees::{check_e2e_configured, check_e2e_needs_git, ensure_repos};
 use crate::automation::*;
 use crate::board::{parse_proposal, SpecContext, TaskSpec, TaskStatus};
@@ -47,8 +48,9 @@ pub(in crate::automation) fn rpc_session<H: Host>(
     }
 }
 
-/// Controlli sui task nuovi che toccano il disco o le impostazioni: repository
-/// (e cartelle senza git), E2E possibili. Quelli sulla board li fa `check_specs`.
+/// Controlli sui task nuovi che toccano il disco, le impostazioni o il
+/// Progetto: repository (e cartelle senza git), E2E possibili, obiettivi
+/// aperti. Quelli sulla board li fa `check_specs`.
 pub(in crate::automation) fn check_new_tasks<H: Host>(
     host: &H,
     ws: &Workspace,
@@ -56,7 +58,8 @@ pub(in crate::automation) fn check_new_tasks<H: Host>(
 ) -> Result<(), String> {
     let kinds = ensure_repos(host, ws, specs.iter().map(|s| s.repo.as_deref()))?;
     check_e2e_needs_git(ws, specs, &kinds)?;
-    check_e2e_configured(ws, specs)
+    check_e2e_configured(ws, specs)?;
+    check_task_goals(host, ws, specs)
 }
 
 /// `propose_tasks`: proposta di task per la coda di `ws`. `tab` e' il tab che la fa;

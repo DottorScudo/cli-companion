@@ -6,6 +6,7 @@
 use super::apply::apply_ops;
 use super::fields;
 use super::history::Events;
+use super::links::TaskLinks;
 use super::model::{Project, ProjectAuthor, ProjectEntity, ProjectEventKind, ProjectProposal};
 use super::ops::ProjectOp;
 use crate::validate::{ErrorCode, ValidationError};
@@ -22,6 +23,26 @@ pub struct NewProposal {
     pub operations: Vec<ProjectOp>,
 }
 
+/// Una proposta da registrare per conto di un task o del PM (tool MCP).
+#[derive(Debug, Clone)]
+pub struct ProposalRequest {
+    pub author: ProjectAuthor,
+    pub reason: String,
+    pub operations: Vec<ProjectOp>,
+    /// Id della proposta in attesa da sostituire.
+    pub replaces: Option<String>,
+    /// I task della board collegati agli obiettivi, letti da chi la registra.
+    pub links: TaskLinks,
+}
+
+impl ProposalRequest {
+    /// Registra la richiesta in `project` con l'id `id`, generato da chi la registra.
+    pub fn submit_to(self, project: &mut Project, id: String, now: i64) -> Result<(), ValidationError> {
+        let ProposalRequest { author, reason, operations, replaces, links } = self;
+        project.submit_proposal(NewProposal { id, author, reason, operations }, replaces.as_deref(), &links, now)
+    }
+}
+
 impl Project {
     /// Registra una proposta valida sullo stato corrente. Con `replaces` prende
     /// il posto di quella proposta (stessa posizione), senza contare nel tetto.
@@ -29,6 +50,7 @@ impl Project {
         &mut self,
         new: NewProposal,
         replaces: Option<&str>,
+        links: &TaskLinks,
         now: i64,
     ) -> Result<(), ValidationError> {
         let replaced = replaces.map(|id| self.proposal_position(id)).transpose()?;
@@ -40,7 +62,7 @@ impl Project {
             return Err(ValidationError::new(ErrorCode::ProjectIdDuplicate).value(&new.id));
         }
         let reason = fields::reason("reason", &new.reason)?;
-        apply_ops(self, &new.operations, &new.author, now)?;
+        apply_ops(self, &new.operations, &new.author, links, now)?;
         let proposal =
             ProjectProposal { id: new.id, author: new.author, reason, operations: new.operations, created_at: now };
         match replaced {
@@ -52,11 +74,12 @@ impl Project {
     }
 
     /// Approva la proposta: le operazioni si rivalidano e si applicano sullo
-    /// stato corrente. Se non passano, nulla cambia e la proposta resta.
-    pub fn approve_proposal(&mut self, id: &str, now: i64) -> Result<(), ValidationError> {
+    /// stato corrente (anche dei task collegati, `links`). Se non passano,
+    /// nulla cambia e la proposta resta.
+    pub fn approve_proposal(&mut self, id: &str, links: &TaskLinks, now: i64) -> Result<(), ValidationError> {
         let index = self.proposal_position(id)?;
         let proposal = &self.proposals[index];
-        let applied = apply_ops(self, &proposal.operations, &proposal.author, now)?;
+        let applied = apply_ops(self, &proposal.operations, &proposal.author, links, now)?;
         let mut decision = Events::new(&ProjectAuthor::User, now);
         decision.on(ProjectEventKind::ProposalApproved, ProjectEntity::Proposal, id, &proposal.reason);
         let mut project = applied.project;
