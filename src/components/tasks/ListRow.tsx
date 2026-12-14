@@ -8,6 +8,7 @@ import { TaskE2eBadge } from "./E2eBadges";
 import { isReview } from "../../lib/review";
 import { isPlan } from "../../lib/plan";
 import { PlanBadge } from "./PlanBadge";
+import GoalChip from "../project/GoalChip";
 import {
   displayStatus,
   formatRelative,
@@ -75,6 +76,7 @@ function ListRow({ task, tasks, subtitle, agents, now, selected, showRepo, onSel
           <TaskE2eBadge task={task} className="text-[11px]" />
           <BotBadge bots={agents.bots} id={task.bot} className="text-[11px]" />
           <AgentBadge name={agentBadge(agents, task.agent)} className="text-[11px]" />
+          <GoalChip goal={task.goal} nested className="text-[11px]" />
         </span>
         {sub && <span className="truncate text-[11px] text-muted-foreground">{sub}</span>}
       </span>

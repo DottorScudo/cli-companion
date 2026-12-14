@@ -2,6 +2,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_SORT,
+  MANAGER_VIEWS,
+  availableViews,
+  effectiveView,
   MANAGER_PREFS_KEY,
   acceptsDrop,
   dragIntent,
@@ -370,5 +373,28 @@ describe("form task", () => {
     assert.equal(findCreatedTask(board, "Stesso", new Set(["old", "other"]))?.id, "stesso-2");
     assert.equal(findCreatedTask(board, "Stesso", new Set(["old", "stesso-2", "other"]))?.id, "stesso-2");
     assert.equal(findCreatedTask(board, "Inesistente", new Set()), null);
+  });
+});
+
+describe("vista Progetto del manager", () => {
+  const ids = (views) => views.map((v) => v.id);
+
+  it("c'e' solo con il Progetto acceso", () => {
+    assert.deepEqual(ids(availableViews(false)), ["kanban", "list", "graph"]);
+    assert.deepEqual(ids(availableViews(true)), ["kanban", "list", "graph", "project"]);
+    assert.equal(MANAGER_VIEWS.find((v) => v.id === "project").label, "Progetto");
+  });
+
+  it("una vista Progetto ricordata ma non piu' disponibile ripiega sul Kanban", () => {
+    assert.equal(effectiveView("project", false), "kanban");
+    assert.equal(effectiveView("project", true), "project");
+    assert.equal(effectiveView("list", false), "list");
+    assert.equal(effectiveView("graph", true), "graph");
+  });
+
+  it("la vista Progetto si ricorda per workspace", () => {
+    const m = memory();
+    writePrefs(m, "w1", { ...defaultPrefs(), view: "project" });
+    assert.equal(readPrefs(m, "w1").view, "project");
   });
 });

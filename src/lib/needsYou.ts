@@ -4,11 +4,13 @@
 
 import { displayStatus, shortReport } from "./board.ts";
 import type { BoardView, Proposal, SettingsProposalView, Task } from "./board.ts";
+import type { ProjectProposal } from "./project.ts";
 import { failureReason } from "./taskPanel.ts";
 
 export type NeedsYouItem =
   | { kind: "proposal"; proposal: Proposal }
   | { kind: "settings"; proposal: SettingsProposalView }
+  | { kind: "project"; proposal: ProjectProposal }
   | { kind: "attention"; task: Task; question: boolean }
   | {
       kind: "failed";
@@ -26,14 +28,21 @@ function blockedTitles(tasks: readonly Task[], taskId: string): string[] {
   return tasks.filter((t) => t.status === "queued" && t.blocked_by.includes(taskId)).map((t) => t.title);
 }
 
+/** Nessuna proposta di progetto: il Progetto spento non porta voci in "Serve a te". */
+const NO_PROJECT_PROPOSALS: readonly ProjectProposal[] = [];
+
 /**
- * Proposte di task, proposte di impostazioni, task in corso che aspettano l'utente (domande prima dell'attenzione) e
- * task falliti, nell'ordine della board dentro ogni gruppo.
+ * Proposte di task, di impostazioni e di progetto (`projectProposals`: vuote se il Progetto è spento), task in corso
+ * che aspettano l'utente (domande prima dell'attenzione) e task falliti, nell'ordine della board dentro ogni gruppo.
  */
-export function needsYou(board: Source): NeedsYouItem[] {
+export function needsYou(
+  board: Source,
+  projectProposals: readonly ProjectProposal[] = NO_PROJECT_PROPOSALS,
+): NeedsYouItem[] {
   const items: NeedsYouItem[] = [];
   for (const proposal of board.proposals) items.push({ kind: "proposal", proposal });
   for (const proposal of board.settings_proposals) items.push({ kind: "settings", proposal });
+  for (const proposal of projectProposals) items.push({ kind: "project", proposal });
   const waiting = board.tasks.flatMap((task) => {
     const shown = displayStatus(task);
     return shown === "question" || shown === "attention" ? [{ task, question: shown === "question" }] : [];
@@ -57,6 +66,7 @@ export function needsYouKey(item: NeedsYouItem): string {
   switch (item.kind) {
     case "proposal":
     case "settings":
+    case "project":
       return `${item.kind}:${item.proposal.id}`;
     default:
       return `${item.kind}:${item.task.id}`;

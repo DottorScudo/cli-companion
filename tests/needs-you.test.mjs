@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { attentionInfo } from "../src/lib/needsYou.ts";
+import { attentionInfo, needsYou, needsYouKey } from "../src/lib/needsYou.ts";
 
 describe("attentionInfo", () => {
   it("domanda: il testo e le risposte suggerite", () => {
@@ -31,5 +31,39 @@ describe("attentionInfo", () => {
     const info = attentionInfo({ worker_status: "needs_input", last_report: "x".repeat(500) });
     assert.ok(info.text.length <= 160);
     assert.ok(info.text.endsWith("…"));
+  });
+});
+
+describe("needsYou: proposte di progetto", () => {
+  const board = (extra = {}) => ({
+    tasks: [],
+    proposals: [{ id: "p1" }],
+    settings_proposals: [{ id: "s1" }],
+    ...extra,
+  });
+  const projectProposal = (id) => ({ id, author: { kind: "pm" }, reason: "r", operations: [], created_at: 1 });
+
+  it("senza proposte di progetto (Progetto spento) l'elenco e' quello di sempre", () => {
+    const items = needsYou(board());
+    assert.deepEqual(
+      items.map((i) => i.kind),
+      ["proposal", "settings"],
+    );
+  });
+
+  it("le proposte di progetto vengono dopo quelle di task e di impostazioni, prima delle attenzioni", () => {
+    const tasks = [{ id: "t", status: "failed", blocked_by: [], title: "T", note: null, fail_reason: null }];
+    const items = needsYou(board({ tasks }), [projectProposal("pp1"), projectProposal("pp2")]);
+    assert.deepEqual(
+      items.map((i) => i.kind),
+      ["proposal", "settings", "project", "project", "failed"],
+    );
+    assert.equal(items[2].proposal.id, "pp1");
+  });
+
+  it("la chiave distingue le proposte di progetto da quelle con lo stesso id di altri tipi", () => {
+    const [, , item] = needsYou(board(), [projectProposal("p1")]);
+    assert.equal(needsYouKey(item), "project:p1");
+    assert.notEqual(needsYouKey(item), needsYouKey({ kind: "proposal", proposal: { id: "p1" } }));
   });
 });

@@ -11,11 +11,16 @@ import { useManagerSelection } from "./useManagerSelection";
 import { useManagerNow } from "./useManagerNow";
 import { useManagerPrefs } from "./useManagerPrefs";
 import { useWorkspaceRepos } from "./useWorkspaceRepos";
+import { GoalLinksContext } from "../project/goalLinks";
+import ProjectOverview from "../project/ProjectOverview";
+import type { GoalFocus } from "../project/ProjectRoadmap";
+import { useProjectOf } from "../../hooks/useProject";
 import { useTaskAgents } from "../../hooks/useTaskAgents";
 import { clampToBounds, deliveryLabel } from "../../lib/board";
 import type { BoardView, Task } from "../../lib/board";
 import { repoOptions } from "../../lib/taskForm";
-import { isTypingTarget } from "../../lib/taskViews";
+import { goalTitle } from "../../lib/project";
+import { availableViews, effectiveView, isTypingTarget } from "../../lib/taskViews";
 import type { ManagerView } from "../../lib/taskViews";
 import { api } from "../../lib/tauri";
 import type { Workspace } from "../../lib/tauri";
@@ -56,6 +61,8 @@ export interface TasksManagerProps {
   onOpenTerminal: (tabId: string) => void;
   /** Apre un nuovo tab Task Intake nel workspace. */
   onOpenIntake: () => void;
+  /** Apre un nuovo tab Project Manager nel workspace (stato vuoto della vista Progetto). */
+  onOpenProjectManager: () => void;
   intent?: TasksManagerIntent | null;
   /**
    * Il tab del worker esiste ancora? Serve a "Apri terminale" di un task
@@ -65,8 +72,9 @@ export interface TasksManagerProps {
 }
 
 /**
- * Tasks Manager: barra, viste Kanban | Lista | Dipendenze, proposte pendenti,
- * dettaglio agganciato a destra e dialog "Nuovo task".
+ * Tasks Manager: barra, viste Kanban | Lista | Dipendenze (più Progetto, se il
+ * Progetto è acceso nel workspace), proposte pendenti, dettaglio agganciato a
+ * destra e dialog "Nuovo task".
  */
 export default function TasksManager({
   workspace,
@@ -76,6 +84,7 @@ export default function TasksManager({
   onBackToTerminals,
   onOpenTerminal,
   onOpenIntake,
+  onOpenProjectManager,
   intent = null,
   isTabOpen,
 }: TasksManagerProps) {
@@ -87,6 +96,10 @@ export default function TasksManager({
   const searchRef = useRef<HTMLInputElement>(null);
   const header = useCommand(onBoard);
   const agents = useTaskAgents(workspace);
+  const projectEnabled = workspace.project_enabled === true;
+  const { view: project, error: projectError } = useProjectOf(workspace.id);
+  const currentView = effectiveView(prefs.view, projectEnabled);
+  const [focusGoal, setFocusGoal] = useState<GoalFocus | null>(null);
 
   const repoChoices = useMemo(() => repoOptions(board?.tasks ?? [], detected), [board?.tasks, detected]);
   const multiRepo = repoChoices.length > 1;
@@ -127,116 +140,149 @@ export default function TasksManager({
 
   const changeView = (v: ManagerView) => setView(v);
 
+  // I chip dei task portano alla vista Progetto, dove l'obiettivo si evidenzia. Senza Progetto acceso non c'è
+  // contesto: nessun chip.
+  const goalLinks = useMemo(
+    () =>
+      projectEnabled
+        ? {
+            titleOf: (id: string) => goalTitle(project, id),
+            open: (id: string) => {
+              setView("project");
+              setFocusGoal((prev) => ({ id, nonce: (prev?.nonce ?? 0) + 1 }));
+            },
+          }
+        : null,
+    [projectEnabled, project, setView],
+  );
+  const clearFocusGoal = useCallback(() => setFocusGoal(null), []);
+
   return (
-    <div className="flex h-full w-full min-w-0 flex-col bg-pane-area text-foreground">
-      <ManagerHeader
-        workspaceName={workspace.name}
-        delivery={board ? deliveryLabel(board.delivery.mode) : null}
-        board={board}
-        view={prefs.view}
-        onView={changeView}
-        query={query}
-        onQuery={setQuery}
-        searchRef={searchRef}
-        busy={header.busy}
-        onBackToTerminals={onBackToTerminals}
-        onMaxParallel={(n) =>
-          board &&
-          void header.run(() =>
-            api.boardSet(workspace.id, { maxParallel: clampToBounds(n, board.limits.max_parallel) }),
-          )
-        }
-        onTogglePause={() => board && void header.run(() => api.boardSet(workspace.id, { paused: !board.paused }))}
-        onNewTask={() => setNewTaskOpen(true)}
-        onOpenIntake={onOpenIntake}
-      />
+    <GoalLinksContext.Provider value={goalLinks}>
+      <div className="flex h-full w-full min-w-0 flex-col bg-pane-area text-foreground">
+        <ManagerHeader
+          workspaceName={workspace.name}
+          delivery={board ? deliveryLabel(board.delivery.mode) : null}
+          board={board}
+          views={availableViews(projectEnabled)}
+          view={currentView}
+          onView={changeView}
+          projectProposals={projectEnabled ? (project?.proposals.length ?? 0) : 0}
+          query={query}
+          onQuery={setQuery}
+          searchRef={searchRef}
+          busy={header.busy}
+          onBackToTerminals={onBackToTerminals}
+          onMaxParallel={(n) =>
+            board &&
+            void header.run(() =>
+              api.boardSet(workspace.id, { maxParallel: clampToBounds(n, board.limits.max_parallel) }),
+            )
+          }
+          onTogglePause={() => board && void header.run(() => api.boardSet(workspace.id, { paused: !board.paused }))}
+          onNewTask={() => setNewTaskOpen(true)}
+          onOpenIntake={onOpenIntake}
+        />
 
-      {(loadError || header.error) && (
-        <p role="alert" className="flex-shrink-0 border-b px-4 py-1.5 text-xs text-destructive">
-          {header.error ?? loadError}
-        </p>
-      )}
-      {board?.schedule_blocked && (
-        <p className="flex-shrink-0 border-b px-4 py-1.5 text-xs text-status-running">
-          Fuori fascia oraria: nessun nuovo task parte finché la fascia non riapre.
-        </p>
-      )}
-      {board?.paused && (
-        <p className="flex-shrink-0 border-b px-4 py-1.5 text-xs text-muted-foreground">
-          Coda in pausa: i task in corso finiscono, nessun nuovo task parte.
-        </p>
-      )}
-      {board && <ManagerProposals workspaceId={workspace.id} board={board} agents={agents} onBoard={onBoard} />}
-
-      <div className="flex min-h-0 flex-1">
-        <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
-          {!board ? (
-            <div className="flex h-full items-center justify-center p-6">
-              <p className="text-[13px] text-muted-foreground">
-                {loadError ? "Coda non disponibile." : "Caricamento…"}
-              </p>
-            </div>
-          ) : prefs.view === "kanban" ? (
-            <KanbanView
-              workspaceId={workspace.id}
-              board={board}
-              agents={agents}
-              query={query}
-              selectedId={selectedId}
-              onSelect={selectTask}
-              onBoard={onBoard}
-              showRepo={multiRepo}
-              now={now}
-              onShowAllDone={showAllDone}
-            />
-          ) : prefs.view === "list" ? (
-            <ListView
-              board={board}
-              agents={agents}
-              query={query}
-              onQuery={setQuery}
-              prefs={prefs.list}
-              onPrefs={setList}
-              repoChoices={repoChoices}
-              selectedId={selectedId}
-              onSelect={selectTask}
-              now={now}
-              onNewTask={() => setNewTaskOpen(true)}
-            />
-          ) : (
-            <DependencyGraph board={board} selectedId={selectedId} onSelect={selectTask} />
-          )}
-        </main>
-        {board && selected && (
-          <TaskDetail
-            key={selected.id}
-            workspaceId={workspace.id}
-            task={selected}
-            board={board}
-            agents={agents}
-            onBoard={onBoard}
-            onClose={clear}
-            onOpenTerminal={onOpenTerminal}
-            onSelectTask={selectTask}
-            repos={detected}
-            repoConfigs={workspace.repos}
-            isTabOpen={isTabOpen}
-            now={now}
-          />
+        {(loadError || header.error) && (
+          <p role="alert" className="flex-shrink-0 border-b px-4 py-1.5 text-xs text-destructive">
+            {header.error ?? loadError}
+          </p>
         )}
-      </div>
+        {board?.schedule_blocked && (
+          <p className="flex-shrink-0 border-b px-4 py-1.5 text-xs text-status-running">
+            Fuori fascia oraria: nessun nuovo task parte finché la fascia non riapre.
+          </p>
+        )}
+        {board?.paused && (
+          <p className="flex-shrink-0 border-b px-4 py-1.5 text-xs text-muted-foreground">
+            Coda in pausa: i task in corso finiscono, nessun nuovo task parte.
+          </p>
+        )}
+        {board && <ManagerProposals workspaceId={workspace.id} board={board} agents={agents} onBoard={onBoard} />}
 
-      <NewTaskDialog
-        open={newTaskOpen}
-        workspace={workspace}
-        board={board}
-        agents={agents}
-        onBoard={onBoard}
-        onClose={() => setNewTaskOpen(false)}
-        onOpenIntake={onOpenIntake}
-        repos={detected}
-        onCreated={onCreated}
-      />
-    </div>
+        <div className="flex min-h-0 flex-1">
+          <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
+            {!board ? (
+              <div className="flex h-full items-center justify-center p-6">
+                <p className="text-[13px] text-muted-foreground">
+                  {loadError ? "Coda non disponibile." : "Caricamento…"}
+                </p>
+              </div>
+            ) : currentView === "project" ? (
+              <ProjectOverview
+                workspaceId={workspace.id}
+                view={project}
+                error={projectError}
+                tasks={board.tasks}
+                now={now}
+                focusGoal={focusGoal}
+                onGoalFocused={clearFocusGoal}
+                onSelectTask={selectTask}
+                onOpenProjectManager={onOpenProjectManager}
+              />
+            ) : currentView === "kanban" ? (
+              <KanbanView
+                workspaceId={workspace.id}
+                board={board}
+                agents={agents}
+                query={query}
+                selectedId={selectedId}
+                onSelect={selectTask}
+                onBoard={onBoard}
+                showRepo={multiRepo}
+                now={now}
+                onShowAllDone={showAllDone}
+              />
+            ) : currentView === "list" ? (
+              <ListView
+                board={board}
+                agents={agents}
+                query={query}
+                onQuery={setQuery}
+                prefs={prefs.list}
+                onPrefs={setList}
+                repoChoices={repoChoices}
+                selectedId={selectedId}
+                onSelect={selectTask}
+                now={now}
+                onNewTask={() => setNewTaskOpen(true)}
+              />
+            ) : (
+              <DependencyGraph board={board} selectedId={selectedId} onSelect={selectTask} />
+            )}
+          </main>
+          {board && selected && (
+            <TaskDetail
+              key={selected.id}
+              workspaceId={workspace.id}
+              task={selected}
+              board={board}
+              agents={agents}
+              onBoard={onBoard}
+              onClose={clear}
+              onOpenTerminal={onOpenTerminal}
+              onSelectTask={selectTask}
+              repos={detected}
+              repoConfigs={workspace.repos}
+              isTabOpen={isTabOpen}
+              now={now}
+            />
+          )}
+        </div>
+
+        <NewTaskDialog
+          open={newTaskOpen}
+          workspace={workspace}
+          board={board}
+          agents={agents}
+          onBoard={onBoard}
+          onClose={() => setNewTaskOpen(false)}
+          onOpenIntake={onOpenIntake}
+          repos={detected}
+          onCreated={onCreated}
+        />
+      </div>
+    </GoalLinksContext.Provider>
   );
 }

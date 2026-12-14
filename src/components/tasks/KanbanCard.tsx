@@ -9,6 +9,7 @@ import { TaskE2eBadge } from "./E2eBadges";
 import { isReview } from "../../lib/review";
 import { isPlan } from "../../lib/plan";
 import { PlanBadge } from "./PlanBadge";
+import GoalChip from "../project/GoalChip";
 import { blockedByLabel, displayStatus, failReasonLabel, queueHoldLabel, workerSubStatus } from "../../lib/board";
 import type { Task } from "../../lib/board";
 import { agentBadge, unavailableText } from "../../lib/taskAgent";
@@ -97,6 +98,7 @@ function KanbanCard({
         <TaskE2eBadge task={task} />
         <BotBadge bots={agents.bots} id={task.bot} />
         <AgentBadge name={agentBadge(agents, task.agent)} />
+        <GoalChip goal={task.goal} nested />
         {waiting && (
           <span
             className={cn(

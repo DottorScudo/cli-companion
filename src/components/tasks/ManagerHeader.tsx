@@ -12,8 +12,12 @@ interface Props {
   /** Etichetta della consegna ("Branch + PR + merge"); null finché la board non c'è. */
   delivery: string | null;
   board: BoardView | null;
+  /** Le viste disponibili (`availableViews`). */
+  views: readonly { id: ManagerView; label: string }[];
   view: ManagerView;
   onView: (view: ManagerView) => void;
+  /** Proposte del progetto in attesa: un contatore sulla vista Progetto. */
+  projectProposals: number;
   query: string;
   onQuery: (query: string) => void;
   searchRef: RefObject<HTMLInputElement>;
@@ -46,9 +50,9 @@ export default function ManagerHeader(p: Props) {
         </span>
       </div>
       <div className="ml-2">
-        <ManagerViewSwitch view={p.view} onView={p.onView} />
+        <ManagerViewSwitch views={p.views} view={p.view} onView={p.onView} pending={{ project: p.projectProposals }} />
       </div>
-      <ManagerSearch value={p.query} onChange={p.onQuery} inputRef={p.searchRef} />
+      {p.view !== "project" && <ManagerSearch value={p.query} onChange={p.onQuery} inputRef={p.searchRef} />}
       <div className="ml-auto flex flex-wrap items-center gap-2">
         <ManagerWorkers board={p.board} busy={p.busy} onMaxParallel={p.onMaxParallel} onTogglePause={p.onTogglePause} />
         <Button

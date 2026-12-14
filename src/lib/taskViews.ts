@@ -20,16 +20,27 @@ import { canDo } from "./taskActions.ts";
 
 // ---------------------------------------------------------------- viste
 
-export type ManagerView = "kanban" | "list" | "graph";
+export type ManagerView = "kanban" | "list" | "graph" | "project";
 
 export const MANAGER_VIEWS: { id: ManagerView; label: string }[] = [
   { id: "kanban", label: "Kanban" },
   { id: "list", label: "Lista" },
   { id: "graph", label: "Dipendenze" },
+  { id: "project", label: "Progetto" },
 ];
 
+/** Le viste disponibili: "Progetto" c'è solo con il Progetto acceso nel workspace. */
+export function availableViews(projectEnabled: boolean): { id: ManagerView; label: string }[] {
+  return projectEnabled ? MANAGER_VIEWS : MANAGER_VIEWS.filter((v) => v.id !== "project");
+}
+
+/** La vista da mostrare: una "Progetto" ricordata ma ora non disponibile ripiega sul Kanban. */
+export function effectiveView(view: ManagerView, projectEnabled: boolean): ManagerView {
+  return view === "project" && !projectEnabled ? "kanban" : view;
+}
+
 function isView(v: unknown): v is ManagerView {
-  return v === "kanban" || v === "list" || v === "graph";
+  return v === "kanban" || v === "list" || v === "graph" || v === "project";
 }
 
 // ---------------------------------------------------------------- Kanban

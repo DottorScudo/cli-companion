@@ -85,7 +85,7 @@ export default function TaskTab({
   };
 
   const parallel = board ? isParallel(board.delivery ?? { mode: "commit", parallel: false }) : false;
-  const hasActive = running.length + queued.length + counts.failed + counts.proposals > 0;
+  const hasActive = running.length + queued.length + counts.failed + counts.proposals + needsYouItems.length > 0;
 
   return (
     <>

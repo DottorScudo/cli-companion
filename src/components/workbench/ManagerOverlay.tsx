@@ -1,7 +1,7 @@
 import { memo, useEffect } from "react";
 import { useStore } from "../../hooks/useStore";
 import { useManagerShown, useViewWorkspaceId } from "../../hooks/useView";
-import { openIntake } from "../../app/actions/tabs";
+import { openIntake, openProjectManager } from "../../app/actions/tabs";
 import { focusTerminal, toggleManager } from "../../app/actions/view";
 import { storeBoard } from "../../app/boards";
 import { boardsStore } from "../../stores/boards";
@@ -46,6 +46,7 @@ function ManagerOverlay() {
         onBackToTerminals={() => toggleManager(workspace.id)}
         onOpenTerminal={focusTerminal}
         onOpenIntake={() => openIntake(workspace.id)}
+        onOpenProjectManager={() => openProjectManager(workspace.id)}
         intent={intent}
         isTabOpen={isTabOpen}
       />

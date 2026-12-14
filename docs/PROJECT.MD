@@ -12,8 +12,8 @@ della v0.26, rimossi nella v0.28 (commit `387a201`), erano invece legati all'ese
 Il codice sta in `src-tauri/src/project.rs` e `src-tauri/src/project/`; il cablaggio con la board e i tool MCP in
 `src-tauri/src/automation/project.rs`. Dipendenze e posto nella mappa dei moduli sono in [DESIGN.MD](DESIGN.MD),
 "`project/`". Questo documento descrive il backend: modello, regole, persistenza, proposte, comandi ed evento, i due
-tool MCP, il collegamento tra obiettivi e task, il flusso dei task che aggiorna il progetto da solo e il Bot Project
-Manager che lo gestisce in conversazione con l'utente. L'interfaccia arriva dopo.
+tool MCP, il collegamento tra obiettivi e task, il flusso dei task che aggiorna il progetto da solo, il Bot Project
+Manager che lo gestisce in conversazione con l'utente e l'interfaccia nell'app.
 
 ## Interruttore
 
@@ -392,6 +392,60 @@ flusso dei task"). L'automazione le raggiunge dal trait `Host` (`project`, `subm
 
 Gli errori di validazione sono `validate::ValidationError` con i due testi: in italiano nell'interfaccia, in inglese
 per il modello.
+
+## Interfaccia
+
+Solo con il Progetto **acceso** nel workspace. Spento non compare nulla: nessuna vista, nessun chip dell'obiettivo,
+nessuna voce in "Serve a te", il progetto non si legge nemmeno; l'interfaccia è identica a quella senza Progetto.
+
+**Interruttore.** Impostazioni del workspace › Worker, sotto "Rispetta le fasce orarie": casella "Progetto" con una
+riga che spiega a cosa serve e che è facoltativo. Chiama `set_project_enabled`.
+
+**Vista Progetto.** Nel Tasks Manager, accanto a Kanban, Lista e Dipendenze (con un contatore delle proposte in attesa),
+la scelta si ricorda per workspace; se era la vista ricordata e il Progetto si spegne, il manager torna al Kanban. La
+ricerca dei task non c'è in questa vista. Sezioni:
+
+- **Proposte del progetto**, in alto, solo se ce ne sono: motivo, autore, operazioni in forma leggibile (le prime
+  cinque, poi "Mostra tutte") e **Approva** / **Scarta** (`project_proposal_decide`). Una proposta che **ripianifica**
+  una milestone congelata (un'operazione con `replan`) è evidenziata con un avviso e, accanto a ogni operazione
+  interessata, il motivo. Se l'approvazione non passa la rivalidazione, l'errore resta nella scheda e la proposta
+  resta in attesa.
+- **Roadmap**: le milestone nell'ordine del progetto, con stato (Bozza / Congelata / Chiusa), data obiettivo e, se la
+  data è passata e la milestone non è chiusa, «In ritardo di N giorni»; sotto ognuna i suoi obiettivi con una barra di
+  avanzamento (`fatti/totali task`) e, in fondo, il gruppo «Obiettivi senza milestone». L'avanzamento di un obiettivo
+  ha la regola di "Obiettivo dei task" (completamenti registrati più task collegati ancora in coda o in corso), calcolata
+  dall'interfaccia con i task della board; quello della milestone è la somma dei suoi obiettivi.
+- **Backlog**: filtro per tipo (Tutti, Bug, Feature, Debito, Idea), l'**inbox** da smistare con il conteggio e poi gli
+  elementi accolti; gli elementi chiusi non compaiono. Ogni riga mostra tipo, titolo, testo, **provenienza** (Utente,
+  `Task <id>` cliccabile se il task è ancora sulla board, Project Manager), quando è arrivato e l'obiettivo in cui è
+  stato promosso. **Aggiungi** (titolo, tipo, testo: `project_backlog_add`, nasce in inbox) e **Chiudi**
+  (`project_backlog_close`).
+- **Decisioni**: dalla più recente, con data e contesto, e «Decisione e alternative» a scomparsa; una superata è
+  attenuata e rimanda alla decisione che la sostituisce.
+- **Storia**: gli ultimi 50 eventi, dal più recente, con tipo, testo, autore (un task è cliccabile) e quando.
+
+**Stati.** Caricamento, errore (con «Riprova») e, per un progetto acceso ma senza niente dentro, uno **stato vuoto** che
+spiega che il Project Manager costruisce roadmap e backlog parlando con l'utente e ha un pulsante che apre un nuovo tab
+del primo Bot abilitato con la skill `project-manager` (senza un Bot così avvisa, come Task Intake).
+
+**Chip dell'obiettivo.** Un task con `goal` mostra, su scheda del Kanban, riga della Lista e dettaglio, un chip con il
+titolo dell'obiettivo (l'id se non lo si trova). Il clic apre la vista Progetto e porta in vista l'obiettivo,
+evidenziandolo per un attimo. Nelle schede e nelle righe, che sono già bottoni, il chip è un collegamento (`role="link"`)
+raggiungibile da tastiera (Invio o Spazio) che non attiva la selezione del task.
+
+**Serve a te.** Le proposte di progetto in attesa compaiono anche nella sezione "SERVE A TE" del pannello Task (e nel
+suo contatore), dopo quelle di task e di impostazioni, con la stessa scheda e gli stessi pulsanti.
+
+**Aggiornamento dal vivo.** Un unico gestore dell'evento `project-update` scrive in un archivio per workspace: la vista,
+il contatore, le voci di "Serve a te" e i chip leggono da lì. Un progetto più vecchio di quello noto (`updated_at`) non
+lo sostituisce, così la risposta tardiva di un comando non cancella una modifica più recente.
+
+**Cosa non fa.** Dall'interfaccia non si modificano roadmap, milestone, obiettivi o decisioni: si passa dal Project
+Manager e dalle proposte. Si possono solo aggiungere e chiudere elementi di backlog e decidere le proposte.
+
+La logica pura (avanzamento, raggruppamento della roadmap, ritardo, filtro del backlog, decisioni, storia, testo delle
+operazioni) sta in `src/lib/project.ts` e `src/lib/projectOps.ts`; i componenti in `src/components/project/`. Vedi
+anche [DESIGN.MD](DESIGN.MD), "Frontend".
 
 ## Persistenza
 

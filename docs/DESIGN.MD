@@ -1345,7 +1345,7 @@ src/
   (`getState`, `set`, `update`, `subscribe`; nessuna notifica se lo stato non cambia per `Object.is`). Ogni file di
   `stores/` ha lo stato, le **transizioni pure** (`(stato, argomenti) => stato`, che ritornano lo stesso stato se non
   cambia nulla, così l'archivio non notifica) e una factory che le lega a un archivio (`workspacesStore`, `tabsStore`,
-  `runtimeStore`, `layoutStore`, `boardsStore`, `configStore`, `uiStore`, `usageStore`, `paneDragStore`).
+  `runtimeStore`, `layoutStore`, `boardsStore`, `projectsStore`, `configStore`, `uiStore`, `usageStore`, `paneDragStore`).
   L'identità dei tab (`tabs.ts`) è separata dal loro stato volatile (`tabRuntime.ts`: titolo OSC, stato dell'agente,
   metadati del worker, busy), così un titolo che cambia non ridisegna ciò che dipende solo dall'elenco dei tab.
   `selectors.ts` ha le derivazioni pure condivise (etichette, stati aggregati, tab della barra del titolo), `view.ts`
@@ -1607,6 +1607,25 @@ src/
   impostazioni offrono i Bot in un gruppo “Bot” (`components/settings/DefaultLaunchOptions.tsx`). I tab ripristinati con
   un vecchio `launchId` `builtin:preset:*` sono mappati in lettura (`lib/legacyLaunch.ts::currentLaunchId`, usato da
   `lib/session.ts`); il comando di ripristino salvato non cambia. Dettagli in [BOARD.MD](BOARD.MD).
+- **Progetto** (`components/project/`, `lib/project.ts`, `lib/projectOps.ts`, `hooks/useProject.ts`,
+  `stores/project.ts`, `app/project.ts`; backend in `project/`, interfaccia descritta in [PROJECT.MD](PROJECT.MD),
+  "Interfaccia"). Solo con `Workspace.project_enabled`: spento non si legge, non si mostra e non si ascolta nulla,
+  quindi l'interfaccia è identica a prima. `useProjectSync` (montato da `App`) carica `project_get` per i workspace che
+  lo hanno acceso (e di nuovo quando lo si riaccende) e ascolta `project-update`; `storeProject` (`app/project.ts`) scrive
+  in `projectsStore`, dove un `ProjectView` con `updated_at` più vecchio di quello noto non lo sostituisce. `useProjectOf`
+  / `useProjectProposals` lo leggono (le proposte sono vuote con il Progetto spento). La logica pura è
+  in `lib/project.ts` (avanzamento degli obiettivi con la stessa regola di `TaskLinks::progress`, raggruppamento della
+  roadmap, ritardo, backlog filtrato, decisioni, storia, etichette) e `lib/projectOps.ts` (le operazioni di una proposta
+  in italiano e le ripianificazioni), coperte da `tests/project*.test.mjs`. `TasksManager` aggiunge la vista `project`
+  (`availableViews` / `effectiveView` in `lib/taskViews.ts`: una vista ricordata ma non più disponibile ripiega sul
+  Kanban) con `ProjectOverview`: proposte, `ProjectRoadmap`, `ProjectBacklog` (con il form `BacklogAddForm` e
+  "Chiudi"), `ProjectDecisions`, `ProjectHistory`, oppure `ProjectEmpty`, il cui pulsante apre un tab del Project
+  Manager (`openProjectManager` in `app/actions/tabs.ts`, come `openIntake`, con `isProjectManagerLaunch`). I chip
+  dell'obiettivo (`GoalChip`) su scheda, riga e dettaglio di un task leggono `GoalLinksContext`, che il manager fornisce
+  solo con il Progetto acceso; il clic apre la vista Progetto e porta in vista l'obiettivo. Le proposte pendenti
+  compaiono anche in "Serve a te" (`needsYou(board, projectProposals)`, voce `project`). L'interruttore è in
+  `components/settings/ProjectEnabledSection.tsx` (pagina Worker). La UI non modifica roadmap, milestone, obiettivi o
+  decisioni: aggiunge e chiude elementi di backlog e decide le proposte.
 - `components/ui/dropdown-menu.tsx`: wrapper shadcn di Radix, usato dal menu
   "⋯" della card workspace.
 - `lib/launch.ts`: pure functions zero-dep (sanitizza, trigger, input pty

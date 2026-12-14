@@ -7,6 +7,7 @@ import type { TaskAgents } from "../../lib/taskAgent";
 import AttentionCard from "./AttentionCard";
 import PanelFailedCard from "./PanelFailedCard";
 import PanelSection from "./PanelSection";
+import ProjectProposalCard from "../project/ProjectProposalCard";
 import ProposalCard from "./ProposalCard";
 import SettingsProposalCard from "./SettingsProposalCard";
 
@@ -25,6 +26,9 @@ interface NeedsYouSectionProps {
   botOf?: (tabId: string) => string | undefined;
   botImageOf?: (tabId: string) => BotImage | undefined;
 }
+
+const isProposal = (item: NeedsYouItem): boolean =>
+  item.kind === "proposal" || item.kind === "settings" || item.kind === "project";
 
 /** Sezione "SERVE A TE" del pannello: proposte, domande, attenzione e falliti in un'unica lista. Assente se vuota. */
 export default function NeedsYouSection({
@@ -63,6 +67,8 @@ export default function NeedsYouSection({
             onWorkspace={workspaceUpdated}
           />
         );
+      case "project":
+        return <ProjectProposalCard workspaceId={workspaceId} proposal={item.proposal} />;
       case "attention": {
         const { task } = item;
         return (
@@ -92,11 +98,7 @@ export default function NeedsYouSection({
     <PanelSection title="SERVE A TE" sectionKey="needs-you" count={items.length}>
       <ul className="flex min-w-0 flex-col gap-2">
         {items.map((item) => (
-          <li
-            key={needsYouKey(item)}
-            data-section={item.kind === "proposal" || item.kind === "settings" ? "proposals" : undefined}
-            className="min-w-0"
-          >
+          <li key={needsYouKey(item)} data-section={isProposal(item) ? "proposals" : undefined} className="min-w-0">
             {render(item)}
           </li>
         ))}

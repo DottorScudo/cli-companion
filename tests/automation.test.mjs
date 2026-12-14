@@ -2,10 +2,12 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   INTAKE_SKILL,
+  PROJECT_MANAGER_SKILL,
   applyAutomationUpdate,
   automationTooltip,
   isAutomated,
   isIntakeLaunch,
+  isProjectManagerLaunch,
   persistableTabs,
   statusWord,
   tabBadge,
@@ -181,6 +183,31 @@ describe("automazione: il Task Intake e' il Bot con la sua skill", () => {
     }
     assert.equal(isIntakeLaunch(undefined, BOTS), false);
     assert.equal(isIntakeLaunch("bot:intake", []), false);
+  });
+});
+
+describe("automazione: il Project Manager e' il Bot con la sua skill", () => {
+  const bot = (id, skill) => ({ id, skill });
+  const BOTS = [
+    bot("project-manager", { kind: "plugin", id: PROJECT_MANAGER_SKILL }),
+    bot("custom-pm", { kind: "plugin", id: PROJECT_MANAGER_SKILL }),
+    bot("intake", { kind: "plugin", id: INTAKE_SKILL }),
+    bot("custom-user", { kind: "user", id: PROJECT_MANAGER_SKILL }),
+    bot("general", null),
+  ];
+  it("qualunque Bot con la skill del plugin, non un id fisso", () => {
+    assert.equal(isProjectManagerLaunch("bot:project-manager", BOTS), true);
+    assert.equal(isProjectManagerLaunch("bot:custom-pm", BOTS), true);
+  });
+  it("il Task Intake, le skill dell'utente omonime, Bot senza skill o spariti, altri avvii: no", () => {
+    for (const id of ["bot:intake", "bot:custom-user", "bot:general", "bot:gone", "builtin:claude-code"]) {
+      assert.equal(isProjectManagerLaunch(id, BOTS), false, id);
+    }
+    assert.equal(isProjectManagerLaunch(undefined, BOTS), false);
+    assert.equal(isProjectManagerLaunch("bot:project-manager", []), false);
+  });
+  it("e il Project Manager non e' un Intake", () => {
+    assert.equal(isIntakeLaunch("bot:project-manager", BOTS), false);
   });
 });
 

@@ -6,7 +6,7 @@ import { api } from "../../lib/tauri";
 import type { BotLaunch, BuiltinLaunch, Launch, Workspace } from "../../lib/tauri";
 import { botTabSpec, botWarningsText, isBotLaunch } from "../../lib/botLaunch";
 import { errorMessage, report } from "../../lib/errors";
-import { isIntakeLaunch } from "../../lib/automation";
+import { isIntakeLaunch, isProjectManagerLaunch } from "../../lib/automation";
 import { launchAgentId, launchCommands, unavailableDefaultLaunch } from "../../lib/launch";
 import { launchBlockReason } from "../../lib/launchMenu";
 import { noticeStore } from "../../lib/notices";
@@ -146,24 +146,44 @@ export async function spawnBotFromMenu(ws: Workspace, entry: BotLaunch): Promise
 }
 
 /**
+ * Apre un nuovo tab del primo Bot abilitato che passa `matches` (più chat in parallelo), con la stessa via del
+ * menu. Senza un Bot così avvisa con `unavailable`. Ritorna se l'avvio è partito.
+ */
+function openSkillBot(
+  workspaceId: string,
+  matches: typeof isIntakeLaunch,
+  unavailable: { key: string; text: string },
+): boolean {
+  const ws = workspacesStore.get(workspaceId);
+  if (!ws) return false;
+  const config = configStore.getState();
+  const entry = botLaunchesFor(config, ws).find((b) => matches(b.id, config.botSettings.agents));
+  if (!entry) {
+    warn(unavailable.key, unavailable.text);
+    return false;
+  }
+  void spawnBotFromMenu(ws, entry);
+  return true;
+}
+
+/**
  * Task Intake: ogni richiesta apre un nuovo tab del primo Bot abilitato con la
  * skill Task Intake (più chat in parallelo), con la stessa via del menu. Senza
  * un Bot così avvisa. Ritorna se l'avvio è partito.
  */
 export function openIntake(workspaceId: string): boolean {
-  const ws = workspacesStore.get(workspaceId);
-  if (!ws) return false;
-  const config = configStore.getState();
-  const entry = botLaunchesFor(config, ws).find((b) => isIntakeLaunch(b.id, config.botSettings.agents));
-  if (!entry) {
-    warn(
-      "launch:intake-unavailable",
-      "Task Intake non è disponibile: nessun Bot attivo ha la skill Task Intake (ripristinalo nelle impostazioni dei Bot).",
-    );
-    return false;
-  }
-  void spawnBotFromMenu(ws, entry);
-  return true;
+  return openSkillBot(workspaceId, isIntakeLaunch, {
+    key: "launch:intake-unavailable",
+    text: "Task Intake non è disponibile: nessun Bot attivo ha la skill Task Intake (ripristinalo nelle impostazioni dei Bot).",
+  });
+}
+
+/** Project Manager: come Task Intake, con il primo Bot abilitato che ha la skill Project Manager. */
+export function openProjectManager(workspaceId: string): boolean {
+  return openSkillBot(workspaceId, isProjectManagerLaunch, {
+    key: "launch:project-manager-unavailable",
+    text: "Il Project Manager non è disponibile: nessun Bot attivo ha la skill Project Manager (ripristinalo nelle impostazioni dei Bot).",
+  });
 }
 
 // Un tab automatico chiuso va comunicato al backend una volta sola, da

@@ -23,6 +23,9 @@ export interface AutomationMeta {
 /** Skill del plugin che fa di un Bot un Task Intake (vedi agents/presets.rs). */
 export const INTAKE_SKILL = "task-intake";
 
+/** Skill del plugin che fa di un Bot il Project Manager (vedi agents/presets.rs). */
+export const PROJECT_MANAGER_SKILL = "project-manager";
+
 /** Badge dell'intestazione di un tab. */
 export interface TabBadge {
   text: string;
@@ -31,14 +34,31 @@ export interface TabBadge {
   kind: "auto" | "intake";
 }
 
+/** Il tab è stato aperto da un Bot (fra `bots`) con la skill `skillId` del plugin? */
+function isPluginSkillLaunch(
+  launchId: string | null | undefined,
+  bots: readonly Pick<AgentBot, "id" | "skill">[],
+  skillId: string,
+): boolean {
+  const botId = launchBotId(launchId);
+  const skill = botId === undefined ? undefined : bots.find((b) => b.id === botId)?.skill;
+  return skill?.kind === "plugin" && skill.id === skillId;
+}
+
 /** Il tab è stato aperto da un Bot con la skill Task Intake (fra `bots`)? */
 export function isIntakeLaunch(
   launchId: string | null | undefined,
   bots: readonly Pick<AgentBot, "id" | "skill">[],
 ): boolean {
-  const botId = launchBotId(launchId);
-  const skill = botId === undefined ? undefined : bots.find((b) => b.id === botId)?.skill;
-  return skill?.kind === "plugin" && skill.id === INTAKE_SKILL;
+  return isPluginSkillLaunch(launchId, bots, INTAKE_SKILL);
+}
+
+/** Il tab è stato aperto da un Bot con la skill Project Manager (fra `bots`)? */
+export function isProjectManagerLaunch(
+  launchId: string | null | undefined,
+  bots: readonly Pick<AgentBot, "id" | "skill">[],
+): boolean {
+  return isPluginSkillLaunch(launchId, bots, PROJECT_MANAGER_SKILL);
 }
 
 /**

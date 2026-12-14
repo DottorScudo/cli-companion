@@ -7,6 +7,7 @@ import { configStore } from "../../stores/config";
 import { WORKER_PERMISSIONS, normalizeWorkerPermission, workerPermissionLabel } from "../../lib/workerPermission";
 import type { WorkerPermission } from "../../lib/workerPermission";
 import { WORKER_RULES_MAX, sanitizeWorkerRules } from "../../lib/board";
+import ProjectEnabledSection from "./ProjectEnabledSection";
 import UseScheduleSection from "./UseScheduleSection";
 import WorkerAgentField from "./WorkerAgentField";
 import WorkerAgentSettings from "./WorkerAgentSettings";
@@ -88,6 +89,8 @@ export default function WorkerPage({ workspace }: Props) {
       />
 
       <UseScheduleSection workspace={workspace} />
+
+      <ProjectEnabledSection workspace={workspace} />
 
       <Section>
         <Field

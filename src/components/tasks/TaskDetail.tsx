@@ -27,6 +27,7 @@ import type { BoardView, Task, TaskAction } from "../../lib/board";
 import { isReview } from "../../lib/review";
 import { isPlan } from "../../lib/plan";
 import { PlanBadge } from "./PlanBadge";
+import GoalChip from "../project/GoalChip";
 import { agentBadge } from "../../lib/taskAgent";
 import type { TaskAgents } from "../../lib/taskAgent";
 import { isMultiRepo, repoOptions } from "../../lib/taskForm";
@@ -139,6 +140,11 @@ export default function TaskDetail({
           </button>
         </div>
         <h2 className="break-words text-lg font-semibold leading-snug">{task.title}</h2>
+        {task.goal && (
+          <div className="flex">
+            <GoalChip goal={task.goal} className="text-xs" />
+          </div>
+        )}
         {!editing && (
           <DetailActions
             task={task}
