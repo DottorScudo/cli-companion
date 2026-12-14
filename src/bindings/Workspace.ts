@@ -58,6 +58,11 @@ repos?: { [key in string]: RepoConfig },
  */
 archived?: boolean, 
 /**
+ * Strato Progetto (roadmap, obiettivi, backlog, decisioni) acceso; spento, i
+ * dati gia' salvati restano su disco. Vedi docs/PROJECT.MD.
+ */
+project_enabled?: boolean, 
+/**
  * Tetto dei permessi: `"plan"` | `"default"` | `"accept-edits"` | `"bypass"` nel JSON.
  */
 worker_permission: PermissionMode, 

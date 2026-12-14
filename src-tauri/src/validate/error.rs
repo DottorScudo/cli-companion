@@ -177,6 +177,77 @@ error_codes! {
         "dipendenza esclusa dalla selezione ({value}): accetta anche il task da cui dipende",
         "dependency left out of the selection ({value}): select the task it depends on too"
     ),
+    // Progetto (roadmap, obiettivi, backlog, decisioni) e sue proposte.
+    ProjectDisabled => (
+        "il Progetto e' spento per questo workspace: attivalo nelle impostazioni",
+        "the Project is disabled for this workspace: the user can enable it in the workspace settings"
+    ),
+    ProjectIdInvalid => (
+        "id non valido: {value} (lettere minuscole, cifre e '-', max {max} caratteri)",
+        "invalid id \"{value}\" (lowercase letters, digits and '-', 1..={max} characters, not starting with '-')"
+    ),
+    ProjectIdDuplicate => ("id gia' in uso: {value}", "id already in use: {value}"),
+    ProjectFieldMissing => ("campo obbligatorio mancante: {value}", "{value} is missing"),
+    ProjectFieldTooLong => (
+        "campo troppo lungo: {value} (max {max} caratteri)",
+        "{value} is too long (max {max} characters)"
+    ),
+    ProjectDateInvalid => ("data non valida: {value} (usa AAAA-MM-GG)", "invalid date: {value} (use YYYY-MM-DD)"),
+    ProjectPatchEmpty => ("nessun campo da modificare", "set has no fields to change"),
+    ProjectOpsEmpty => ("la proposta non contiene operazioni", "operations is empty"),
+    ProjectOpsTooMany => (
+        "troppe operazioni nella proposta (max {max})",
+        "too many operations in one proposal (max {max})"
+    ),
+    ProjectLimitReached => (
+        "limite raggiunto: {value} (max {max})",
+        "too many {value} in the project (max {max}): remove some first"
+    ),
+    ProjectProposalsTooMany => (
+        "troppe proposte in attesa (max {max})",
+        "too many pending project proposals (max {max}): wait for the user to approve or discard some"
+    ),
+    ProjectProposalNotFound => ("proposta non trovata: {value}", "project proposal not found: {value}"),
+    ProjectMilestoneNotFound => ("milestone non trovata: {value}", "milestone not found: {value}"),
+    ProjectGoalNotFound => ("obiettivo non trovato: {value}", "goal not found: {value}"),
+    ProjectBacklogItemNotFound => ("elemento del backlog non trovato: {value}", "backlog item not found: {value}"),
+    ProjectDecisionNotFound => ("decisione non trovata: {value}", "decision not found: {value}"),
+    ProjectMilestoneFrozen => (
+        "la milestone {value} e' congelata: perimetro e data cambiano solo con una ripianificazione (replan) motivata",
+        "milestone {value} is frozen: its goals and target_date change only with an explicit replan with a reason"
+    ),
+    ProjectReplanUnneeded => (
+        "ripianificazione inutile: l'operazione non tocca una milestone congelata",
+        "replan is only for changes to the goals or target_date of a frozen milestone: remove it"
+    ),
+    ProjectMilestoneTransition => (
+        "cambio di stato non ammesso per la milestone {value}",
+        "milestone state change not allowed: {value} (draft -> frozen, frozen -> draft, draft or frozen -> done)"
+    ),
+    ProjectMilestoneHasGoals => (
+        "la milestone {value} contiene obiettivi: spostali o rimuovili prima",
+        "milestone {value} still has goals: move or remove them first"
+    ),
+    ProjectGoalReferenced => (
+        "l'obiettivo {value} e' collegato ad altri elementi: portalo a dropped invece di rimuoverlo",
+        "goal {value} is still referenced by backlog items or decisions: set its state to dropped instead"
+    ),
+    ProjectRoadmapOrderInvalid => (
+        "ordine della roadmap non valido: elenca ogni milestone una sola volta",
+        "invalid roadmap order: list every milestone id exactly once"
+    ),
+    ProjectDecisionSuperseded => (
+        "la decisione {value} e' gia' sostituita",
+        "decision {value} is already superseded"
+    ),
+    ProjectDecisionSelf => (
+        "una decisione non puo' sostituire se stessa: {value}",
+        "a decision cannot supersede itself: {value}"
+    ),
+    ProjectDecisionGoalsTooMany => (
+        "troppi obiettivi collegati alla decisione (max {max})",
+        "too many goals linked to the decision (max {max})"
+    ),
 }
 
 /// Lista di regole di permesso a cui appartiene un errore.
@@ -195,6 +266,8 @@ pub enum Scope {
     Repo(String),
     /// Lista `worker_allow` / `worker_deny`.
     Rules(RuleList),
+    /// Voce `operations[i]` di una proposta di progetto.
+    Operation(usize),
 }
 
 impl Scope {
@@ -202,6 +275,7 @@ impl Scope {
         match self {
             Scope::Launch(index) => format!("launches[{index}]: "),
             Scope::Repo(key) => format!("repos['{key}']: "),
+            Scope::Operation(index) => format!("operations[{index}]: "),
             Scope::Rules(RuleList::Allow) => if english { "worker_allow: " } else { "Consentiti: " }.to_string(),
             Scope::Rules(RuleList::Deny) => if english { "worker_deny: " } else { "Vietati: " }.to_string(),
         }
@@ -255,6 +329,11 @@ impl ValidationError {
     /// Colloca l'errore in una voce di `repos`.
     pub fn in_repo(self, key: &str) -> Self {
         self.in_scope(Scope::Repo(key.to_string()))
+    }
+
+    /// Colloca l'errore in una voce di `operations` (proposta di progetto).
+    pub fn in_operation(self, index: usize) -> Self {
+        self.in_scope(Scope::Operation(index))
     }
 
     /// Colloca l'errore in una delle liste di regole di permesso.
@@ -363,6 +442,11 @@ mod tests {
         assert_eq!(
             (e.message_it().as_str(), e.message_en().as_str()),
             ("launches[2]: nome avvio mancante", "launches[2]: launch name is missing")
+        );
+        let e = ValidationError::new(ErrorCode::ProjectGoalNotFound).value("g1").in_operation(3);
+        assert_eq!(
+            (e.message_it().as_str(), e.message_en().as_str()),
+            ("operations[3]: obiettivo non trovato: g1", "operations[3]: goal not found: g1")
         );
         let e = ValidationError::new(ErrorCode::ContainerRootInvalid).in_repo("api");
         assert_eq!(e.message_en(), "repos['api']: invalid container_root");

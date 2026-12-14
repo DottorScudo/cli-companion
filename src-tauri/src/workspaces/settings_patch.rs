@@ -25,7 +25,7 @@ use crate::launch_migration::current_launch_id;
 use crate::store::data_dir;
 use crate::validate::ValidationError;
 use normalize::{normalize_delivery, normalize_launches, normalize_repos, normalize_worker_agents, replace_launches};
-use sections::de_double_option;
+pub(crate) use sections::de_double_option;
 pub use sections::{AgentWorkerPatch, DeliveryPatch, LaunchPatch, RepoPatch};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

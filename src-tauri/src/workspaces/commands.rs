@@ -179,6 +179,13 @@ pub async fn set_use_schedule(app: AppHandle, id: String, value: bool) -> Result
     .await
 }
 
+/// Accende o spegne il Progetto del workspace. Non tocca i dati del progetto:
+/// spento, il file gia' salvato resta su disco.
+#[tauri::command]
+pub async fn set_project_enabled(app: AppHandle, id: String, value: bool) -> Result<Workspace, String> {
+    crate::blocking(move || change(&app, &id, |ws| ws.project_enabled = value)).await
+}
+
 /// Configurazione di un repository del workspace (`None` la rimuove).
 #[tauri::command]
 pub async fn set_repo_config(
@@ -266,6 +273,7 @@ pub async fn remove_workspace(app: AppHandle, id: String) -> Result<(), String> 
         if let Some(ws) = removed {
             app.state::<AutomationState>().remove_board(&TauriHost(app.clone()), &ws);
             crate::hub::forget_workspace(&app, &ws.id);
+            crate::project::forget_workspace(&app, &ws.id);
         }
         Ok(())
     })

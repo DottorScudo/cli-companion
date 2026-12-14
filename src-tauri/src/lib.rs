@@ -16,6 +16,7 @@ mod logging;
 pub mod mcp;
 mod net;
 mod platform;
+mod project;
 mod pty;
 pub mod schedule;
 mod secrets;
@@ -73,6 +74,7 @@ pub fn run() {
         .manage(hub::HubLifecycleListeners::default())
         .manage(hub::HubBoardActions::default())
         .manage(hub::SecretaryEngine::default())
+        .manage(project::ProjectState::default())
         .manage(connectors::runtime::manager::ConnectorsRuntime::default())
         .manage(AutomationState::default())
         .setup(|app| {
@@ -134,6 +136,7 @@ pub fn run() {
             workspaces::set_repo_config,
             workspaces::set_delivery,
             workspaces::set_use_schedule,
+            workspaces::set_project_enabled,
             workspaces::reorder_workspaces,
             workspaces::set_workspace_archived,
             workspaces::remove_workspace,
@@ -186,6 +189,10 @@ pub fn run() {
             hub::commands::hub_send,
             hub::thread_state::hub_set_thread_state,
             hub::thread_delete::hub_delete_thread,
+            project::commands::project_get,
+            project::commands::project_proposal_decide,
+            project::commands::project_backlog_add,
+            project::commands::project_backlog_close,
             connectors::commands::instances::connector_list_descriptors,
             connectors::commands::instances::connector_list_instances,
             connectors::commands::instances::connector_status,

@@ -78,6 +78,8 @@ import type { LaunchSettings } from "../bindings/LaunchSettings.ts";
 import type { OutdatedPlugin } from "../bindings/OutdatedPlugin.ts";
 import type { PermissionMode } from "../bindings/PermissionMode.ts";
 import type { PluginUpdateResult } from "../bindings/PluginUpdateResult.ts";
+import type { BacklogKind } from "../bindings/BacklogKind.ts";
+import type { ProjectView } from "../bindings/ProjectView.ts";
 import type { PtyEvent } from "../bindings/PtyEvent.ts";
 import type { RepoConfig } from "../bindings/RepoConfig.ts";
 import type { Schedule } from "../bindings/Schedule.ts";
@@ -213,6 +215,9 @@ export const api = {
 
   /** La coda del workspace rispetta (o no) le fasce orarie globali. */
   setUseSchedule: (id: string, value: boolean) => invoke<Workspace>("set_use_schedule", { id, value }),
+
+  /** Accende o spegne il Progetto del workspace; spento, i dati salvati restano. */
+  setProjectEnabled: (id: string, value: boolean) => invoke<Workspace>("set_project_enabled", { id, value }),
 
   /** Imposta (o con null rimuove) la configurazione di un repository del workspace. */
   setRepoConfig: (workspaceId: string, repo: string, config: RepoConfig | null) =>
@@ -479,6 +484,21 @@ export const api = {
   /** Segretari svegli adesso, per canale e thread (poi `hub-secretary-status`). */
   hubSecretaryStatus: () => invoke<HubSecretaryStatus[]>("hub_secretary_status"),
 
+  // Progetto del workspace (backend: src-tauri/src/project/commands.rs). Si legge anche spento;
+  // ogni modifica emette `project-update`.
+  projectGet: (workspaceId: string) => invoke<ProjectView>("project_get", { workspaceId }),
+
+  /** Approva o scarta una proposta; approvando le operazioni si rivalidano sullo stato attuale. */
+  projectProposalDecide: (workspaceId: string, proposalId: string, accept: boolean) =>
+    invoke<ProjectView>("project_proposal_decide", { workspaceId, proposalId, accept }),
+
+  /** Nuovo elemento del backlog, in inbox. */
+  projectBacklogAdd: (workspaceId: string, kind: BacklogKind, title: string, body: string) =>
+    invoke<ProjectView>("project_backlog_add", { workspaceId, kind, title, body }),
+
+  projectBacklogClose: (workspaceId: string, itemId: string) =>
+    invoke<ProjectView>("project_backlog_close", { workspaceId, itemId }),
+
   // Connettori dell'Agents HUB (backend: src-tauri/src/connectors/commands). I segreti
   // passano solo da `connectorSetSecret` e non tornano mai: si vede se uno slot è impostato.
   connectorListDescriptors: () => invoke<ConnectorDescriptor[]>("connector_list_descriptors"),
@@ -653,4 +673,5 @@ export interface TauriEvents {
   "hub-thread-removed": HubThreadRef;
   "hub-secretary-status": HubSecretaryStatus[];
   "connector-status": ConnectorStatus[];
+  "project-update": ProjectView;
 }

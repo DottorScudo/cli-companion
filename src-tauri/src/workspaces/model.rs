@@ -70,6 +70,10 @@ pub struct Workspace {
     /// i dati restano e si puo' riattivare.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub archived: bool,
+    /// Strato Progetto (roadmap, obiettivi, backlog, decisioni) acceso; spento, i
+    /// dati gia' salvati restano su disco. Vedi docs/PROJECT.MD.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub project_enabled: bool,
 }
 
 impl Workspace {
@@ -92,6 +96,7 @@ impl Workspace {
             default_launch: None,
             repos: BTreeMap::new(),
             archived: false,
+            project_enabled: false,
         }
     }
 }
@@ -113,6 +118,7 @@ mod tests {
     fn a_minimal_workspace_gets_the_historic_defaults() {
         let ws = minimal();
         assert!(ws.launches.is_empty() && ws.repos.is_empty() && !ws.archived && !ws.use_schedule);
+        assert!(!ws.project_enabled);
         assert_eq!(ws.worker, WorkerSettings::default());
         assert_eq!(ws.worker.permission, PermissionMode::AcceptEdits);
         assert!(ws.agent.is_none() && ws.worker.agents.is_empty());
@@ -188,11 +194,15 @@ mod tests {
     fn optional_fields_are_written_only_when_set() {
         let mut ws = minimal();
         ws.archived = true;
+        ws.project_enabled = true;
         let raw = serde_json::to_string(&ws).unwrap();
-        assert!(raw.contains("\"archived\":true"));
-        assert!(serde_json::from_str::<Workspace>(&raw).unwrap().archived);
+        assert!(raw.contains("\"archived\":true") && raw.contains("\"project_enabled\":true"));
+        let read = serde_json::from_str::<Workspace>(&raw).unwrap();
+        assert!(read.archived && read.project_enabled);
         let plain = serde_json::to_string(&minimal()).unwrap();
-        for absent in ["archived", "repos", "default_launch", "worker_rules", "\"agent\"", "distro", "shell"] {
+        for absent in
+            ["archived", "repos", "default_launch", "worker_rules", "\"agent\"", "distro", "shell", "project_enabled"]
+        {
             assert!(!plain.contains(absent), "{absent}");
         }
     }

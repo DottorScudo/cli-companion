@@ -90,7 +90,7 @@ avviare la GUI, smista i rami da riga di comando: `--help`, `--version`, `--noti
  5  lib.rs · main.rs      composizione: plugin, stati gestiti, `setup`, comandi, rami da riga di comando
  4  automation   mcp   connectors   orchestrazione dei worker (registro, scheduler, git, E2E) / shim MCP verso l'app / connettori esterni dell'HUB
  3  pty          ipc      canali con terminali e agenti
- 2  board  workspaces  hub     dominio: coda dei task (pura) / cartelle di lavoro / thread dell'Agents HUB
+ 2  board  workspaces  hub  project   dominio: coda dei task (pura) / cartelle di lavoro / thread dell'Agents HUB / roadmap del Progetto
  1  agents                integrazioni dei coding agent: contratti + registro + `claude_code/`
  0  platform  validate  store  secrets  wsl  net  ttl_cache  schedule  logging  ...   fondamenta
 ```
@@ -111,6 +111,7 @@ test esclusi) sono queste:
 | `automation` | `board`, `workspaces`, `agents`, `ipc` (tipi e trait), `platform`, `validate`, `wsl`, `schedule`, `user_skills`, `store`, `awake`, `pty` (solo `workspace_of_tab`, in `TauriHost`), `hub` (solo `board_published`, in `TauriHost`; `lib.rs` registra `board_views` come sorgente di `hub::set_board_source` e `queue_hub_plan_task` / `decide_hub_proposal` / `answer_question` come azioni di `hub::set_board_actions`) | — |
 | `mcp` | `automation` (`Role`, `lock`, nomi dei metodi), `agents`, `workspaces`, `ipc` (client RPC) | `tauri` |
 | `hub` | `store`, `secrets` (API key del provider nel portachiavi), `bots` (validazione delle immagini dei segretari), `board` (`valid_id` e `BoardView` per gli eventi della board), `validate` (+ `workspaces` nei comandi e negli eventi della board, per sapere se il canale di un workspace esiste, anche nei canali di un segretario; le viste correnti delle board all'accensione e per il tool `board_status` dei segretari arrivano da una sorgente `BoardSource` registrata da `lib.rs`, e le azioni dei segretari sulla board, task di pianificazione, decisione di una proposta e risposta a una domanda di un worker, da `BoardActions` registrate allo stesso modo); crate esterni `async-openai` e `reqwest` solo nel client del modello (`hub/engine/openai.rs`) | `automation`, `agents`, `ipc`, `pty`, `mcp` |
+| `project` | `store`, `validate` (errori tipizzati, `valid_workspace_id`), `board` (solo `valid_id`, `ID_MAX` e `id_from_title`: la regola degli id dei task), `workspaces` (`Workspace` per l'interruttore, `WorkspaceStore` nei comandi per sapere se il workspace esiste, `now_millis`, `de_double_option`) | `automation`, `agents`, `ipc`, `pty`, `mcp`, `hub`; nessuno dipende da `project` salvo `lib.rs` e `workspaces/commands.rs` (`project::forget_workspace` alla rimozione di un workspace) |
 | `connectors` | `hub` (solo la sua API pubblica: `ingress`, `send`, `attachments`, i tipi del modello, `HubNotice`, `HubLifecycle`, `thread_exists`, `Channel`), `store`, `secrets` (i segreti di ogni istanza nel portachiavi), `workspaces` (solo `WorkspaceStore`, nei comandi delle regole, per sapere se il canale esiste); crate esterni `reqwest` (solo il client del contesto, `connectors/runtime/http.rs`) e `tokio` (`time`, `sync`, `macros`) | `automation`, `agents`, `board`, `ipc`, `pty`, `mcp`; `hub` non dipende da `connectors` (gli arrivano solo il `NoticeSink` e il `HubLifecycle` registrati da `lib.rs`) |
 
 Le regole che questa tabella racchiude, e come sono garantite:
@@ -132,7 +133,8 @@ Le regole che questa tabella racchiude, e come sono garantite:
 4. **Parti pure.** Hanno tempo e I/O iniettati e si provano senza finestra: `board/`, `automation::Registry`
    (`registry.rs`, `boards.rs`, `worker.rs`), `schedule.rs` (logica), `ipc/gate.rs`, `ipc/wire.rs`,
    `pty/env.rs` (`env_vars`, `merge_wslenv`), `user_skills`, `validate/`, `workspaces/settings_patch` e
-   `workspaces/validate`, `hub/threads` e gli eventi della board di `hub/events` (`snapshot`, `diff`, `route`).
+   `workspaces/validate`, `hub/threads` e gli eventi della board di `hub/events` (`snapshot`, `diff`, `route`),
+   `project/` (tutto salvo `files`, `state` e `commands`).
 5. **Input validato al confine.** Ogni valore che finisce in una riga di comando (branch, modello,
    repository, regole, nomi) passa da `validate/` o dal modulo che lo possiede; i messaggi sono errori
    tipizzati (`ValidationError`), in italiano per l'interfaccia e in inglese per gli strumenti letti dal
@@ -179,6 +181,7 @@ domanda (`hub/direct_answer.rs`, senza passare dal modello) e il tool `relay_ans
 | `schedule.rs`, `awake.rs` | fasce orarie (logica pura + `schedule.json`) e blocco dello standby |
 | `launch_settings.rs`, `bots.rs` | impostazioni globali degli avvii e nomi/avatar dei bot (su `store/`) |
 | `launch_migration/` | migrazione dei vecchi id `builtin:preset:*` verso i Bot: tabella congelata (`ids.rs`), riconciliazione pura (`reconcile.rs`), passo all'avvio (`mod.rs`) |
+| `project.rs`, `project/` | Progetto (spento di default, `project_enabled` per workspace): roadmap di milestone, obiettivi, backlog, decisioni e storia sopra la coda dei task, senza toccarne l'esecuzione; proposte di modifica approvate dall'utente, una sola funzione pura che applica le operazioni (`apply_ops`), `projects/<workspace_id>.json` su `store/`, comandi `project_*` ed evento `project-update`; modello e regole in [PROJECT.MD](PROJECT.MD) |
 | `hub.rs`, `hub/` | Agents HUB (spento di default): impostazioni globali (provider del modello, lingua, sessioni, segretari), canali, thread e messaggi su `store/`, comandi ed evento `hub-update`, eventi della board nei thread, motore dei segretari (`hub/engine/`: menzioni, sessioni, tool calling verso un endpoint compatibile OpenAI, evento `hub-secretary-status`) |
 | `connectors.rs`, `connectors/` | connettori dell'Agents HUB, Fonti (`source`, es. Gmail) e Canali di contatto (`contact`, es. Telegram), compilati dietro contratti con registro, supervisori in background, comandi Tauri e configurazione in `connectors.json`; il registro di produzione è ancora vuoto (nessun connettore reale prima delle fasi 4 e 5); progetto e fasi in [CONNECTORS.MD](CONNECTORS.MD) |
 | `secrets.rs` | segreti nel portachiavi del sistema operativo (crate `keyring`) dietro il trait `SecretStore`; un finto in memoria per i test |
@@ -311,8 +314,11 @@ ChatSession::send  ◀──── ChatHub ◀──── chat_send / chat_inte
 
 1. Ogni file strutturato è descritto da un `JsonFile<T>` statico (nome, catena di migrazioni, controllo semantico
    opzionale `validated`, lettura voce per voce opzionale `decoded_with`); `JsonFile::named` ne crea uno il cui nome è
-   noto solo a runtime (una board per workspace). Lo stato in memoria sta in un `JsonStore<T>` gestito da Tauri
-   (`workspaces/store.rs`, `launch_settings.rs`, `bots.rs`) oppure, per le board, nel `Registry` di `automation`.
+   noto solo a runtime (una board, i thread o il progetto di un workspace). Lo stato in memoria sta in un
+   `JsonStore<T>` gestito da Tauri (`workspaces/store.rs`, `launch_settings.rs`, `bots.rs`) oppure, per le board, nel
+   `Registry` di `automation`, per i thread dell'HUB in `HubState` e per i progetti in `ProjectState`
+   (`project/state.rs`): questi ultimi due caricano un file la prima volta che serve e lo creano solo al primo
+   salvataggio.
 2. Al caricamento: file assente → default; file senza busta → versione 0; si applicano i passi `steps[versione..]`
    (funzioni pure `Value -> Value`), poi la deserializzazione, `decoded_with` (le voci illeggibili si escludono e il file
    originale va in backup) e `validated`. Dopo la lettura le board applicano anche `Board::sanitize` e
@@ -357,7 +363,7 @@ Un workspace è una cartella di lavoro (Windows o distro WSL) con le sue imposta
 riportato senza far perdere gli altri).
 
 - `model.rs`: `Workspace { id, name, kind, path, distro?, shell?, created_at, launches, default_launch?, agent?, delivery,
-  use_schedule, repos, archived, + WorkerSettings }`. Il JSON è piatto: `WorkerSettings` ci entra con
+  use_schedule, repos, archived, project_enabled, + WorkerSettings }`. Il JSON è piatto: `WorkerSettings` ci entra con
   `#[serde(flatten)]` e conserva i nomi `worker_permission`, `worker_rules`, `worker_agents`
   (`worker_settings.rs`).
   - `agent`: l'agente di worker e revisori del workspace; assente = il predefinito globale
@@ -390,6 +396,8 @@ riportato senza far perdere gli altri).
   - `repos`: `RepoConfig` per repository (branch base, file da copiare, setup e pulizia dei worktree, `e2e`
     opzionale: `E2eConfig { command, junit, timeout_min }` in `workspaces/e2e.rs`; vedi BOARD.MD, "Test E2E").
   - `archived`: workspace congelato; la board non avvia task e quelli in corso tornano in coda.
+  - `project_enabled`: strato Progetto acceso (default spento, scritto solo se vero); spegnerlo non cancella
+    `projects/<workspace_id>.json` (vedi [PROJECT.MD](PROJECT.MD)).
 - `migrations.rs`: passo 0 → 1 (`migrate_v0`) sul JSON: porta alla busta il formato storico e converte
   `auto_orchestrate.enabled` → `use_schedule`, `worktree_setup` → `repos["."].setup` (se vuoto), il vecchio
   `is_default` degli avvii → `default_launch` e `builtin:orchestrator` → `bot:intake`; i campi vecchi spariscono.
@@ -409,7 +417,7 @@ riportato senza far perdere gli altri).
 - Comandi (`commands.rs`, `launches.rs`, `explorer.rs`, `location.rs`): `list_workspaces`, `add_workspace`,
   `rename_workspace`, `set_workspace_location`, `reorder_workspaces`, `set_workspace_archived`, `remove_workspace`, `set_worker_permission`,
   `set_workspace_agent`, `set_worker_permission_rules`, `set_worker_model`, `set_worker_rules`, `set_delivery`, `set_use_schedule`,
-  `set_repo_config`, `add_launch`, `update_launch`, `remove_launch`, `set_default_launch`,
+  `set_project_enabled`, `set_repo_config`, `add_launch`, `update_launch`, `remove_launch`, `set_default_launch`,
   `open_workspace_folder` (`explorer.exe`; per WSL il percorso UNC `\\wsl.localhost\<distro>\...`). I comandi
   tornano il `Workspace` aggiornato; quelli che toccano consegna, fasce, posizione, archiviazione o rimozione avvisano poi
   `AutomationState`, fuori dal lock dei workspace (lo scheduler li rilegge).
@@ -1069,8 +1077,9 @@ finche' c'e' un task `running` in un workspace non archiviato. Comandi: `schedul
 ### `store/` — persistenza JSON comune
 
 Componente unico per tutti i file strutturati dell'app: `workspaces.json`, `launch_settings.json`,
-`bots.json`, `hub_settings.json`, `schedule.json`, una board per workspace (`boards/<workspace_id>.json`) e i
-thread dell'Agents HUB (`threads/<workspace_id>.json`, `threads/general.json`). Un file e'
+`bots.json`, `hub_settings.json`, `schedule.json`, una board per workspace (`boards/<workspace_id>.json`), i
+thread dell'Agents HUB (`threads/<workspace_id>.json`, `threads/general.json`) e il Progetto di un workspace
+(`projects/<workspace_id>.json`, solo se il Progetto e' stato acceso e modificato). Un file e'
 descritto da un `JsonFile<T>` statico (nome + catena di migrazioni, e opzionalmente
 `.validated(check)` per il controllo semantico e `.decoded_with(f)` per leggere un elenco voce per
 voce); `JsonFile::named` ne crea uno il cui nome e' noto solo a runtime (una istanza per file, con
@@ -1167,6 +1176,31 @@ in inglese. Comandi (`bots/commands.rs`): `list_agent_bots`, `create_agent_bot(d
 modello, effort e skill tornano quelli del predefinito), `restore_agent_bot_presets` (ricrea i
 mancanti) e `list_bot_skills` (skill del plugin e dell'utente). Una versione precedente dell'app
 vede un `bots.json` v2 come più recente e lo mette da parte.
+
+### `project/` — Progetto (roadmap, obiettivi, backlog, decisioni)
+
+Strato organizzativo opzionale sopra la coda dei task, spento di default (`Workspace.project_enabled`, comando
+`set_project_enabled`). Spento non crea file e non cambia nulla; spegnerlo lascia su disco i dati salvati. Non tocca
+l'esecuzione: scheduler, coda, branch, worktree e consegna non lo conoscono (i goal della v0.26, rimossi nella v0.28,
+erano invece legati a branch e consegna). Un file per responsabilità:
+
+- `model` (DTO: `Project`, `Milestone`, `ProjectGoal`, `BacklogItem`, `ProjectDecision`, `ProjectProposal`,
+  `ProjectEvent`), `ops` (`ProjectOp`, operazioni con tag `op`, e le patch parziali con `null` che azzera), `fields`
+  (id, testi, date `YYYY-MM-DD`);
+- `apply`: **l'unica funzione pura** che applica le operazioni, `apply_ops` (tutto o niente, su una copia, errori
+  `operations[i]: ...`) e `apply_one` per le azioni dirette; `apply/replan.rs` è la regola delle milestone congelate;
+- `history` (eventi in aggiunta, ultimi `HISTORY_MAX` = 1000), `proposals` (creare, sostituire con `replaces`,
+  approvare rivalidando sullo stato corrente, scartare), `direct` (backlog dall'interfaccia: aggiungere in inbox,
+  chiudere);
+- `error` (`ProjectError`: `ValidationError` bilingue o guasto di sistema), `files` (`projects/<workspace_id>.json`,
+  busta di `store/`, schema 1), `state` (`ProjectState`: caricamento pigro, un lock per il salvataggio e uno breve per
+  il dato, così chi legge non aspetta l'I/O), `view` (`ProjectView`: progetto + workspace + interruttore), `commands`.
+
+Comandi `project_get` (funziona anche spento, senza creare file), `project_proposal_decide`, `project_backlog_add`,
+`project_backlog_close`; evento `project-update` (payload `ProjectView`) a ogni modifica. `submit_proposal` registra
+o sostituisce una proposta per i tool MCP (errori in inglese con `message_en`). La rimozione di un workspace cancella
+il suo file come la sua board (`project::forget_workspace`, chiamato da `remove_workspace`). Modello, stati e regole:
+[PROJECT.MD](PROJECT.MD).
 
 ### `hub/` — Agents HUB
 

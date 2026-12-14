@@ -9,7 +9,7 @@ use ts_rs::TS;
 
 /// Un campo `Option<Option<T>>` distingue "assente" (nessuna modifica) da
 /// `null` (azzera il valore).
-pub(super) fn de_double_option<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
+pub(crate) fn de_double_option<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
 where
     D: serde::Deserializer<'de>,
     T: Deserialize<'de>,

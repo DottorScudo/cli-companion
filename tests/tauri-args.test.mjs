@@ -43,6 +43,7 @@ function rustCommands() {
     "hub/thread_delete.rs",
     "hub/attachments/commands.rs",
     "hub/engine/status.rs",
+    "project/commands.rs",
     "connectors/commands/instances.rs",
     "connectors/commands/actions.rs",
     "connectors/commands/routes.rs",

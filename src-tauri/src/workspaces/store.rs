@@ -108,7 +108,7 @@ impl WorkspaceStore {
 }
 
 /// Istante corrente in millisecondi dall'epoca Unix.
-pub(super) fn now_millis() -> i64 {
+pub(crate) fn now_millis() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 

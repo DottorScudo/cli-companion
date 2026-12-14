@@ -36,9 +36,10 @@ pub(crate) use migrations::take_legacy_worker_fields;
 pub(crate) use model::Launch;
 pub use model::Workspace;
 pub use repo_config::RepoConfig;
+pub(crate) use settings_patch::de_double_option;
 pub use settings_patch::{apply_settings_patch, SettingsPatch, MAX_PATCH_AGENTS, MAX_PATCH_LAUNCHES, MAX_PATCH_REPOS};
-pub(crate) use store::WORKSPACE_NOT_FOUND;
 pub use store::{load_from_disk, WorkspaceStore};
+pub(crate) use store::{now_millis, WORKSPACE_NOT_FOUND};
 pub use validate::{
     MAX_COMMAND_LEN, MAX_LAUNCH_NAME_LEN, MAX_REPO_COMMANDS, MAX_REPO_COMMAND_LEN, MAX_REPO_PATH_LEN, MAX_RULES_LEN,
 };
