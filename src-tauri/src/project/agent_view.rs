@@ -70,7 +70,7 @@ pub(super) struct GoalRow<'a> {
 
 impl<'a> GoalRow<'a> {
     pub(super) fn of(goal: &'a ProjectGoal, links: &TaskLinks) -> Self {
-        Self { id: &goal.id, title: &goal.title, state: goal.state, tasks: links.progress([goal.id.as_str()]) }
+        Self { id: &goal.id, title: &goal.title, state: goal.state, tasks: links.progress([goal]) }
     }
 }
 
@@ -186,7 +186,7 @@ pub fn snapshot<'a>(project: &'a Project, enabled: bool, links: &TaskLinks) -> S
                 title: &m.title,
                 state: m.state,
                 target_date: m.target_date.as_deref(),
-                tasks: links.progress(goals.iter().map(|g| g.id.as_str())),
+                tasks: links.progress(goals.iter().copied()),
                 goals: goals.into_iter().map(|g| GoalRow::of(g, links)).collect(),
             }
         })

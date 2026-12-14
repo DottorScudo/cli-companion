@@ -35,6 +35,7 @@ pub(super) fn create(
         description: fields::optional("description", new.description, TEXT_MAX)?,
         milestone: new.milestone.clone(),
         state: GoalState::Open,
+        completions: Vec::new(),
     };
     if let Some(milestone) = &goal.milestone {
         p.milestone_position(milestone)?;
@@ -103,12 +104,13 @@ pub(super) fn remove(
 }
 
 /// L'unico punto che decide se un obiettivo si puo' rimuovere: no se qualcosa
-/// lo riferisce (task della board collegati, elementi del backlog promossi,
-/// decisioni). In quel caso lo si porta a `dropped`.
+/// lo riferisce (task della board collegati, task conclusi registrati,
+/// elementi del backlog promossi, decisioni). In quel caso lo si porta a `dropped`.
 fn ensure_removable(p: &Project, links: &TaskLinks, id: &str) -> Result<(), ValidationError> {
+    let completed = p.goals.iter().any(|g| g.id == id && !g.completions.is_empty());
     let in_backlog = p.backlog.iter().any(|b| b.goal.as_deref() == Some(id));
     let in_decisions = p.decisions.iter().any(|d| d.goals.iter().any(|g| g == id));
-    if links.has_tasks(id) || in_backlog || in_decisions {
+    if links.has_tasks(id) || completed || in_backlog || in_decisions {
         return Err(ValidationError::new(ErrorCode::ProjectGoalReferenced).value(id));
     }
     Ok(())

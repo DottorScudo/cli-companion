@@ -12,7 +12,8 @@ della v0.26, rimossi nella v0.28 (commit `387a201`), erano invece legati all'ese
 Il codice sta in `src-tauri/src/project.rs` e `src-tauri/src/project/`; il cablaggio con la board e i tool MCP in
 `src-tauri/src/automation/project.rs`. Dipendenze e posto nella mappa dei moduli sono in [DESIGN.MD](DESIGN.MD),
 "`project/`". Questo documento descrive il backend: modello, regole, persistenza, proposte, comandi ed evento, i due
-tool MCP e il collegamento tra obiettivi e task. Bot Project Manager e interfaccia arrivano dopo.
+tool MCP, il collegamento tra obiettivi e task e il flusso dei task che aggiorna il progetto da solo. Bot Project
+Manager e interfaccia arrivano dopo.
 
 ## Interruttore
 
@@ -27,6 +28,8 @@ Con il Progetto **spento**:
   proposta) sono rifiutate: «il Progetto e' spento per questo workspace: attivalo nelle impostazioni»;
 - i tool MCP `get_project` e `propose_project_changes` e il campo `goal` dei task non compaiono: elenco dei tool,
   schemi e istruzioni restano quelli di sempre (vedi "Tool MCP");
+- la conclusione dei task non scrive nulla nel progetto e `get_task` non porta il blocco `goal` (vedi "Il flusso
+  dei task");
 - nessun comportamento esistente cambia.
 
 Spegnerlo **non cancella** i dati già salvati: riaccendendolo si ritrovano.
@@ -62,10 +65,12 @@ Ogni altro cambio (per esempio da `done`, o verso lo stesso stato) è rifiutato.
 
 ### Obiettivo
 
-`id`, `title`, `description`, `milestone` facoltativa, `state`: `open` (di partenza) | `done` | `dropped`.
+`id`, `title`, `description`, `milestone` facoltativa, `state`: `open` (di partenza) | `done` | `dropped`,
+`completions`: i task collegati conclusi `done`, registrati dall'app (`task_id`, `title`, `summary` del report,
+`at`; vedi "Il flusso dei task").
 
-Un obiettivo **non si rimuove** se qualcosa lo riferisce: un task della board collegato, un elemento del backlog
-promosso in esso o una decisione collegata. In quel caso lo si porta a `dropped`. La regola sta in un punto solo
+Un obiettivo **non si rimuove** se qualcosa lo riferisce: un task della board collegato, un completamento
+registrato, un elemento del backlog promosso in esso o una decisione collegata. In quel caso lo si porta a `dropped`. La regola sta in un punto solo
 (`ensure_removable` in `project/apply/goals.rs`).
 
 ### Elemento del backlog
@@ -91,8 +96,10 @@ eventi; scartare una proposta produce `proposal_discarded`. Il file tiene le **u
 Tipi: `milestone_created`, `milestone_updated`, `milestone_frozen`, `milestone_unfrozen`, `milestone_done`,
 `milestone_removed`, `roadmap_reordered`, `goal_created`, `goal_updated`, `goal_removed`, `backlog_created`,
 `backlog_updated`, `backlog_closed`, `backlog_removed`, `decision_added`, `decision_superseded`, `replanned`,
-`proposal_approved`, `proposal_discarded`. Gli eventi delle operazioni portano come autore chi ha proposto;
-`proposal_approved` e `proposal_discarded` l'utente.
+`proposal_approved`, `proposal_discarded`, `task_completed`, `task_failed`, `review_issues`. Gli eventi delle
+operazioni portano come autore chi ha proposto; `proposal_approved` e `proposal_discarded` l'utente; gli eventi
+dei task conclusi (vedi "Il flusso dei task") il task (`{"kind": "task", "id": "<task>"}`), con il titolo del task
+come testo e l'obiettivo come riferimento.
 
 ### Limiti
 
@@ -106,6 +113,8 @@ Tipi: `milestone_created`, `milestone_updated`, `milestone_frozen`, `milestone_u
 | Operazioni in una proposta | 100 |
 | Proposte in attesa | 20 |
 | Voci della storia conservate | 1.000 |
+| Completamenti conservati per obiettivo (i più vecchi escono) | 500 |
+| Riepilogo di un completamento | 1.000 caratteri |
 
 I testi si salvano senza spazi iniziali e finali; un titolo vuoto è rifiutato.
 
@@ -197,9 +206,17 @@ Regole (`automation/project.rs`, `check_task_goals`; la regola dell'obiettivo è
 - un task senza `goal` non legge il Progetto: chi non lo usa non paga nulla.
 
 Il progetto riceve i task collegati come `TaskLinks` (`project/links.rs`: id, titolo, stato, riepilogo dell'ultimo
-report, obiettivo), contando per ora **solo i task presenti nella board** (non l'archivio). Li usano il progresso di
-`get_project` e la regola di rimozione di un obiettivo, sia alla registrazione di una proposta sia
-all'approvazione. All'approvazione dall'interfaccia (`project_proposal_decide`) li fornisce una sorgente registrata
+report, obiettivo): sono i task **presenti nella board**. Li usano il progresso di `get_project` e la regola di
+rimozione di un obiettivo, sia alla registrazione di una proposta sia all'approvazione.
+
+Il **progresso** di un obiettivo (`{done, total}`, `TaskLinks::progress`) è:
+
+- `done`: i completamenti registrati nell'obiettivo (vedi "Il flusso dei task");
+- `total`: `done` più i task collegati della board non ancora conclusi (`queued` o `running`) e non già registrati.
+
+I task archiviati escono dalla board, ma il loro completamento resta nell'obiettivo: il progresso sopravvive
+all'archiviazione. Un task `failed` non conta finché non riparte; un task `done` non registrato (concluso con il
+Progetto spento) non conta. Il progresso di una milestone è la somma di quello dei suoi obiettivi. All'approvazione dall'interfaccia (`project_proposal_decide`) li fornisce una sorgente registrata
 da `lib.rs` (`project::set_task_source(automation::goal_tasks)`), perché `project` non dipende da `automation`; i tool
 MCP li leggono dalla board e li passano nella `ProposalRequest`.
 
@@ -224,7 +241,7 @@ Sola lettura (`project/agent_view.rs`). Senza argomenti restituisce un'**istanta
 | Campo | Contenuto |
 |---|---|
 | `enabled` | l'interruttore |
-| `roadmap` | le milestone in ordine: `id`, `title`, `state`, `target_date?`, `tasks` (`{done, total}` dei task collegati ai suoi obiettivi) e `goals` (`id`, `title`, `state`, `tasks`) |
+| `roadmap` | le milestone in ordine: `id`, `title`, `state`, `target_date?`, `tasks` (il progresso dei suoi obiettivi, vedi "Obiettivo dei task") e `goals` (`id`, `title`, `state`, `tasks`) |
 | `goals_without_milestone` | gli obiettivi **aperti** fuori dalla roadmap |
 | `backlog` | prima l'inbox, poi il backlog accolto (`id`, `kind`, `title`, `state`, `goal?`); i chiusi sono omessi; al massimo 100, gli altri contati in `backlog_not_shown` |
 | `decisions` | le ultime 10: `id`, `title`, `decision` (al massimo 300 caratteri), `superseded_by?` |
@@ -233,8 +250,8 @@ Sola lettura (`project/agent_view.rs`). Senza argomenti restituisce un'**istanta
 
 Descrizioni e corpi non ci sono: stanno nel dettaglio. Con `id` restituisce il **dettaglio** completo degli elementi
 con quell'id, uno per tipo (gli id sono unici per tipo): `milestone` (campi, `position`, obiettivi, progresso, task
-collegati ai suoi obiettivi), `goal` (campi, progresso, `linked_tasks` con id, titolo, stato e riepilogo, backlog
-promosso, decisioni collegate), `backlog_item`, `decision`; ognuno con gli ultimi 20 eventi della sua storia. Un id
+collegati ai suoi obiettivi), `goal` (campi, `completions` compresi, progresso, `linked_tasks` della board con id,
+titolo, stato e riepilogo, backlog promosso, decisioni collegate), `backlog_item`, `decision`; ognuno con gli ultimi 20 eventi della sua storia. Un id
 che non esiste è un errore.
 
 ### `propose_project_changes`
@@ -245,6 +262,52 @@ dei loro campi, con i nomi presi da `ProjectOp::NAMES` (un test li confronta con
 una con il tipo `ProjectOp` (`operations[i]: unknown field ...`) e le valida tutte o niente con `apply_ops`. Restituisce
 `{proposal, status: "pending"}`: l'utente decide nell'app e l'agente non aspetta. Le proposte di una sessione portano
 l'autore `pm`.
+
+## Il flusso dei task
+
+Il progetto resta aggiornato **senza che nessuno debba ricordarselo**: alla conclusione di un task è l'app, non
+l'agente, a portarne l'esito nel progetto. Vale solo con il Progetto **acceso**; da spento nulla cambia.
+
+Ogni conclusione passa di qui: `complete_task` (`completed` o `failed`) e ogni altro passaggio a `failed` ("Ferma",
+avvio fallito, worker uscito). Il registro dell'automazione accoda `Effect::ProjectOutcome` con il task (id,
+titolo, `goal`, esito, riepilogo e `follow_ups` del report); l'effetto si applica fuori dal lock, su un thread
+dell'host, con `Host::record_task_outcome` → `project::commands::record_task_outcome`, che passa dalla persistenza
+di ogni altra modifica ed emette `project-update`. Un task senza `goal` e senza `follow_ups` non produce nulla. Il
+dominio è la funzione pura `Project::record_task_outcome` (`project/outcomes.rs`):
+
+| Esito del task | Con `goal` | `follow_ups` del report |
+|---|---|---|
+| `done` | completamento nell'obiettivo (`task_id`, `title`, `summary` accorciato, `at`) ed evento `task_completed` | idee nell'inbox |
+| `done` di una revisione con verdetto `issues` | solo l'evento `review_issues` | idee nell'inbox |
+| `failed` | solo l'evento `task_failed` | idee nell'inbox (se c'è un report) |
+
+- **Completamenti**: un task conta una volta sola (ripartito e concluso di nuovo, il nuovo completamento sostituisce
+  il vecchio); si registrano anche su un obiettivo nel frattempo chiuso. Se l'obiettivo è stato rimosso il
+  completamento si salta (nel log).
+- **Follow-up**: ogni voce diventa un elemento del backlog in `inbox`, `kind` `idea`, `source` il task, id ricavato
+  dal titolo. Il titolo è il testo su una riga, accorciato a 120 caratteri (in quel caso il testo intero va nel
+  corpo). **Niente doppioni**: se un elemento non chiuso ha già lo stesso titolo normalizzato (minuscolo, spazi
+  compattati), la voce non si aggiunge. Vale anche per i task senza `goal`. Passano da `apply_one`, quindi dalle
+  regole e dagli eventi (`backlog_created`) di ogni altra aggiunta; con il backlog pieno la voce si salta (nel log).
+- **Errori**: una scrittura del progetto che fallisce (disco, file illeggibile, Progetto spento nel frattempo) va
+  nel log e basta. Non blocca né fa fallire il completamento del task, la consegna o la pulizia; scheduler, coda,
+  branch e worktree non ne risentono.
+
+### Il blocco `goal` di `get_task`
+
+Al worker di un task con `goal` (di ogni tipo: lavoro, revisione, pianificazione), con il Progetto acceso,
+`get_task` aggiunge il blocco `goal` (`project/goal_brief.rs`, chiavi in inglese perché lo legge un modello):
+
+| Campo | Contenuto |
+|---|---|
+| `id`, `title`, `description` | l'obiettivo |
+| `milestone` | `title` e `target_date` (se c'è) della sua milestone; assente se l'obiettivo è fuori dalla roadmap |
+| `decisions` | le decisioni collegate all'obiettivo e non sostituite (`title`, `decision`, al massimo 2.000 caratteri), le 20 più recenti |
+
+Il blocco è omesso senza `goal`, con il Progetto spento o se l'obiettivo non esiste più. Lo compone
+`automation/project.rs` (`add_goal_brief`) fuori dal lock del registro: `board`, che costruisce il resto della
+risposta, non dipende dal progetto. Un progetto illeggibile non ferma il worker: il blocco manca e l'errore va nel
+log.
 
 ## Azioni dirette dell'utente
 
@@ -275,8 +338,10 @@ chiamata che non cambia nulla non salva e non emette.
 Per i tool MCP ci sono le funzioni interne `project::commands::load(app, workspace_id)` (il progetto com'è, anche
 spento) e `project::commands::submit_proposal(app, workspace_id, ProposalRequest { author, reason, operations,
 replaces, links })`: registra o sostituisce una proposta e ne restituisce l'id. Gli errori sono un `ProjectError`:
-`message_en()` per il modello, `message_it()` per l'interfaccia. L'automazione le raggiunge dal trait `Host`
-(`project`, `submit_project_proposal`).
+`message_en()` per il modello, `message_it()` per l'interfaccia. Per l'automazione c'è anche
+`project::commands::record_task_outcome(app, workspace_id, &TaskOutcome)`, l'esito di un task concluso (vedi "Il
+flusso dei task"). L'automazione le raggiunge dal trait `Host` (`project`, `submit_project_proposal`,
+`record_task_outcome`).
 
 Gli errori di validazione sono `validate::ValidationError` con i due testi: in italiano nell'interfaccia, in inglese
 per il modello.

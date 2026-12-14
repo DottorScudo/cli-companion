@@ -69,6 +69,12 @@ pub enum Effect {
     /// Confrontare lo stato dei repository di un pianificatore alla root con
     /// quello dell'avvio (git: su un thread).
     ReadOnlyCheck(Box<planner::root::ReadOnlyCheck>),
+    /// Registrare nel Progetto l'esito di un task concluso (su un thread, solo
+    /// con il Progetto acceso; un errore va nel log, vedi `project`).
+    ProjectOutcome {
+        ws_id: String,
+        outcome: Box<crate::project::TaskOutcome>,
+    },
 }
 
 /// Cio' che `complete_task` porta oltre stato e riassunto: i campi del report e
@@ -368,6 +374,7 @@ impl Registry {
                 w.cleanup_on_close = completed && has_worktree;
             }
             self.mark_dirty(&ws);
+            self.record_outcome(&ws, &tid);
             if !completed {
                 self.notify(&ws, &tid, Some(session), "failed");
             }
@@ -395,6 +402,7 @@ impl Registry {
         if done {
             self.mark_dirty(ws);
             self.cancel_e2e(ws, Some(tid));
+            self.record_outcome(ws, tid);
         }
         done
     }

@@ -88,7 +88,7 @@ fn milestone<'a>(project: &'a Project, index: usize, links: &'a TaskLinks) -> Mi
     MilestoneDetail {
         milestone,
         position: index + 1,
-        tasks: links.progress(goals.iter().map(|g| g.id.as_str())),
+        tasks: links.progress(goals.iter().copied()),
         linked_tasks: goals.iter().flat_map(|g| links.of_goal(&g.id)).collect(),
         goals: goals.into_iter().map(|g| GoalRow::of(g, links)).collect(),
         history: history(project, ProjectEntity::Milestone, &milestone.id),
@@ -99,7 +99,7 @@ fn goal<'a>(project: &'a Project, goal: &'a ProjectGoal, links: &'a TaskLinks) -
     let id = goal.id.as_str();
     GoalDetail {
         goal,
-        tasks: links.progress([id]),
+        tasks: links.progress([goal]),
         linked_tasks: links.of_goal(id),
         backlog: project.backlog.iter().filter(|b| b.goal.as_deref() == Some(id)).map(BacklogRow::of).collect(),
         decisions: project.decisions.iter().filter(|d| d.goals.iter().any(|g| g == id)).map(DecisionRow::of).collect(),

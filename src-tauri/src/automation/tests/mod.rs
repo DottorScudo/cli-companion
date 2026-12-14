@@ -28,6 +28,7 @@ mod hub_hook;
 mod partial_accept;
 mod plan;
 mod project;
+mod project_flow;
 mod proposals;
 mod questions;
 mod ready;
@@ -155,6 +156,9 @@ struct FakeHost {
     /// Il Progetto di "ws-1" (vuoto di default) e le proposte registrate finora.
     project: Arc<Mutex<crate::project::Project>>,
     project_proposals: Arc<std::sync::atomic::AtomicU64>,
+    /// Task di cui l'host ha ricevuto l'esito, e interruttore che fa fallire la scrittura.
+    project_outcomes: Arc<Mutex<Vec<String>>>,
+    project_write_fails: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// I Bot dell'host finto: parte dai predefiniti, ognuno abilitato a ogni tipo
@@ -297,6 +301,14 @@ impl FakeHost {
     /// Sostituisce il Progetto di "ws-1".
     fn set_project(&self, project: crate::project::Project) {
         *self.project.lock().unwrap() = project;
+    }
+    /// Task di cui l'host ha ricevuto l'esito per il Progetto, in ordine.
+    fn project_outcomes(&self) -> Vec<String> {
+        self.project_outcomes.lock().unwrap().clone()
+    }
+    /// Da ora le scritture del Progetto falliscono.
+    fn fail_project_writes(&self) {
+        self.project_write_fails.store(true, std::sync::atomic::Ordering::SeqCst);
     }
     /// Aggiunge un Bot generico con l'agente fissato e ne ritorna l'id: per i
     /// task di una proposta che devono girare con un agente preciso.
@@ -566,6 +578,20 @@ impl Host for FakeHost {
         let id = format!("pp-{n}");
         request.submit_to(&mut self.project.lock().unwrap(), id.clone(), now_millis()).map_err(|e| e.message_en())?;
         Ok(id)
+    }
+    /// Come in produzione: rifiutata con il Progetto spento, registrata con la
+    /// stessa funzione pura (`Project::record_task_outcome`).
+    fn record_task_outcome(&self, ws_id: &str, outcome: &crate::project::TaskOutcome) -> Result<(), String> {
+        let ws = self.ws_for(ws_id).ok_or_else(|| "workspace non trovato".to_string())?;
+        self.project_outcomes.lock().unwrap().push(outcome.task_id.clone());
+        if !ws.project_enabled {
+            return Err(super::project::project_off());
+        }
+        if self.project_write_fails.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err("disco pieno".to_string());
+        }
+        self.project.lock().unwrap().record_task_outcome(outcome, now_millis());
+        Ok(())
     }
 }
 

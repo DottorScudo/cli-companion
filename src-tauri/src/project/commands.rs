@@ -7,6 +7,7 @@ use super::error::ProjectError;
 use super::files::projects_dir;
 use super::links::TaskLinks;
 use super::model::{BacklogKind, Project};
+use super::outcomes::TaskOutcome;
 use super::proposals::ProposalRequest;
 use super::state::{ProjectState, PROPOSAL_ID_PREFIX};
 use super::task_source::task_links;
@@ -95,6 +96,19 @@ pub fn submit_proposal(app: &AppHandle, ws_id: &str, request: ProposalRequest) -
         Ok(id)
     })?;
     Ok(id)
+}
+
+/// Registra l'esito di un task concluso (completamento dell'obiettivo,
+/// follow-up nell'inbox, eventi) con la stessa persistenza delle altre
+/// modifiche, ed emette `project-update`. Rifiutata con il Progetto spento.
+/// Cio' che non si e' potuto registrare (obiettivo rimosso, backlog pieno) va
+/// nel log: non e' un errore del task. Bloccante: fuori dal main thread.
+pub fn record_task_outcome(app: &AppHandle, ws_id: &str, outcome: &TaskOutcome) -> Result<(), ProjectError> {
+    let (skipped, _) = modify(app, ws_id, |project, now| Ok(project.record_task_outcome(outcome, now)))?;
+    for e in skipped {
+        log::warn!("progetto {ws_id}: esito del task {} non registrato del tutto: {}", outcome.task_id, e.message_it());
+    }
+    Ok(())
 }
 
 /// Il progetto del workspace `ws_id` com'e' ora (anche con il Progetto spento:

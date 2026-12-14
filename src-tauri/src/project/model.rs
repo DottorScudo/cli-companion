@@ -88,6 +88,23 @@ pub struct ProjectGoal {
     pub milestone: Option<String>,
     #[serde(default)]
     pub state: GoalState,
+    /// I task collegati conclusi `done`, dal piu' vecchio: restano anche dopo
+    /// che il task esce dalla board, quindi il progresso non li perde.
+    #[serde(default)]
+    pub completions: Vec<GoalCompletion>,
+}
+
+/// Un task collegato all'obiettivo e concluso `done`, registrato dall'app alla
+/// conclusione (vedi `outcomes`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct GoalCompletion {
+    pub task_id: String,
+    pub title: String,
+    /// Riepilogo del report, accorciato.
+    pub summary: String,
+    /// Istante (ms) della registrazione.
+    pub at: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -235,6 +252,12 @@ pub enum ProjectEventKind {
     Replanned,
     ProposalApproved,
     ProposalDiscarded,
+    /// Un task collegato all'obiettivo si e' concluso `done`.
+    TaskCompleted,
+    /// Un task collegato all'obiettivo e' fallito.
+    TaskFailed,
+    /// La revisione collegata all'obiettivo ha trovato problemi (verdetto `issues`).
+    ReviewIssues,
 }
 
 /// Voce della storia.

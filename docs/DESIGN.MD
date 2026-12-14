@@ -108,7 +108,7 @@ test esclusi) sono queste:
 | `chat` | `agents` (contratto `ChatBridge` e `registry::find`), `pty` (`workspace_of_tab`), `workspaces` (`WorkspaceStore`, per il `Target` del tab), `ipc` (`is_valid_tab_id`) | `automation`, `board`, `hub` |
 | `ipc` | `agents` (contratto `HookEvents`, tipo `HookEventKind` e ricerca nel registro con `registry::find`), `platform` | `automation`, `board`, `workspaces` |
 | `pty` | `ipc` (nomi delle variabili e `is_valid_tab_id`), `platform`, `wsl`, `workspaces`, `automation` (credenziale di sessione e `user_input`), `chat` (solo `close_tab`, alla fine del flusso della shell) | `board` |
-| `automation` | `board`, `workspaces`, `agents`, `ipc` (tipi e trait), `platform`, `validate`, `wsl`, `schedule`, `user_skills`, `store`, `awake`, `project` (tool MCP del Progetto e obiettivo dei task; `TauriHost` lo legge e vi registra le proposte; `lib.rs` registra `goal_tasks` come sorgente dei task collegati), `pty` (solo `workspace_of_tab`, in `TauriHost`), `hub` (solo `board_published`, in `TauriHost`; `lib.rs` registra `board_views` come sorgente di `hub::set_board_source` e `queue_hub_plan_task` / `decide_hub_proposal` / `answer_question` come azioni di `hub::set_board_actions`) | — |
+| `automation` | `board`, `workspaces`, `agents`, `ipc` (tipi e trait), `platform`, `validate`, `wsl`, `schedule`, `user_skills`, `store`, `awake`, `project` (tool MCP del Progetto, obiettivo dei task ed esiti dei task conclusi; `TauriHost` lo legge e vi registra le proposte e gli esiti; `lib.rs` registra `goal_tasks` come sorgente dei task collegati), `pty` (solo `workspace_of_tab`, in `TauriHost`), `hub` (solo `board_published`, in `TauriHost`; `lib.rs` registra `board_views` come sorgente di `hub::set_board_source` e `queue_hub_plan_task` / `decide_hub_proposal` / `answer_question` come azioni di `hub::set_board_actions`) | — |
 | `mcp` | `automation` (`Role`, `Gates`, `lock`, nomi dei metodi), `agents`, `workspaces`, `project` (nomi delle operazioni e limiti, nello schema di `propose_project_changes`), `ipc` (client RPC) | `tauri` |
 | `hub` | `store`, `secrets` (API key del provider nel portachiavi), `bots` (validazione delle immagini dei segretari), `board` (`valid_id` e `BoardView` per gli eventi della board), `validate` (+ `workspaces` nei comandi e negli eventi della board, per sapere se il canale di un workspace esiste, anche nei canali di un segretario; le viste correnti delle board all'accensione e per il tool `board_status` dei segretari arrivano da una sorgente `BoardSource` registrata da `lib.rs`, e le azioni dei segretari sulla board, task di pianificazione, decisione di una proposta e risposta a una domanda di un worker, da `BoardActions` registrate allo stesso modo); crate esterni `async-openai` e `reqwest` solo nel client del modello (`hub/engine/openai.rs`) | `automation`, `agents`, `ipc`, `pty`, `mcp` |
 | `project` | `store`, `validate` (errori tipizzati, `valid_workspace_id`), `board` (`valid_id`, `ID_MAX` e `id_from_title`: la regola degli id dei task; `TaskStatus` dei task collegati), `workspaces` (`Workspace` per l'interruttore, `WorkspaceStore` nei comandi per sapere se il workspace esiste, `now_millis`, `de_double_option`); i task collegati agli obiettivi arrivano da una sorgente `TaskSource` registrata da `lib.rs` (`automation::goal_tasks`) | `automation`, `agents`, `ipc`, `pty`, `mcp`, `hub`; dipendono da `project` solo `lib.rs`, `workspaces/commands.rs` (`project::forget_workspace` alla rimozione di un workspace), `automation` (tool MCP e obiettivo dei task, `automation/project.rs`) e `mcp` (schema dei tool) |
@@ -301,11 +301,18 @@ ChatSession::send  ◀──── ChatHub ◀──── chat_send / chat_inte
 5. **Lavoro.** Il frontend apre il tab del worker in secondo piano (`app/events.ts`, `onAutomationSpawn`) e quel tab
    fa `pty_spawn` come ogni altro. Il worker chiama `get_task` (istruzioni, ambiente e passi di consegna
    generati da `board/texts.rs`), lavora, consegna secondo la modalità del workspace e chiama `complete_task`. Gli
-   hook ne tengono aggiornato lo stato (`running`, `needs_input`, `idle`, ...).
+   hook ne tengono aggiornato lo stato (`running`, `needs_input`, `idle`, ...). Con il Progetto acceso, a un task
+   con `goal` `get_task` aggiunge il blocco `goal` (obiettivo, milestone, decisioni in vigore), composto in
+   `automation/project.rs` fuori dal lock del registro: `board` non conosce il progetto.
 6. **Esito.** `complete_task` costruisce il `TaskReport` (con il diffstat calcolato dall'app e, per i task marcati E2E,
    il blocco sull'ultima esecuzione) e porta il task a `done` o `failed`. Dopo 1,5 s il registro emette
    `automation-close`; chiuso il tab, dopo 2 s parte la pulizia (`cleanup` del repository, `git worktree remove`,
-   cancellazione del branch). Un `failed` conserva worktree e branch per il "Riprova".
+   cancellazione del branch). Un `failed` conserva worktree e branch per il "Riprova". Con il Progetto acceso
+   l'esito arriva anche al progetto, senza che l'agente debba ricordarsene: ogni conclusione (`complete_task` e
+   ogni altro `failed`, come "Ferma" o un avvio fallito) accoda `Effect::ProjectOutcome`, applicato su un thread
+   dell'host. Un `done` con `goal` registra un completamento nell'obiettivo, un `failed` o una revisione con
+   verdetto `issues` solo un evento, i `follow_ups` del report diventano idee nell'inbox. Un errore del progetto va
+   nel log: non tocca il task, la consegna né la pulizia (vedi [PROJECT.MD](PROJECT.MD), "Il flusso dei task").
 7. **Dopo.** I task conclusi oltre i 200 più recenti escono dalla board nell'archivio `.jsonl`; a ogni avvio e ogni 5
    minuti il riallineamento delle worktree ripulisce ciò che la pulizia normale ha perso. Gli stati e le transizioni sono
    in [BOARD.MD](BOARD.MD), "Ciclo di vita".
@@ -960,8 +967,9 @@ dati, consegna, scheduler, tool, UI): [BOARD.MD](BOARD.MD). Struttura a strati, 
   richiede l'HUB, `get_project` e `propose_project_changes` il Progetto acceso nel workspace del tab. `whoami`
   riporta `hub` e, solo se acceso, `project`; il server MCP ne fa i `Gates` e senza l'interruttore il tool non è
   nemmeno elencato (contratti in BOARD.MD, "Domanda all'utente", e in PROJECT.MD, "Tool MCP"). `project.rs`: i tool
-  del Progetto, i task con un `goal` visti dal progetto (`task_links`) e la verifica dell'obiettivo dei task
-  (`check_task_goals`, in proposta, accettazione, creazione e modifica). `settings.rs`: patch validata in `workspaces/settings_patch.rs`, proposte in `board/settings.rs`.
+  del Progetto, i task con un `goal` visti dal progetto (`task_links`), la verifica dell'obiettivo dei task
+  (`check_task_goals`, in proposta, accettazione, creazione e modifica), l'esito dei task conclusi verso il progetto
+  (`Registry::record_outcome`, `record_outcome`) e il blocco `goal` di `get_task` (`add_goal_brief`). `settings.rs`: patch validata in `workspaces/settings_patch.rs`, proposte in `board/settings.rs`.
   `review.rs` ha ciò che il revisore legge in `get_task`; `planner.rs` il task di pianificazione (creazione
   dall'app con `create_plan_task`, `get_task` e tool del pianificatore, proposta unica); `skills.rs` i tool delle skill utente (la logica su file è in
   `user_skills`).
@@ -1200,6 +1208,8 @@ erano invece legati a branch e consegna). Un file per responsabilità:
 - `links` (`TaskLinks`: i task della board con un `goal`, per il progresso e per la regola di rimozione di un
   obiettivo; `check_task_goal`: solo un obiettivo aperto riceve task), `agent_view` (istantanea compatta e
   dettaglio per id del tool `get_project`), `task_source` (la sorgente dei task collegati, registrata da `lib.rs`);
+- `outcomes` (`TaskOutcome`, `record_task_outcome`: completamenti degli obiettivi, follow-up nell'inbox senza
+  doppioni, eventi dei task conclusi), `goal_brief` (il blocco `goal` di `get_task`);
 - `error` (`ProjectError`: `ValidationError` bilingue o guasto di sistema), `files` (`projects/<workspace_id>.json`,
   busta di `store/`, schema 1), `state` (`ProjectState`: caricamento pigro, un lock per il salvataggio e uno breve per
   il dato, così chi legge non aspetta l'I/O), `view` (`ProjectView`: progetto + workspace + interruttore), `commands`.
@@ -1207,7 +1217,8 @@ erano invece legati a branch e consegna). Un file per responsabilità:
 Comandi `project_get` (funziona anche spento, senza creare file), `project_proposal_decide`, `project_backlog_add`,
 `project_backlog_close`; evento `project-update` (payload `ProjectView`) a ogni modifica. `load` e `submit_proposal`
 leggono il progetto e registrano o sostituiscono una proposta per i tool MCP (errori in inglese con `message_en`),
-raggiunti dall'automazione con `Host::project` e `Host::submit_project_proposal`. I tool `get_project` e
+raggiunti dall'automazione con `Host::project` e `Host::submit_project_proposal`; `record_task_outcome` registra
+l'esito di un task concluso (`Host::record_task_outcome`). I tool `get_project` e
 `propose_project_changes` (solo sessioni, solo con il Progetto acceso) e il campo `goal` dei task sono in
 `automation/project.rs` e `mcp/tools/project.rs`. La rimozione di un workspace cancella
 il suo file come la sua board (`project::forget_workspace`, chiamato da `remove_workspace`). Modello, stati e regole:

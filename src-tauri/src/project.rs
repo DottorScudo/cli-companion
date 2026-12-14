@@ -23,9 +23,12 @@
 //! - `links`: i task della board collegati agli obiettivi (progresso, regola di
 //!   rimozione) e la regola di chi puo' ricevere un task;
 //! - `agent_view`: istantanea e dettaglio per gli agenti (tool `get_project`);
+//! - `outcomes`: gli esiti dei task conclusi registrati nel progetto
+//!   (completamenti degli obiettivi, follow-up nell'inbox, eventi);
+//! - `goal_brief`: il contesto dell'obiettivo per il worker (blocco `goal` di `get_task`);
 //! - `task_source`: la sorgente dei task collegati, registrata da `lib.rs`;
-//! - `commands`: i comandi Tauri, l'evento `project-update`, `load` e
-//!   `submit_proposal` per i tool MCP.
+//! - `commands`: i comandi Tauri, l'evento `project-update`, `load`,
+//!   `submit_proposal` (tool MCP) e `record_task_outcome` (automazione).
 //!
 //! Dipendenze: `store` (persistenza), `validate` (errori e id del workspace),
 //! `board` (la regola degli id dei task, l'id ricavato da un titolo e lo stato
@@ -41,10 +44,12 @@ mod direct;
 mod error;
 mod fields;
 mod files;
+mod goal_brief;
 mod history;
 mod links;
 mod model;
 mod ops;
+mod outcomes;
 mod proposals;
 mod state;
 mod task_source;
@@ -57,6 +62,7 @@ pub use fields::{REASON_MAX, TITLE_MAX};
 pub use links::{LinkedTask, TaskLinks};
 pub use model::{Project, ProjectAuthor};
 pub use ops::ProjectOp;
+pub use outcomes::{TaskOutcome, TaskResult};
 pub use proposals::ProposalRequest;
 pub use state::ProjectState;
 pub use task_source::{set_task_source, ProjectTasks};

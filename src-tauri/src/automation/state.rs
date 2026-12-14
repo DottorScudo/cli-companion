@@ -282,6 +282,11 @@ impl AutomationState {
                 }
                 Effect::Schedule(state) => host.emit_schedule(&state),
                 Effect::CancelE2e { ws_id, task_id } => self.cancel_e2e(&ws_id, task_id.as_deref()),
+                Effect::ProjectOutcome { ws_id, outcome } => {
+                    // Il progetto scrive su disco: mai sul thread corrente (puo' essere il main).
+                    let h = host.clone();
+                    host.defer(Duration::ZERO, Box::new(move || project::record_outcome(&h, &ws_id, &outcome)));
+                }
             }
         }
     }

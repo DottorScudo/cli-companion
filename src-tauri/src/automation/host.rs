@@ -7,7 +7,7 @@ use super::*;
 use crate::agents::{self, AutomationRequest, AutomationStart};
 use crate::bots::AgentBot;
 use crate::platform::{Target, TargetKind};
-use crate::project::{Project, ProposalRequest};
+use crate::project::{Project, ProposalRequest, TaskOutcome};
 use crate::schedule::{Schedule, ScheduleState};
 use crate::user_skills::targets;
 use crate::workspaces::{SettingsPatch, WorkspaceStore};
@@ -140,6 +140,10 @@ pub trait Host: Clone + Send + 'static {
     /// sullo stato corrente; ritorna il suo id. Rifiutata con il Progetto
     /// spento. Errori in inglese (li legge il modello). Mai sotto il lock del registro.
     fn submit_project_proposal(&self, ws_id: &str, request: ProposalRequest) -> Result<String, String>;
+    /// Registra nel Progetto l'esito di un task concluso ed emette
+    /// `project-update`. Rifiutata con il Progetto spento. BLOCCANTE (disco):
+    /// mai sotto il lock del registro ne' sul main thread.
+    fn record_task_outcome(&self, ws_id: &str, outcome: &TaskOutcome) -> Result<(), String>;
 }
 
 /// Timer di `Host::defer`: un solo thread con coda a priorita' al posto di un
@@ -457,6 +461,10 @@ impl Host for TauriHost {
 
     fn submit_project_proposal(&self, ws_id: &str, request: ProposalRequest) -> Result<String, String> {
         crate::project::commands::submit_proposal(&self.0, ws_id, request).map_err(|e| e.message_en())
+    }
+
+    fn record_task_outcome(&self, ws_id: &str, outcome: &TaskOutcome) -> Result<(), String> {
+        crate::project::commands::record_task_outcome(&self.0, ws_id, outcome).map_err(|e| e.message_it())
     }
 
     fn agent_readiness(&self, ws: &Workspace, agent: &str) -> Option<Readiness> {

@@ -10,7 +10,7 @@ const OFF: &str = "the Project is disabled for this workspace: the user can enab
 
 /// Board e Progetto acceso con la milestone `beta`, l'obiettivo aperto `login`
 /// (in `beta`) e l'obiettivo chiuso `old`, gia' approvati.
-fn with_goals() -> (AutomationState, FakeHost) {
+pub(super) fn with_goals() -> (AutomationState, FakeHost) {
     let (st, h) = (AutomationState::default(), FakeHost::with_delivery(DeliveryMode::Pr, true));
     h.set_project_enabled(true);
     let ops = json!([
@@ -24,13 +24,13 @@ fn with_goals() -> (AutomationState, FakeHost) {
     (st, h)
 }
 
-fn propose(st: &AutomationState, h: &FakeHost, ops: Value) -> Result<String, String> {
+pub(super) fn propose(st: &AutomationState, h: &FakeHost, ops: Value) -> Result<String, String> {
     let r = call(st, h, INTAKE, "propose_project_changes", json!({"reason": "Piano", "ops": ops}))?;
     Ok(r["proposal"].as_str().unwrap().to_string())
 }
 
 /// L'utente approva nell'app: come `project_proposal_decide`, con i task collegati della board.
-fn approve(st: &AutomationState, h: &FakeHost, id: &str) -> Result<(), String> {
+pub(super) fn approve(st: &AutomationState, h: &FakeHost, id: &str) -> Result<(), String> {
     let links = st.with_board_tasks("ws-1", task_links);
     let mut project = h.project_now();
     project.approve_proposal(id, &links, now_millis()).map_err(|e| e.message_en())?;
@@ -39,13 +39,13 @@ fn approve(st: &AutomationState, h: &FakeHost, id: &str) -> Result<(), String> {
 }
 
 /// Un task proposto con l'obiettivo `goal`.
-fn goal_spec(id: &str, deps: &[&str], goal: &str) -> Value {
+pub(super) fn goal_spec(id: &str, deps: &[&str], goal: &str) -> Value {
     let mut s = spec(id, deps);
     s["goal"] = json!(goal);
     s
 }
 
-fn get_project(st: &AutomationState, h: &FakeHost, params: Value) -> Result<Value, String> {
+pub(super) fn get_project(st: &AutomationState, h: &FakeHost, params: Value) -> Result<Value, String> {
     call(st, h, INTAKE, "get_project", params)
 }
 

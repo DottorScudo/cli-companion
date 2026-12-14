@@ -3,6 +3,7 @@ use crate::board::TaskStatus;
 use crate::project::apply::{apply_ops, Applied, OPS_MAX};
 use crate::project::links::tests::linked;
 use crate::project::ops::ProjectOp;
+use crate::project::outcomes::{TaskOutcome, TaskResult};
 use crate::project::proposals::NewProposal;
 use crate::validate::ErrorCode;
 use serde_json::{json, Value};
@@ -47,6 +48,18 @@ fn sample() -> Project {
         operations: serde_json::from_value(json!([{"op": "create_goal", "id": "g5", "title": "Api"}])).unwrap(),
     };
     project.submit_proposal(pending, None, &TaskLinks::default(), NOW).unwrap();
+    // `t0` e' gia' uscito dalla board: lo ricorda solo il suo completamento.
+    for (task, goal) in [("t0", "g1"), ("t1", "g1"), ("t3", "g2")] {
+        let done = TaskOutcome {
+            task_id: task.into(),
+            title: format!("Task {task}"),
+            goal: Some(goal.into()),
+            result: TaskResult::Done,
+            summary: format!("Fatto {task}"),
+            follow_ups: Vec::new(),
+        };
+        assert!(project.record_task_outcome(&done, NOW).is_empty());
+    }
     project
 }
 
@@ -72,9 +85,9 @@ fn the_snapshot_shows_roadmap_progress_open_goals_and_open_backlog() {
         json!([
             {
                 "id": "m1", "title": "Beta", "state": "frozen", "target_date": "2027-03-31",
-                "tasks": {"done": 2, "total": 3},
+                "tasks": {"done": 3, "total": 4},
                 "goals": [
-                    {"id": "g1", "title": "Login", "state": "open", "tasks": {"done": 1, "total": 2}},
+                    {"id": "g1", "title": "Login", "state": "open", "tasks": {"done": 2, "total": 3}},
                     {"id": "g2", "title": "Export", "state": "done", "tasks": {"done": 1, "total": 1}}
                 ]
             },
@@ -148,7 +161,14 @@ fn the_detail_of_a_goal_has_its_tasks_backlog_decisions_and_history() {
     let goal = &v["goal"];
     assert_eq!((goal["title"].as_str(), goal["description"].as_str()), (Some("Login"), Some("Lungo testo")));
     assert_eq!(goal["milestone"], "m1");
-    assert_eq!(goal["tasks"], json!({"done": 1, "total": 2}));
+    assert_eq!(goal["tasks"], json!({"done": 2, "total": 3}));
+    assert_eq!(
+        goal["completions"],
+        json!([
+            {"task_id": "t0", "title": "Task t0", "summary": "Fatto t0", "at": NOW},
+            {"task_id": "t1", "title": "Task t1", "summary": "Fatto t1", "at": NOW}
+        ])
+    );
     assert_eq!(
         goal["linked_tasks"],
         json!([
@@ -159,7 +179,7 @@ fn the_detail_of_a_goal_has_its_tasks_backlog_decisions_and_history() {
     assert_eq!(goal["backlog"][0]["id"], "b1");
     assert_eq!(goal["decisions"][0]["id"], "d1");
     let kinds: Vec<&str> = goal["history"].as_array().unwrap().iter().map(|e| e["kind"].as_str().unwrap()).collect();
-    assert_eq!(kinds, ["goal_created"]);
+    assert_eq!(kinds, ["goal_created", "task_completed", "task_completed"]);
 }
 
 #[test]
@@ -169,7 +189,7 @@ fn the_detail_of_a_milestone_collects_the_tasks_of_its_goals() {
     let v = serde_json::to_value(detail(&project, "m1", &links).unwrap()).unwrap();
     let m = &v["milestone"];
     assert_eq!((m["position"].as_u64(), m["state"].as_str()), (Some(1), Some("frozen")));
-    assert_eq!(m["tasks"], json!({"done": 2, "total": 3}));
+    assert_eq!(m["tasks"], json!({"done": 3, "total": 4}));
     let tasks: Vec<&str> = m["linked_tasks"].as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap()).collect();
     assert_eq!(tasks, ["t1", "t2", "t3"]);
     let kinds: Vec<&str> = m["history"].as_array().unwrap().iter().map(|e| e["kind"].as_str().unwrap()).collect();

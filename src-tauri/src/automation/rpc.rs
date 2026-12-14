@@ -119,11 +119,14 @@ fn whoami<H: Host>(host: &H, session: &str, role: Role) -> Value {
 }
 
 fn get_task<H: Host>(st: &AutomationState, host: &H, session: &str, role: Role) -> Result<Value, String> {
-    let (ws_id, _) = st.worker_task_of(session).ok_or_else(|| "reserved for automated sessions".to_string())?;
+    let (ws_id, task_id) = st.worker_task_of(session).ok_or_else(|| "reserved for automated sessions".to_string())?;
     let ws = host.workspace(&ws_id).ok_or_else(|| "workspace not found".to_string())?;
     // `ask_user` solo con l'HUB acceso e a chi puo' chiamarlo; calcolato fuori dal lock.
     let ask_user = host.hub_enabled() && Method::AskUser.allows(role);
-    st.run(host, |r| r.get_task(session, &ws, ask_user, now_millis()))
+    let mut out = st.run(host, |r| r.get_task(session, &ws, ask_user, now_millis()))?;
+    // Il Progetto si legge fuori dal lock del registro (la prima volta dal disco).
+    project::add_goal_brief(st, host, &ws, &task_id, &mut out);
+    Ok(out)
 }
 
 fn complete_task<H: Host>(st: &AutomationState, host: &H, session: &str, params: &Value) -> Result<Value, String> {

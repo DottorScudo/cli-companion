@@ -727,7 +727,9 @@ queue with propose_tasks and read and propose changes to the workspace settings 
 get_workspace_settings and propose_settings; the user approves them in the app; never wait for workers.
 
 Worker:
-- `get_task` → `{ task, title, instructions, environment, delivery, dependencies?, previous_attempt?, skill? }`.
+- `get_task` → `{ task, title, instructions, environment, delivery, dependencies?, previous_attempt?, skill?, goal? }`.
+  `goal` (solo con il Progetto acceso e un task con `goal`): l'obiettivo, la sua milestone e le decisioni in vigore
+  (vedi [PROJECT.MD](PROJECT.MD), "Il blocco `goal` di `get_task`").
   `dependencies` (omesso se vuoto): per ogni dipendenza diretta `done`, la stessa forma e gli stessi limiti di
   `reviewed_tasks`. Se c'è, le istruzioni comuni guadagnano la riga "Read `dependencies` before starting..."
   (le dipendenze sono consegnate e già nella base); altrimenti nulla cambia. Se il task ha
@@ -745,6 +747,8 @@ Worker:
   Per i task con worktree l'app calcola il diffstat. Il tab si chiude dopo ~1,5 s.
   `verdict` e `findings` sono un errore su un task `work`. Per un task marcato E2E
   `completed` è soggetto al blocco (vedi "Test E2E"); il report riceve in `e2e` l'ultima esecuzione.
+  Con il Progetto acceso l'esito arriva anche al progetto (completamento dell'obiettivo, `follow_ups` nell'inbox):
+  vedi [PROJECT.MD](PROJECT.MD), "Il flusso dei task".
 - `run_e2e {}` → `{ run_id, status: "running" }`. Ritorna subito: l'app lancia gli E2E del
   repository del task nella cartella del worker (vedi "Test E2E"). Errori (inglese): repository
   senza configurazione E2E ("E2E tests are not configured for repository '<repo>': ask the user
