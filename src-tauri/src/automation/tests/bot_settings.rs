@@ -35,7 +35,8 @@ fn every_bot_is_listed_in_order_with_the_documented_fields() {
             "docs-writer",
             "refactorer",
             "git-operator",
-            "release"
+            "release",
+            "project-manager"
         ]
     );
 

@@ -261,6 +261,23 @@ pub fn add_git_and_release_bots(mut value: Value) -> Result<Value, String> {
     add_missing(value, added)
 }
 
+/// Passo 7 -> 8: il Bot Project Manager (roadmap, obiettivi, backlog e decisioni
+/// del Progetto), solo interattivo e acceso, con la skill `project-manager`. Nome
+/// libero come nel passo 3 -> 4; un nome di segretario lo libera `secretary_names`
+/// dopo il caricamento.
+pub fn add_project_manager_bot(mut value: Value) -> Result<Value, String> {
+    let names = bot_names(agents_mut(&mut value)?);
+    let added = vec![json!({
+        "id": "project-manager", "name": free_name(&names, "Project Manager"),
+        "task": "Manages the project over the long term: roadmap, milestones, goals, backlog and decisions; turns \
+                 the goals that are ready into queue tasks.",
+        "agent": null, "model": {"kind": "tier", "value": "strong"}, "effort": "high",
+        "skill": {"kind": "plugin", "id": "project-manager"}, "kinds": [], "enabled": true, "image": null,
+        "preset": "project-manager",
+    })];
+    add_missing(value, added)
+}
+
 /// I nomi dei Bot dell'elenco, in minuscolo.
 fn bot_names(list: &[Value]) -> Vec<String> {
     list.iter().filter_map(|b| b.get("name").and_then(Value::as_str)).map(str::to_lowercase).collect()
@@ -276,7 +293,7 @@ fn v3_kinds(id: Option<&str>) -> &'static [&'static str] {
 }
 
 /// `base`, o `base N` col primo N libero fra `taken` (in minuscolo). I nomi
-/// dei preset della v3, v4, v6 e v7 restano entro i 24 caratteri anche col suffisso.
+/// dei preset della v3, v4, v6, v7 e v8 restano entro i 24 caratteri anche col suffisso.
 fn free_name(taken: &[String], base: &str) -> String {
     let free = |name: &String| !taken.contains(&name.to_lowercase());
     std::iter::once(base.to_string())

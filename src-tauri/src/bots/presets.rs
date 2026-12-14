@@ -56,7 +56,7 @@ impl BotPreset {
 }
 
 /// I preset, nell'ordine in cui compaiono.
-pub static PRESETS: [BotPreset; 14] = [
+pub static PRESETS: [BotPreset; 15] = [
     BotPreset {
         id: GENERAL_ID,
         name: "General",
@@ -203,6 +203,17 @@ pub static PRESETS: [BotPreset; 14] = [
         skill: Some("release-prep"),
         kinds: &[TaskKind::Work],
         enabled_by_default: false,
+    },
+    BotPreset {
+        id: "project-manager",
+        name: "Project Manager",
+        task: "Manages the project over the long term: roadmap, milestones, goals, backlog and decisions; turns the \
+               goals that are ready into queue tasks.",
+        model: ModelChoice::Tier(ModelTier::Strong),
+        effort: Some(Effort::High),
+        skill: Some("project-manager"),
+        kinds: &[],
+        enabled_by_default: true,
     },
 ];
 

@@ -23,6 +23,7 @@ fn the_presets_come_in_order() {
             ("refactorer", "Refactorer"),
             ("git-operator", "Git Operator"),
             ("release", "Release"),
+            ("project-manager", "Project Manager"),
         ]
     );
     assert_eq!(PRESETS[0].id, GENERAL_ID);
@@ -58,6 +59,10 @@ fn each_preset_has_the_model_effort_and_skill_of_its_job() {
     assert_eq!(fields("refactorer"), (ModelChoice::Tier(ModelTier::Strong), Some(Effort::High), Some("safe-refactor")));
     assert_eq!(fields("git-operator"), (ModelChoice::Tier(ModelTier::Strong), Some(Effort::Medium), Some("git-ops")));
     assert_eq!(fields("release"), (ModelChoice::Tier(ModelTier::Strong), Some(Effort::High), Some("release-prep")));
+    assert_eq!(
+        fields("project-manager"),
+        (ModelChoice::Tier(ModelTier::Strong), Some(Effort::High), Some("project-manager"))
+    );
     assert!(find("nope").is_none());
 }
 
@@ -74,7 +79,7 @@ fn each_preset_runs_only_the_task_kinds_of_its_job() {
         assert_eq!(kinds(id), [TaskKind::Work], "{id}");
     }
     // Le skill dei preset sono pensate per un terminale interattivo.
-    for id in ["intake", "setup", "skill-wizard"] {
+    for id in ["intake", "setup", "skill-wizard", "project-manager"] {
         assert!(kinds(id).is_empty(), "{id}");
     }
     assert_eq!(find("reviewer").unwrap().bot().kinds, [TaskKind::Review]);

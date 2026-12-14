@@ -633,7 +633,8 @@ le servono.
   `capabilities()` + una riga in `registry.rs` (e una nei due test architetturali). La UI (Impostazioni → Generale → Integrazioni)
   raggruppa per agente da sola.
 - Skill del plugin (preset): `Preset { id, name, skill }` in `presets.rs`, con lo SKILL.md in inglese incluso con
-  `include_str!`. Oggi tre (`task-intake`, `skill-wizard`, `project-setup`, descritte sotto e in [BOARD.MD](BOARD.MD));
+  `include_str!`. Le interattive sono `task-intake`, `skill-wizard`, `project-setup` e `project-manager` (descritte
+  sotto, in [BOARD.MD](BOARD.MD) e, per l'ultima, in [PROJECT.MD](PROJECT.MD)), le altre sono le skill da worker dei Bot;
   aggiungere una skill = una voce in `PRESETS` + un file md. Il pacchetto di ogni integrazione che dichiara
   `plugin-skills` (contratto `PluginSkills`, solo `skill_path`) ne spedisce le skill. Non esistono più voci rapide
   dei preset: una sessione guidata da una skill del plugin parte solo come Bot (`bot:<id>`, vedi `bots/`).
@@ -684,13 +685,15 @@ le servono.
     (`command` = exe come sopra, `args` = `["--mcp"]`) e una skill per ogni preset di
     `agents/presets.rs` (`Preset { id, name, skill }`): `skills/<id>/SKILL.md`, sorgente
     `agents/presets/<id>.md` inclusa con `include_str!` e normalizzata a LF, in inglese,
-    invocabile come `/cli-companion-notify:<id>`. Oggi tre preset: `task-intake` (il
+    invocabile come `/cli-companion-notify:<id>`. Fra i preset: `task-intake` (il
     metodo dell'agente Intake: vedi [BOARD.MD](BOARD.MD)), `skill-wizard` (intervista l'utente
     e crea una skill globale con i tool MCP `save_skill`, `list_skills`, `delete_skill`; le skill
     utente sono archiviate in `<app data>/user-skills` e sincronizzate come destinazione in
     `~/.claude/skills`, dove le cartelle gestite portano il marcatore `.cli-companion-managed`) e
     `project-setup` (esplora il repository, legge la configurazione con `get_workspace_settings` e
-    la propone con `propose_settings`: vedi [BOARD.MD](BOARD.MD));
+    la propone con `propose_settings`: vedi [BOARD.MD](BOARD.MD)) e `project-manager` (gestisce il
+    Progetto con `get_project` e `propose_project_changes` e ne trasforma gli obiettivi in task: vedi
+    [PROJECT.MD](PROJECT.MD), "Bot Project Manager");
     Il plugin porta anche il sotto-agente `agents/explorer.md` (sorgente `agents/claude_code/explorer.md`, LF):
     esploratore di sola lettura su Haiku (`tools: Read, Grep, Glob`, niente Bash apposta), che i worker
     avviano con il tool Agent tramite il contratto `ExplorationDelegation` (vedi [BOARD.MD](BOARD.MD));
@@ -824,7 +827,8 @@ separati, tutti in `agents/`. Il vocabolario per l'utente è nel [README](../REA
 
 **Avvii integrati** (`agents/launches.rs`). `builtin_launch_list()` (comando Tauri `builtin_launches`, senza argomenti)
 produce una sola voce interattiva `builtin:<agent_id>` per ogni integrazione abilitata (`BuiltinLaunch` non ha più i campi
-`preset` e `follows_workspace_agent`). Le sessioni guidate da una skill del plugin (Task Intake, Skill Wizard, Project Setup)
+`preset` e `follows_workspace_agent`). Le sessioni guidate da una skill del plugin (Task Intake, Skill Wizard, Project Setup,
+Project Manager)
 partono solo come Bot (`bot:<id>`, `bots/launches.rs`), che porta agente, modello, effort e skill nella configurazione
 (`bots.json`); un Bot con una skill del plugin richiede un agente che dichiara `plugin-skills`
 (`bots/resolve.rs` avvisa “does not ship the plugin skills”). Tutte le voci integrate portano `restore_command`
@@ -1220,8 +1224,8 @@ leggono il progetto e registrano o sostituiscono una proposta per i tool MCP (er
 raggiunti dall'automazione con `Host::project` e `Host::submit_project_proposal`; `record_task_outcome` registra
 l'esito di un task concluso (`Host::record_task_outcome`). I tool `get_project` e
 `propose_project_changes` (solo sessioni, solo con il Progetto acceso) e il campo `goal` dei task sono in
-`automation/project.rs` e `mcp/tools/project.rs`. La rimozione di un workspace cancella
-il suo file come la sua board (`project::forget_workspace`, chiamato da `remove_workspace`). Modello, stati e regole:
+`automation/project.rs` e `mcp/tools/project.rs`; li usa il Bot interattivo `project-manager` (skill
+`project-manager`). La rimozione di un workspace cancella il suo file come la sua board (`project::forget_workspace`, chiamato da `remove_workspace`). Modello, stati e regole:
 [PROJECT.MD](PROJECT.MD).
 
 ### `hub/` — Agents HUB

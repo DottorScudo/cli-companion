@@ -294,7 +294,8 @@ mod tests {
                 "docs-writer",
                 "refactorer",
                 "git-operator",
-                "release"
+                "release",
+                "project-manager"
             ]
         );
         assert_eq!(delete(&mut list, "setup").unwrap_err(), NOT_FOUND);
@@ -359,6 +360,7 @@ mod tests {
                 "refactorer",
                 "git-operator",
                 "release",
+                "project-manager",
                 "setup",
                 "skill-wizard"
             ]

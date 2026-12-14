@@ -32,6 +32,7 @@ pub static PRESETS: &[Preset] = &[
     Preset { id: "task-intake", name: "Task Intake", skill: include_str!("presets/task-intake.md") },
     Preset { id: "skill-wizard", name: "Skill Wizard", skill: include_str!("presets/skill-wizard.md") },
     Preset { id: "project-setup", name: "Project Setup", skill: include_str!("presets/project-setup.md") },
+    Preset { id: "project-manager", name: "Project Manager", skill: include_str!("presets/project-manager.md") },
     Preset { id: "code-answer", name: "Code Answer", skill: include_str!("presets/code-answer.md") },
     Preset { id: "bug-fix", name: "Bug Fix", skill: include_str!("presets/bug-fix.md") },
     Preset { id: "code-research", name: "Code Research", skill: include_str!("presets/code-research.md") },

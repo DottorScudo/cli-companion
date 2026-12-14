@@ -28,6 +28,7 @@ fn the_steps_match_the_presets_of_the_current_release() {
         exclusive_general_and_planner_tasks,
         add_research_and_work_bots,
         add_git_and_release_bots,
+        add_project_manager_bot,
     ];
     let current = steps.iter().try_fold(json!({}), |value, step| step(value)).unwrap();
     let bots: Vec<AgentBot> = serde_json::from_value(current[AGENTS_KEY].clone()).unwrap();
@@ -53,6 +54,7 @@ fn malformed_data_is_an_error() {
         exclusive_general_and_planner_tasks,
         add_research_and_work_bots,
         add_git_and_release_bots,
+        add_project_manager_bot,
     ] {
         assert!(step(json!([1, 2])).is_err());
         assert!(step(json!({"agents": "nope"})).is_err());
@@ -188,4 +190,30 @@ fn the_v7_step_skips_present_ids_frees_taken_names_and_is_idempotent() {
     assert_eq!(v7[AGENTS_KEY][0], mine, "a present bot keeps its enabled");
     assert_eq!(v7[AGENTS_KEY][2]["name"], "Release 2");
     assert_eq!(add_git_and_release_bots(v7.clone()).unwrap(), v7);
+}
+
+#[test]
+fn the_v8_step_adds_the_project_manager_enabled_and_interactive_at_the_end() {
+    let mine = json!({"id": "custom-mine", "name": "Mine", "kinds": ["work"], "enabled": false});
+    let v7 = json!({"enabled": false, "names": ["Ada"], "agents": [{"id": "general", "name": "General"}, mine]});
+    let v8 = add_project_manager_bot(v7.clone()).unwrap();
+    assert_eq!(ids(&v8), ["general", "custom-mine", "project-manager"]);
+    assert_eq!(v8[AGENTS_KEY].as_array().unwrap()[..2], v7[AGENTS_KEY].as_array().unwrap()[..]);
+    assert_eq!((&v8["enabled"], &v8["names"]), (&v7["enabled"], &v7["names"]));
+    let pm = &v8[AGENTS_KEY][2];
+    assert_eq!(kinds_of(&v8, "project-manager"), &json!([]), "interactive only");
+    assert_eq!((&pm["enabled"], &pm["skill"]["id"]), (&json!(true), &json!("project-manager")));
+}
+
+#[test]
+fn the_v8_step_skips_a_present_id_frees_a_taken_name_and_is_idempotent() {
+    let mine = json!({"id": "project-manager", "name": "Mine", "enabled": false});
+    let present = add_project_manager_bot(json!({"agents": [mine.clone()]})).unwrap();
+    assert_eq!(present[AGENTS_KEY], json!([mine]), "a present bot is untouched");
+
+    let v7 = json!({"agents": [{"id": "custom-pm", "name": "project manager"}]});
+    let v8 = add_project_manager_bot(v7).unwrap();
+    assert_eq!(ids(&v8), ["custom-pm", "project-manager"]);
+    assert_eq!(v8[AGENTS_KEY][1]["name"], "Project Manager 2");
+    assert_eq!(add_project_manager_bot(v8.clone()).unwrap(), v8);
 }

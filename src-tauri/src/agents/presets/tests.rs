@@ -152,7 +152,7 @@ fn bug_fix_skill_reproduces_before_fixing() {
 }
 
 /// The plugin skills of the interactive bots: with the worker skills, the whole registry.
-const INTERACTIVE_SKILLS: &[&str] = &["task-intake", "skill-wizard", "project-setup"];
+const INTERACTIVE_SKILLS: &[&str] = &["task-intake", "skill-wizard", "project-setup", "project-manager"];
 
 #[test]
 fn registry_holds_the_interactive_and_the_worker_skills() {
@@ -349,6 +349,13 @@ fn task_intake_skill_covers_the_method() {
         "a capability that only another agent",
         "enabled and ready",
         "best matches the work of the task",
+        "## The Project (only when it is on)",
+        "`get_project` is among your tools",
+        "nothing in your method changes",
+        "set `goal` to that goal's id",
+        "clearly belongs to an open goal",
+        "do not call `propose_project_changes`",
+        "Project Manager agent",
     ] {
         assert!(skill.contains(t), "{t}");
     }
@@ -469,5 +476,96 @@ fn project_setup_skill_covers_lampo() {
         "`shell: sh` (WSL, Linux or macOS): `$WORKTREE`",
     ] {
         assert!(skill.contains(t), "{t}");
+    }
+}
+
+#[test]
+fn project_manager_skill_covers_the_method() {
+    let p = preset("project-manager");
+    assert_eq!(p.name, "Project Manager");
+    assert!(p.description().contains("Only works inside a cli-companion terminal"));
+    let skill = p.skill_text();
+    for t in [
+        // Ruolo: gestisce e propone, non implementa, passivo.
+        "never implement the work, never merge",
+        "You only propose",
+        "You cannot approve anything",
+        "You are passive",
+        "Never wait for a decision",
+        // Progetto spento.
+        "## When the Project is off",
+        "`get_project` is not among your tools",
+        "turned on in the workspace settings",
+        "Then stop.",
+        // Apertura.
+        "## Opening every conversation",
+        "Call `get_project`",
+        "Call `list_tasks`",
+        "Call `get_workspace_settings`",
+        "read-only",
+        // Capacita'.
+        "## Status overview",
+        "Stalled goals",
+        "Inbox to triage",
+        "Recently done",
+        "## Triage the inbox",
+        "Promote to goal",
+        "Move to the backlog",
+        "Close duplicates",
+        "**Freeze** a milestone",
+        "## Replanning a frozen milestone",
+        "`replan: {\"reason\": \"...\"}`",
+        "first tell the user clearly what changes",
+        "## Decisions",
+        "`add_decision`",
+        "`supersede_decision`",
+        // Da obiettivo a task.
+        "## From goal to tasks",
+        "`propose_tasks`",
+        "setting `goal` to the goal's id",
+        "must already exist and be `open`",
+        "same method as the Task Intake agent",
+        "plugin skill `task-intake`",
+        "**Goal**",
+        "**Done when**",
+        "**Verify**",
+        "never invent an id",
+        "never from memory",
+        "`kind: \"review\"`",
+        "Task panel",
+        // Pochi passaggi.
+        "## Few round trips",
+        "one `propose_project_changes`",
+        "`replaces`",
+        // Niente file e tono leggero.
+        "## No tracking files",
+        "Never create or update roadmaps",
+        "## Light touch",
+        "The roadmap is\n  optional",
+        "Never impose structure",
+    ] {
+        assert!(skill.contains(t), "{t}");
+    }
+    for fixed_bot_id in ["`general`", "`reviewer`", "`planner`"] {
+        assert!(!skill.contains(fixed_bot_id), "{fixed_bot_id}");
+    }
+}
+
+/// The Project Manager uses the Task Intake method: the sections it points to must exist there.
+#[test]
+fn project_manager_points_to_sections_that_exist_in_task_intake() {
+    let intake = preset("task-intake").skill_text();
+    let pm = preset("project-manager").skill_text();
+    for section in [
+        "Sizing",
+        "The specification (`task`)",
+        "Review",
+        "E2E\n  scenarios (only when the project has an E2E suite)",
+        "Bot, agent and model",
+        "Optional fields",
+        "Workflow",
+    ] {
+        assert!(pm.contains(&format!("\"{section}\"")), "{section}");
+        assert!(intake.contains(&format!("## {}", section.replace("\n  ", " "))), "{section}");
     }
 }

@@ -235,7 +235,7 @@ fn update_writes_the_envelope_and_roundtrips() {
         })
         .unwrap();
     let raw: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join(FILE_NAME)).unwrap()).unwrap();
-    assert_eq!(raw["schema_version"], 7);
+    assert_eq!(raw["schema_version"], 8);
     assert_eq!(raw["data"]["agents"][0]["id"], "general");
     assert_eq!(raw["data"]["enabled"], false);
     assert_eq!(raw["data"]["images"]["Ada"]["color"], "#445566");
@@ -275,7 +275,7 @@ fn agent<'a>(s: &'a BotSettings, id: &str) -> &'a AgentBot {
     s.agents.iter().find(|b| b.id == id).unwrap()
 }
 
-const ALL_PRESET_IDS: [&str; 14] = [
+const ALL_PRESET_IDS: [&str; 15] = [
     "general",
     "intake",
     "setup",
@@ -290,6 +290,7 @@ const ALL_PRESET_IDS: [&str; 14] = [
     "refactorer",
     "git-operator",
     "release",
+    "project-manager",
 ];
 
 /// I Bot che il passo v6 aggiunge in fondo all'elenco.
@@ -303,9 +304,17 @@ fn with_v6<'a>(before: &[&'a str]) -> Vec<&'a str> {
     with_v7(&[before, &V6_PRESET_IDS[..]].concat())
 }
 
-/// Gli id `before`, seguiti da quelli aggiunti dal passo v7.
+/// Il Bot che il passo v8 aggiunge in fondo all'elenco.
+const V8_PRESET_IDS: [&str; 1] = ["project-manager"];
+
+/// Gli id `before`, seguiti da quelli aggiunti dai passi v7 e v8.
 fn with_v7<'a>(before: &[&'a str]) -> Vec<&'a str> {
-    [before, &V7_PRESET_IDS[..]].concat()
+    with_v8(&[before, &V7_PRESET_IDS[..]].concat())
+}
+
+/// Gli id `before`, seguiti da quello aggiunto dal passo v8.
+fn with_v8<'a>(before: &[&'a str]) -> Vec<&'a str> {
+    [before, &V8_PRESET_IDS[..]].concat()
 }
 
 #[test]
@@ -465,6 +474,28 @@ fn v6_file_gets_git_operator_and_release_once_and_disabled() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Un file v7 com'era su disco: un Bot dell'utente ha gia' il nome "Project
+/// Manager" e l'Intake e' spento.
+const V7_FILE: &str = r#"{"schema_version":7,"data":{"enabled":true,"names":["Ada"],"agents":[
+{"id":"general","name":"General","task":"Mine.","agent":null,"model":{"kind":"default"},"effort":null,"skill":null,"kinds":["work"],"enabled":true,"image":null,"preset":"general"},
+{"id":"intake","name":"Intake","task":"Turns requests into queue tasks.","agent":null,"model":{"kind":"tier","value":"strong"},"effort":"high","skill":{"kind":"plugin","id":"task-intake"},"kinds":[],"enabled":false,"image":null,"preset":"intake"},
+{"id":"custom-pm","name":"Project Manager","task":"My planning.","agent":null,"model":{"kind":"default"},"effort":null,"skill":null,"kinds":[],"enabled":true,"image":null,"preset":null}
+]}}"#;
+
+#[test]
+fn v7_file_gets_the_project_manager_once_and_enabled() {
+    let (dir, store) = load_fixture("v7-project-manager", V7_FILE);
+    let s = store.get();
+    assert!(backups(&dir).is_empty());
+    assert_eq!(agent_ids(&s), with_v8(&["general", "intake", "custom-pm"]));
+    assert!(!agent(&s, "intake").enabled, "the existing bots are untouched");
+    assert_eq!(agent(&s, "custom-pm").name, "Project Manager");
+    let project_manager = presets::find("project-manager").unwrap().bot();
+    assert_eq!(agent(&s, "project-manager"), &AgentBot { name: "Project Manager 2".into(), ..project_manager });
+    assert!(agent(&s, "project-manager").enabled && agent(&s, "project-manager").kinds.is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_new_file_has_the_risky_bots_disabled_and_the_others_enabled() {
     let (dir, store) = load_fixture("v0-risky-bots", "{}");
@@ -499,7 +530,16 @@ fn a_missing_file_starts_with_the_preset_bots() {
 
 #[test]
 fn the_migrations_run_once_so_a_deleted_preset_stays_deleted() {
-    for deleted in ["intake", "reviewer", "quick-answer", "bug-fixer", "researcher", "refactorer", "git-operator"] {
+    for deleted in [
+        "intake",
+        "reviewer",
+        "quick-answer",
+        "bug-fixer",
+        "researcher",
+        "refactorer",
+        "git-operator",
+        "project-manager",
+    ] {
         let dir = temp_dir(&format!("deleted-preset-{deleted}"));
         std::fs::write(dir.join(FILE_NAME), r#"{"schema_version":1,"data":{}}"#).unwrap();
         let store = new_store();
@@ -531,7 +571,7 @@ fn a_v4_file_without_general_gets_it_back_enabled() {
 
 #[test]
 fn a_newer_schema_is_set_aside() {
-    let (dir, store) = load_fixture("newer", r#"{"schema_version":8,"data":{}}"#);
+    let (dir, store) = load_fixture("newer", r#"{"schema_version":9,"data":{}}"#);
     assert_eq!(store.get(), BotSettings::default());
     assert_eq!(backups(&dir).len(), 1);
     let _ = std::fs::remove_dir_all(&dir);

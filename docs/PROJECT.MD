@@ -12,8 +12,8 @@ della v0.26, rimossi nella v0.28 (commit `387a201`), erano invece legati all'ese
 Il codice sta in `src-tauri/src/project.rs` e `src-tauri/src/project/`; il cablaggio con la board e i tool MCP in
 `src-tauri/src/automation/project.rs`. Dipendenze e posto nella mappa dei moduli sono in [DESIGN.MD](DESIGN.MD),
 "`project/`". Questo documento descrive il backend: modello, regole, persistenza, proposte, comandi ed evento, i due
-tool MCP, il collegamento tra obiettivi e task e il flusso dei task che aggiorna il progetto da solo. Bot Project
-Manager e interfaccia arrivano dopo.
+tool MCP, il collegamento tra obiettivi e task, il flusso dei task che aggiorna il progetto da solo e il Bot Project
+Manager che lo gestisce in conversazione con l'utente. L'interfaccia arriva dopo.
 
 ## Interruttore
 
@@ -308,6 +308,53 @@ Il blocco è omesso senza `goal`, con il Progetto spento o se l'obiettivo non es
 `automation/project.rs` (`add_goal_brief`) fuori dal lock del registro: `board`, che costruisce il resto della
 risposta, non dipende dal progetto. Un progetto illeggibile non ferma il worker: il blocco manca e l'errore va nel
 log.
+
+## Bot Project Manager
+
+Il Bot predefinito **Project Manager** (`project-manager`) è l'agente con cui l'utente parla per gestire il progetto
+nel lungo periodo. È un **aiuto in più, non un processo obbligatorio**: si può non usarlo affatto, e chi lo usa può
+limitarsi al backlog o agli obiettivi senza roadmap.
+
+| Campo | Valore |
+|---|---|
+| Nome | Project Manager |
+| `kinds` | `[]`: solo interattivo, mai per un task automatico |
+| Modello, effort | fascia `strong`, `high` |
+| Skill | `project-manager` (`src-tauri/src/agents/presets/project-manager.md`, in inglese) |
+| Acceso alla creazione | sì |
+
+Arriva agli utenti con un `bots.json` già salvato con il passo di migrazione 7 → 8 (`add_project_manager_bot`): una
+volta sola, in fondo all'elenco, "Project Manager 2" se il nome è preso; un Bot cancellato non ricompare (vedi
+[BOARD.MD](BOARD.MD), "Bot predefiniti"). Nessun tool MCP nuovo: usa quelli di una sessione normale.
+
+**Come si usa.** Si accende il Progetto nelle impostazioni del workspace, poi si apre un tab del Bot Project Manager
+(come ogni Bot interattivo) e gli si parla. Il Bot:
+
+- all'inizio di ogni conversazione legge `get_project`, `list_tasks` e `get_workspace_settings`, ed esplora il
+  repository in sola lettura quando serve;
+- dà il **quadro della situazione**: avanzamento e ritardi delle milestone rispetto alle date, obiettivi fermi,
+  inbox da smistare, ultime cose fatte, proposte in attesa;
+- **smista l'inbox** (anche le idee arrivate dai `follow_ups` dei task): promuove a obiettivo (l'elemento chiuso porta
+  il `goal`), sposta nel backlog, chiude i doppioni;
+- pianifica **roadmap, milestone e obiettivi**, congela una milestone solo quando l'utente si impegna su perimetro e
+  data, e ripianifica una milestone congelata solo con `replan` e un motivo detto prima all'utente;
+- registra le **decisioni** prese con l'utente (immutabili: una nuova sostituisce la vecchia);
+- trasforma un **obiettivo pronto in task** con `propose_tasks` e `goal`, con lo stesso metodo della skill
+  `task-intake` (specifica, scelta del Bot e del modello, dimensionamento, review, scenari E2E). L'obiettivo deve
+  già esistere ed essere aperto: un obiettivo ancora in una proposta in attesa non riceve task.
+
+Regole: non implementa e non fa merge; propone e basta (le modifiche al progetto si approvano nell'app, i task nel
+pannello Task); è passivo, non aspetta e non interroga; raggruppa le modifiche in una sola `propose_project_changes`
+quando può e corregge una proposta in attesa con `replaces`; **non crea mai file di tracciamento** (roadmap, note,
+known issues, handoff) nel repository, perché tutto vive nel Progetto; non impone milestone, date o decisioni che
+l'utente non vuole.
+
+Con il Progetto **spento** il Bot non ha i tool del Progetto: spiega che il Progetto si accende dalle impostazioni del
+workspace (i tool compaiono nelle sessioni aperte dopo) e si ferma.
+
+**Task Intake e il Progetto.** Con il Progetto acceso l'Intake legge `get_project` all'inizio e imposta `goal` sui task
+quando la richiesta appartiene chiaramente a un obiettivo aperto; per pianificazione, backlog e decisioni rimanda al
+Project Manager e non usa `propose_project_changes`. Con il Progetto spento l'Intake lavora come sempre.
 
 ## Azioni dirette dell'utente
 

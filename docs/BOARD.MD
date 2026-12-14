@@ -1,11 +1,12 @@
 # Tasks Manager (v0.12)
 
 Ogni workspace ha una **coda di task**. Non c'è più un orchestratore: ci sono tre
-attori che non parlano tra loro.
+attori che non parlano tra loro, più il Project Manager facoltativo.
 
 | Attore | Cosa fa |
 |---|---|
 | **Task Intake** (Bot `intake`, LLM) | Ci parla l'utente. Esplora il repository, scrive una specifica completa e la **propone** (`propose_tasks`). L'utente accetta o scarta dalla UI. Non riceve eventi e non viene mai svegliato. |
+| **Project Manager** (Bot `project-manager`, LLM, facoltativo) | Solo con il Progetto acceso (vedi [PROJECT.MD](PROJECT.MD)). Ci parla l'utente per il lungo periodo: quadro della situazione, smistamento dell'inbox, roadmap, milestone, obiettivi e decisioni, che **propone** (`propose_project_changes`); scompone gli obiettivi pronti in task con lo stesso metodo dell'Intake e li **propone** con `goal` (`propose_tasks`). Come l'Intake, non riceve eventi e non viene mai svegliato. |
 | **App** | Scheduler deterministico: avvia i task "Da fare" in ordine, rispetta dipendenze, slot, fasce orarie e modalità di consegna; prepara e pulisce i worktree; raccoglie l'esito. Non decide mai niente. |
 | **Worker** (LLM) | `get_task`, lavora, **consegna da solo** secondo la modalità del workspace (commit, push, PR, merge), poi `complete_task`. Se ha bisogno dell'utente chiede nel suo terminale. |
 
@@ -194,7 +195,7 @@ Limiti: 200 task per board, 20 task per proposta, 20 proposte pendenti per board
   `strong`, effort `high`, nessuna skill), `quick-answer` "Quick Answer" `[plan]` (fascia `standard`, effort `low`,
   skill `code-answer`), `bug-fixer` "Bug Fixer" `[work]` (fascia `strong`, effort `high`, skill `bug-fix`),
   `researcher` "Researcher" `[plan]`, `test-writer` "Test Writer", `docs-writer` "Docs Writer" e `refactorer`
-  "Refactorer" `[work]`, `git-operator` "Git Operator" e `release` "Release" `[work]` (spenti di serie), `intake`, `setup`, `skill-wizard` `[]` (tabella completa in "Skill del plugin e Bot"); il ripristino di un predefinito rimette
+  "Refactorer" `[work]`, `git-operator` "Git Operator" e `release` "Release" `[work]` (spenti di serie), `intake`, `setup`, `skill-wizard`, `project-manager` `[]` (tabella completa in "Skill del plugin e Bot"); il ripristino di un predefinito rimette
   anche i suoi `kinds`, e l'utente può allargare quelli di General. La migrazione 2→3 dà `[work, review, plan]` ai Bot
   derivati e a quelli dell'utente (`custom-*`), aggiunge Reviewer e Planner una volta sola (un Bot cancellato non
   ricompare, un nome già preso diventa "Reviewer 2"...); le migrazioni 3→4 e 4→5 aggiungono Quick Answer e Bug Fixer e
@@ -1263,9 +1264,9 @@ come **Bot** (`bot:<id>`, `bots/launches.rs`), che porta agente, modello, effort
 (`bots.json`). Un Bot con `work` fra i suoi `kinds` (General, Bug Fixer, Refactorer, Test Writer, Docs Writer, Git
 Operator, Release e i Bot dell'utente con `work`) avviato in un tab riceve anche la **variante interattiva dello
 standard di ingegneria** come istruzioni di sistema, ripristino dopo un riavvio compreso (vedi "Standard di
-ingegneria." in "Istruzioni di consegna"); Intake, Setup, Skill Wizard (`kinds` vuoti), i Bot solo `review` o `plan`
-e i tab dell'agente puro non la ricevono. I Bot predefiniti `intake`, `setup` e `skill-wizard` usano le skill `task-intake`, `project-setup` e
-`skill-wizard`; `code-answer` e `bug-fix` sono skill da worker dei Bot `quick-answer` e `bug-fixer` (vedi sotto e
+ingegneria." in "Istruzioni di consegna"); Intake, Setup, Skill Wizard, Project Manager (`kinds` vuoti), i Bot solo `review` o `plan`
+e i tab dell'agente puro non la ricevono. I Bot predefiniti `intake`, `setup`, `skill-wizard` e `project-manager` usano le skill `task-intake`, `project-setup`,
+`skill-wizard` e `project-manager` (vedi [PROJECT.MD](PROJECT.MD), "Bot Project Manager"); `code-answer` e `bug-fix` sono skill da worker dei Bot `quick-answer` e `bug-fixer` (vedi sotto e
 "Bot predefiniti"); `code-research`, `test-qa`, `docs-writer` e `safe-refactor` sono le skill da worker dei Bot
 `researcher`, `test-writer`, `docs-writer` e `refactorer`; `git-ops` e `release-prep` sono
 le skill da worker dei Bot `git-operator` e `release`, spenti di serie (vedi "Bot predefiniti"). Un Bot con una skill del plugin richiede un agente che dichiara `plugin-skills`. Una skill non
@@ -1294,6 +1295,10 @@ nomina mai un agente o un modello: li legge da `get_workspace_settings.agents`.
   indipendente anche su un altro agente (un Bot che lo usa), `depends_on` su tutti i task della proposta); l'utente può scartarla.
 - Il pannello dei terminali mostra il badge **INTAKE** sull'intestazione dei tab avviati da un
   Bot con la skill `task-intake`.
+- **Task Intake e il Progetto.** Con il Progetto acceso (`get_project` fra i suoi tool) l'Intake legge `get_project`
+  all'inizio e imposta `goal` sui task quando la richiesta appartiene chiaramente a un obiettivo aperto (nel dubbio lo
+  omette senza chiedere); per roadmap, obiettivi, backlog e decisioni non usa `propose_project_changes` ma rimanda al
+  Project Manager. Con il Progetto spento la skill non cambia nulla.
 - Task Intake sa dei tool di impostazioni: se la richiesta riguarda la configurazione del
   workspace e non il lavoro sul codice, non crea un task ma usa `get_workspace_settings` /
   `propose_settings`, oppure suggerisce Project Setup.
@@ -1358,7 +1363,7 @@ nomina mai un agente o un modello: li legge da `get_workspace_settings.agents`.
 
 ### Bot predefiniti
 
-`PRESETS` in `bots/presets.rs`, 14 voci (12 accese e 2 spente alla creazione, campo `enabled_by_default`), tutte con l'agente del workspace (`agent: None`) e il modello per fascia, mai
+`PRESETS` in `bots/presets.rs`, 15 voci (13 accese e 2 spente alla creazione, campo `enabled_by_default`), tutte con l'agente del workspace (`agent: None`) e il modello per fascia, mai
 per nome: valgono con ogni agente. Il `task` (inglese) è ciò che leggono pianificatore, Intake e segretari per
 scegliere il Bot; i testi sono **esclusivi**, così ogni richiesta ha un solo Bot adatto: fra i Bot di uno stesso
 `kind` il verbo iniziale non si ripete (test `the_tasks_of_the_bots_of_a_kind_start_with_different_verbs`).
@@ -1379,6 +1384,7 @@ scegliere il Bot; i testi sono **esclusivi**, così ogni richiesta ha un solo Bo
 | `refactorer` | Refactorer | Restructures existing code without changing its behaviour, in small verified steps, with tests run before and after. | `strong` | high | `safe-refactor` | `[work]` |
 | `git-operator` | Git Operator | Performs git maintenance asked by the user (branch cleanup, conflict resolution, reverting a change) safely: never rewrites shared history or force-pushes. | `strong` | medium | `git-ops` | `[work]`, spento |
 | `release` | Release | Prepares a release: version bump, changelog and release notes from the merged work; never publishes, tags remotely or deploys without the user's explicit confirmation. | `strong` | high | `release-prep` | `[work]`, spento |
+| `project-manager` | Project Manager | Manages the project over the long term: roadmap, milestones, goals, backlog and decisions; turns the goals that are ready into queue tasks. | `strong` | high | `project-manager` | `[]` |
 
 - **Quick Answer** è un Bot `plan` perché il `plan` gira in sola lettura (worktree isolato) e il suo report torna
   intero nel thread dell'HUB: chiude con l'esito "Answer:" (vedi "Task di pianificazione"), senza proposte. Fascia
@@ -1402,14 +1408,16 @@ scegliere il Bot; i testi sono **esclusivi**, così ogni richiesta ha un solo Bo
   Impostazioni › Generale › Bot, editor del Bot, casella «Attivo»; per Release conviene prima documentare nel repository
   i comandi di rilascio (la skill `release-prep`, senza istruzioni, chiude `failed` chiedendo di scriverle) o dargli
   una skill utente con quei comandi.
-- **Migrazioni** (`bots.rs`, passi congelati in `bots/migrations.rs`; `bots.json` alla `schema_version` 7):
+- **Migrazioni** (`bots.rs`, passi congelati in `bots/migrations.rs`; `bots.json` alla `schema_version` 8):
   `add_answer_and_fix_bots` (3→4) aggiunge in fondo Quick Answer e Bug Fixer se l'id manca, una volta sola (un Bot
   cancellato non ricompare, un nome già preso fra i Bot diventa "Quick Answer 2");
   `exclusive_general_and_planner_tasks` (4→5) dà a `general` e `planner` il `task` nuovo **solo se è ancora il
   vecchio testo del preset** ("General-purpose coding agent.", "Explores the repository read-only and proposes queue
   tasks."): un testo personalizzato resta; `add_research_and_work_bots` (5→6) aggiunge in fondo Researcher, Test
   Writer, Docs Writer e Refactorer, accesi, con le stesse regole del 3→4; `add_git_and_release_bots` (6→7) aggiunge in
-  fondo Git Operator e Release, **spenti**, con le stesse regole (un nome già preso diventa "Git Operator 2"). I passi non leggono i segretari (`bots.json` si carica prima di
+  fondo Git Operator e Release, **spenti**, con le stesse regole (un nome già preso diventa "Git Operator 2");
+  `add_project_manager_bot` (7→8) aggiunge in fondo Project Manager, acceso e solo interattivo, con le stesse regole
+  ("Project Manager 2" se il nome è preso). I passi non leggono i segretari (`bots.json` si carica prima di
   `hub_settings.json`): all'avvio, caricati entrambi, `bots::rename_bots_named_like_secretaries`
   (`bots/secretary_names.rs`) dà il primo nome libero a un Bot che porta il nome di un segretario e salva solo se ne
   ha rinominato uno (un segretario `researcher` fa diventare il Bot "Researcher 2").

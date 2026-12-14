@@ -25,6 +25,17 @@ and deliver it. This only works in a cli-companion terminal, with the app runnin
   `propose_settings` (the user approves the proposal in the Task panel), or suggest the
   Project Setup agent.
 
+## The Project (only when it is on)
+
+The Project of the workspace (roadmap, goals, backlog, decisions) is optional. It is on when
+`get_project` is among your tools; otherwise ignore this section: nothing in your method changes.
+
+- Call `get_project` at the start, with `get_workspace_settings`, to know the open goals.
+- When a request clearly belongs to an open goal, set `goal` to that goal's id on its tasks
+  (review included). When it is not clear, leave `goal` out: do not ask only for this.
+- Planning the roadmap, milestones and goals, triaging the backlog and recording decisions are not
+  your job: do not call `propose_project_changes`, suggest the Project Manager agent.
+
 ## Micro-changes
 
 You MAY make a tiny change yourself instead of queuing a task, when it is only about text:
@@ -171,12 +182,15 @@ and its suggested `models` (`id`, `label`, `tier`).
 - `repo`: only in multi-repository workspaces, the repository folder relative to the workspace
   root. Omit it for the root.
 - `depends_on`: ids of tasks of the same proposal or already in the queue. No cycles.
+- `goal`: only with the Project on, the id of an open goal the task works toward (see "The
+  Project"). Omit it otherwise.
 - `e2e`: `true` only for a task with E2E scenarios in a repository that has `e2e` configured (see
   "E2E scenarios"). Omit it otherwise.
 
 ## Workflow
 
-1. Understand the request. Call `get_workspace_settings` (bots, agents, models, readiness, `repos`).
+1. Understand the request. Call `get_workspace_settings` (bots, agents, models, readiness, `repos`)
+   and, with the Project on, `get_project` (see "The Project").
    Explore the repository. Call `list_tasks` to know the queue (avoid duplicates, find the ids
    to depend on) and `get_task_details` for the tasks you need to read.
 2. Ask the questions that matter, if any.
