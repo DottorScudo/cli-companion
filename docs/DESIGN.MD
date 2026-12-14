@@ -654,8 +654,9 @@ le servono.
 - Profili di input: `InputProfileSource::input_profile() -> InputProfile` (vuoto se non dichiarato)
   con regole dichiarative `InputRule { event: InputEvent, env_kind: Option<"windows"|"wsl">,
   send }`. `InputEvent` (kebab-case) e' il punto di estensione; oggi solo
-  `ImagePaste`. Claude Code: `ESC v` (Alt+V) per windows e wsl. Il comando
-  `agent_profiles` li espone (nessun processo); l'App li carica all'avvio e
+  `ImagePaste`. Claude Code: `ESC v` (Alt+V) per wsl e per il target locale solo se l'host
+  e' Windows (su Linux vale Ctrl+V, il default). Il comando `agent_profiles` li espone
+  (nessun processo); l'App li carica all'avvio e
   `resolveInputOverride(profiles, agentId, envKind, event)` (`lib/agents.ts`) sceglie
   la sequenza. L'agente del tab e' `tabAgentId`: stato del plugin (`session-start`..
   `session-end`), altrimenti il primo token del comando di avvio/ripristino

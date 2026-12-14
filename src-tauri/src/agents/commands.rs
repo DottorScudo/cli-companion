@@ -203,11 +203,14 @@ mod tests {
         assert_eq!(cc.agent_name, "Claude Code");
         let v = serde_json::to_value(cc).unwrap();
         let rules = v["input_profile"]["rules"].as_array().unwrap();
-        for kind in [TargetKind::Windows, TargetKind::Wsl] {
-            assert!(rules
+        let has_image_paste = |kind: TargetKind| {
+            rules
                 .iter()
-                .any(|r| r["event"] == "image-paste" && r["env_kind"] == kind.as_str() && r["send"] == "\u{1b}v"));
-        }
+                .any(|r| r["event"] == "image-paste" && r["env_kind"] == kind.as_str() && r["send"] == "\u{1b}v")
+        };
+        assert!(has_image_paste(TargetKind::Wsl));
+        // Il target locale si chiama `Windows` anche su Linux/macOS, dove vale Ctrl+V: la regola c'e' solo su Windows.
+        assert_eq!(has_image_paste(TargetKind::Windows), cfg!(windows));
         let caps = v["capabilities"].as_array().unwrap();
         assert!(
             caps.contains(&serde_json::json!("input-profile")) && caps.contains(&serde_json::json!("usage-limits"))
