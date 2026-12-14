@@ -268,8 +268,9 @@ l'autore `pm`.
 Il progetto resta aggiornato **senza che nessuno debba ricordarselo**: alla conclusione di un task è l'app, non
 l'agente, a portarne l'esito nel progetto. Vale solo con il Progetto **acceso**; da spento nulla cambia.
 
-Ogni conclusione passa di qui: `complete_task` (`completed` o `failed`) e ogni altro passaggio a `failed` ("Ferma",
-avvio fallito, worker uscito). Il registro dell'automazione accoda `Effect::ProjectOutcome` con il task (id,
+Ogni conclusione passa di qui: `complete_task` (`completed` o `failed`), ogni altro passaggio a `failed` ("Ferma",
+avvio fallito, worker uscito) e "Segna come fatto" su un task fallito (`TaskAction::MarkDone`, dalla board o
+confermato dall'HUB). Il registro dell'automazione accoda `Effect::ProjectOutcome` con il task (id,
 titolo, `goal`, esito, riepilogo e `follow_ups` del report); l'effetto si applica fuori dal lock, su un thread
 dell'host, con `Host::record_task_outcome` → `project::commands::record_task_outcome`, che passa dalla persistenza
 di ogni altra modifica ed emette `project-update`. Un task senza `goal` e senza `follow_ups` non produce nulla. Il
@@ -280,6 +281,7 @@ dominio è la funzione pura `Project::record_task_outcome` (`project/outcomes.rs
 | `done` | completamento nell'obiettivo (`task_id`, `title`, `summary` accorciato, `at`) ed evento `task_completed` | idee nell'inbox |
 | `done` di una revisione con verdetto `issues` | solo l'evento `review_issues` | idee nell'inbox |
 | `failed` | solo l'evento `task_failed` | idee nell'inbox (se c'è un report) |
+| `failed` poi segnato come fatto | come `done`, con il riepilogo del report del tentativo fallito (vuoto se non c'è) | nessuna: il report è quello del fallimento, che le ha già portate |
 
 - **Completamenti**: un task conta una volta sola (ripartito e concluso di nuovo, il nuovo completamento sostituisce
   il vecchio); si registrano anche su un obiettivo nel frattempo chiuso. Se l'obiettivo è stato rimosso il

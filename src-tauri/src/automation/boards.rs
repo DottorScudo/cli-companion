@@ -232,8 +232,12 @@ impl Registry {
         self.edit(ws, |b| b.retry_task(id, now))
     }
 
+    /// "Segna come fatto": il task fallito diventa `done` e il suo esito va al
+    /// progetto, come ogni altra conclusione.
     pub fn mark_task_done(&mut self, ws: &str, id: &str, now: i64) -> Result<(), String> {
-        self.edit(ws, |b| b.mark_done(id, now))
+        self.edit(ws, |b| b.mark_done(id, now))?;
+        self.record_marked_done(ws, id);
+        Ok(())
     }
 
     pub fn move_task(&mut self, ws: &str, id: &str, before: Option<&str>, now: i64) -> Result<(), String> {

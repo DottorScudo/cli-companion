@@ -308,9 +308,9 @@ ChatSession::send  ◀──── ChatHub ◀──── chat_send / chat_inte
    il blocco sull'ultima esecuzione) e porta il task a `done` o `failed`. Dopo 1,5 s il registro emette
    `automation-close`; chiuso il tab, dopo 2 s parte la pulizia (`cleanup` del repository, `git worktree remove`,
    cancellazione del branch). Un `failed` conserva worktree e branch per il "Riprova". Con il Progetto acceso
-   l'esito arriva anche al progetto, senza che l'agente debba ricordarsene: ogni conclusione (`complete_task` e
-   ogni altro `failed`, come "Ferma" o un avvio fallito) accoda `Effect::ProjectOutcome`, applicato su un thread
-   dell'host. Un `done` con `goal` registra un completamento nell'obiettivo, un `failed` o una revisione con
+   l'esito arriva anche al progetto, senza che l'agente debba ricordarsene: ogni conclusione (`complete_task`,
+   ogni altro `failed`, come "Ferma" o un avvio fallito, e "Segna come fatto" su un task fallito) accoda
+   `Effect::ProjectOutcome`, applicato su un thread dell'host. Un `done` con `goal` registra un completamento nell'obiettivo, un `failed` o una revisione con
    verdetto `issues` solo un evento, i `follow_ups` del report diventano idee nell'inbox. Un errore del progetto va
    nel log: non tocca il task, la consegna né la pulizia (vedi [PROJECT.MD](PROJECT.MD), "Il flusso dei task").
 7. **Dopo.** I task conclusi oltre i 200 più recenti escono dalla board nell'archivio `.jsonl`; a ogni avvio e ogni 5
@@ -972,8 +972,8 @@ dati, consegna, scheduler, tool, UI): [BOARD.MD](BOARD.MD). Struttura a strati, 
   riporta `hub` e, solo se acceso, `project`; il server MCP ne fa i `Gates` e senza l'interruttore il tool non è
   nemmeno elencato (contratti in BOARD.MD, "Domanda all'utente", e in PROJECT.MD, "Tool MCP"). `project.rs`: i tool
   del Progetto, i task con un `goal` visti dal progetto (`task_links`), la verifica dell'obiettivo dei task
-  (`check_task_goals`, in proposta, accettazione, creazione e modifica), l'esito dei task conclusi verso il progetto
-  (`Registry::record_outcome`, `record_outcome`) e il blocco `goal` di `get_task` (`add_goal_brief`). `settings.rs`: patch validata in `workspaces/settings_patch.rs`, proposte in `board/settings.rs`.
+  (`check_task_goals`, in proposta, accettazione, creazione e modifica), l'esito dei task conclusi o segnati come fatti verso il
+  progetto (`Registry::record_outcome`, `Registry::record_marked_done`, `record_outcome`) e il blocco `goal` di `get_task` (`add_goal_brief`). `settings.rs`: patch validata in `workspaces/settings_patch.rs`, proposte in `board/settings.rs`.
   `review.rs` ha ciò che il revisore legge in `get_task`; `planner.rs` il task di pianificazione (creazione
   dall'app con `create_plan_task`, `get_task` e tool del pianificatore, proposta unica); `skills.rs` i tool delle skill utente (la logica su file è in
   `user_skills`).

@@ -1,12 +1,13 @@
 //! Il flusso dei task aggiorna il Progetto da solo: un task `done` con un
 //! obiettivo lo fa avanzare (anche dopo essere uscito dalla board), i
 //! `follow_ups` finiscono nell'inbox, fallimenti e revisioni con `issues`
-//! lasciano un evento, `get_task` porta il contesto dell'obiettivo. Con il
-//! Progetto spento nulla cambia e un errore del Progetto non ferma il task.
+//! lasciano un evento, un task fallito e poi segnato come fatto completa il suo
+//! obiettivo, `get_task` porta il contesto dell'obiettivo. Con il Progetto
+//! spento nulla cambia e un errore del Progetto non ferma il task.
 
 use super::project::{approve, get_project, goal_spec, propose, with_goals};
 use super::*;
-use crate::board::{Finished, TaskSpec, TaskState, MAX_FINISHED_KEPT};
+use crate::board::{Finished, TaskAction, TaskSpec, TaskState, MAX_FINISHED_KEPT};
 use crate::project::{Project, ProjectAuthor};
 
 /// Il worker del task `id` legge il task e lo conclude con `report`.
@@ -14,6 +15,12 @@ fn complete(st: &AutomationState, h: &FakeHost, id: &str, report: Value) {
     let session = session_of(st, h, id);
     call(st, h, &session, "get_task", json!({})).unwrap();
     call(st, h, &session, "complete_task", report).unwrap();
+}
+
+/// L'utente segna come fatto dalla board il task `id`, fallito.
+fn mark_done(st: &AutomationState, h: &FakeHost, id: &str) {
+    boards::task_action(st, h, "ws-1", id, TaskAction::MarkDone).unwrap();
+    assert_eq!(task(st, h, id)["status"], "done");
 }
 
 fn done(summary: &str) -> Value {
@@ -144,6 +151,54 @@ fn failures_and_reviews_with_issues_leave_only_a_history_event() {
     let recorded: Vec<String> = completions(&h, "login").into_iter().map(|(id, ..)| id).collect();
     assert_eq!(recorded, ["w"], "neither failures nor a review with issues complete the goal");
     assert_eq!(login_progress(&st, &h), json!({"done": 1, "total": 1}));
+}
+
+#[test]
+fn a_failed_task_marked_done_completes_its_goal_without_resending_its_follow_ups() {
+    let (st, h) = with_goals();
+    queue(&st, &h, vec![goal_spec("a", &[], "login"), goal_spec("b", &[], "login")]);
+    let worker = session_of(&st, &h, "a");
+    let failed = json!({"status": "failed", "summary": "Login fatto, E2E instabili", "follow_ups": ["Rivedere i log"]});
+    complete(&st, &h, "a", failed);
+    tab_closed(&st, &h, &worker);
+    assert_eq!(login_progress(&st, &h), json!({"done": 0, "total": 1}), "a failed task does not count");
+    // L'utente ha gia' smistato e chiuso il follow-up portato dal fallimento.
+    let close = json!([{"op": "update_backlog_item", "id": "rivedere-i-log", "set": {"state": "closed"}}]);
+    approve(&st, &h, &propose(&st, &h, close).unwrap()).unwrap();
+
+    mark_done(&st, &h, "a");
+    assert_eq!(completions(&h, "login"), [("a".into(), "Task a".into(), "Login fatto, E2E instabili".into())]);
+    let project = h.project_now();
+    assert_eq!(
+        task_events(&project),
+        [
+            event("task_failed", "a", &["goal:login"]),
+            event("backlog_created", "a", &["backlog:rivedere-i-log"]),
+            event("task_completed", "a", &["goal:login"])
+        ]
+    );
+    let backlog: Vec<(&str, Value)> =
+        project.backlog.iter().map(|b| (b.id.as_str(), serde_json::to_value(b.state).unwrap())).collect();
+    assert_eq!(backlog, [("rivedere-i-log", json!("closed"))], "the follow-up already arrived with the failure");
+    assert_eq!(login_progress(&st, &h), json!({"done": 1, "total": 2}));
+
+    // "Segna come fatto" tiene il worktree: finche' c'e' il task non si archivia.
+    st.run(&h, |r| r.boards.get_mut("ws-1").unwrap().tasks.iter_mut().find(|t| t.id == "a").unwrap().worktree = None);
+    push_out_finished_tasks(&st, &h);
+    assert!(task(&st, &h, "a").is_null(), "the task left the board for the archive");
+    assert_eq!(login_progress(&st, &h), json!({"done": 1, "total": 2}));
+}
+
+#[test]
+fn a_failed_task_marked_done_with_the_project_off_changes_nothing() {
+    let (st, h) = with_goals();
+    queue(&st, &h, vec![goal_spec("a", &[], "login")]);
+    h.set_project_enabled(false);
+    complete(&st, &h, "a", json!({"status": "failed", "summary": "build rotta", "follow_ups": ["Idea spenta"]}));
+    let before = h.project_now();
+    mark_done(&st, &h, "a");
+    assert_eq!(h.project_now(), before);
+    assert!(h.project_outcomes().is_empty(), "the Project is not even asked");
 }
 
 #[test]

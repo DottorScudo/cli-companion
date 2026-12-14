@@ -4,8 +4,9 @@
 //! aggiorna il progetto da solo. Il dominio sta in `crate::project`; qui il
 //! cablaggio con la board e con l'host: i task con un `goal` visti dal progetto
 //! (`task_links`), la verifica che l'obiettivo di un task nuovo o cambiato
-//! esista e sia aperto (`check_task_goals`), l'esito di un task concluso
-//! (`Registry::record_outcome`, poi `record_outcome` fuori dal lock) e il
+//! esista e sia aperto (`check_task_goals`), l'esito di un task concluso o
+//! segnato come fatto (`Registry::record_outcome` e
+//! `Registry::record_marked_done`, poi `record_outcome` fuori dal lock) e il
 //! contesto dell'obiettivo in `get_task` (`add_goal_brief`).
 //!
 //! Il progetto e' organizzativo: un suo errore va nel log e non ferma mai la
@@ -135,7 +136,24 @@ impl Registry {
     /// registrare (un obiettivo o dei follow-up) accoda l'effetto. Il registro
     /// non legge i workspace: l'interruttore lo guarda `record_outcome`.
     pub(super) fn record_outcome(&mut self, ws_id: &str, tid: &str) {
-        let outcome = self.boards.get(ws_id).and_then(|b| b.task(tid)).and_then(task_outcome);
+        let outcome = self.task_outcome(ws_id, tid);
+        self.queue_outcome(ws_id, outcome);
+    }
+
+    /// "Segna come fatto" sul task fallito `tid`: come ogni conclusione, salvo
+    /// i `follow_ups`. Il report e' quello del tentativo fallito, e i suoi
+    /// follow-up sono gia' arrivati al progetto con il fallimento: rimandarli
+    /// riaprirebbe nell'inbox quelli che l'utente ha gia' chiuso.
+    pub(super) fn record_marked_done(&mut self, ws_id: &str, tid: &str) {
+        let outcome = self.task_outcome(ws_id, tid).map(|o| TaskOutcome { follow_ups: Vec::new(), ..o });
+        self.queue_outcome(ws_id, outcome);
+    }
+
+    fn task_outcome(&self, ws_id: &str, tid: &str) -> Option<TaskOutcome> {
+        self.boards.get(ws_id).and_then(|b| b.task(tid)).and_then(task_outcome)
+    }
+
+    fn queue_outcome(&mut self, ws_id: &str, outcome: Option<TaskOutcome>) {
         if let Some(outcome) = outcome.filter(|o| !o.is_empty()) {
             self.effects.push(Effect::ProjectOutcome { ws_id: ws_id.to_string(), outcome: Box::new(outcome) });
         }
