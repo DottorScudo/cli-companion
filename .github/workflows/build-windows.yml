@@ -3,7 +3,7 @@ name: build-windows
 # Build reale del progetto (frontend: npm/tsc/vite, backend: Tauri v2/Rust):
 # - parte solo su tag v* o manualmente (workflow_dispatch), non su push/PR:
 #   i controlli di qualita' (lint, format, tipi, test) stanno in ci.yml;
-# - produce l'eseguibile + i bundle Windows come artifact CI e, su tag v*,
+# - produce i pacchetti Windows e Linux come artifact CI e, su tag v*,
 #   crea anche la GitHub Release con installer NSIS firmato (.sig),
 #   latest.json e checksum .sha256: latest.json e' il manifest che consuma
 #   tauri-plugin-updater (vedi docs/UPDATER.MD).
@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write # serve per creare la Release su tag v*
+  contents: read
 
 jobs:
   build-windows:
@@ -129,19 +129,60 @@ jobs:
             src-tauri/target/release/bundle/nsis/latest.json
           if-no-files-found: error
 
-      - name: Create GitHub Release (solo su tag v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+  build-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: linux-release
+      - name: Dipendenze Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev
+      - run: npm ci
+      - name: Build Linux e verifica del pacchetto
+        run: |
+          npx tauri build --ci --bundles deb
+          version=$(node -p "require('./package.json').version")
+          mkdir linux
+          cd src-tauri/target/release
+          test "$(./cli-companion --version)" = "cli-companion $version"
+          deb="bundle/deb/cli-companion_${version}_amd64.deb"
+          test "$(dpkg-deb -f "$deb" Version)" = "$version"
+          dpkg-deb -c "$deb"
+          cp "$deb" ../../../linux/
+          tar -czf "../../../linux/cli-companion_${version}_linux_x86_64.tar.gz" cli-companion
+          cd ../../../linux
+          for file in *.deb *.tar.gz; do sha256sum "$file" > "$file.sha256"; done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cli-companion-linux
+          path: linux/
+          if-no-files-found: error
+
+  release:
+    needs: [build-windows, build-linux]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: cli-companion-*
+          path: assets
+      - name: Pubblica entrambe le piattaforme
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $tag = "${{ github.ref_name }}"
-          $assets = @(
-            "src-tauri/target/release/bundle/nsis/*-setup.exe",
-            "src-tauri/target/release/bundle/nsis/*-setup.exe.sig",
-            "src-tauri/target/release/bundle/nsis/*.sha256",
-            "src-tauri/target/release/bundle/nsis/latest.json",
-            "src-tauri/target/release/cli-companion.exe",
-            "src-tauri/target/release/cli-companion.exe.sha256"
-          ) | ForEach-Object { Get-Item $_ -ErrorAction SilentlyContinue } | Where-Object { $_ -is [System.IO.FileInfo] } | Select-Object -ExpandProperty FullName
-          if (-not $assets) { throw "Nessun asset da pubblicare" }
-          gh release create "$tag" $assets --title "$tag" --generate-notes
+          test "v$(jq -r .version assets/cli-companion-windows/bundle/nsis/latest.json)" = "$GITHUB_REF_NAME"
+          (cd assets/cli-companion-linux && sha256sum -c *.sha256)
+          mapfile -d '' files < <(find assets -type f -print0)
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes

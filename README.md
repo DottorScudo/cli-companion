@@ -1,6 +1,6 @@
 # cli-companion
 
-Workspace companion con terminali integrati Windows + WSL.
+Workspace companion con terminali integrati per Linux, Windows e WSL.
 Frontend TypeScript + React 18 + Vite + Tailwind, backend Rust su Tauri v2.
 
 ## Sviluppo
@@ -107,7 +107,7 @@ loro posti) e con i bot spenti non c'è.
 
 cli-companion non è legato a un solo coding agent: ogni agente è una **integrazione**. Le trovi
 in **Impostazioni → Generale → Integrazioni**, una scheda per ognuna, con le funzioni che
-dichiara (Worker, Preset, Modelli, Notifiche...) e lo stato in ogni ambiente (Windows e ogni
+dichiara (Worker, Preset, Modelli, Notifiche...) e lo stato in ogni ambiente (Linux, Windows e ogni
 distro WSL).
 
 **Abilitare e scegliere il predefinito.** La casella **Abilitata** decide se l'integrazione
@@ -249,6 +249,31 @@ preset solo nei terminali di cli-companion; un `pi` digitato altrove funziona co
 i worker in modalità Plan hanno solo strumenti di lettura (`--tools read,grep,find,ls`), nelle altre modalità
 lavorano senza conferme. I modelli hanno la forma `provider/modello` (nessun suggerito: Pi usa i provider che hai
 configurato); l'effort diventa `--thinking`. Utilizzo della sessione sì, limiti del piano no.
+
+### Codex CLI
+
+1. Installa Codex CLI nell'ambiente del workspace ed esegui `codex login`. La versione
+   provata è la 0.177.4, con profili v2 e `--no-daemon`.
+2. In **Impostazioni → Generale → Integrazioni** abilita **Codex** e scegli **Installa**
+   nella riga dell'ambiente. In WSL serve la CLI della distro.
+3. Apri **+ Terminale → Codex**, controlla in `/mcp` che compaia `cli-companion` e approva
+   in `/hooks` i comandi di cli-companion. Riapri il tab prima di avviare i worker.
+   Se sposti l'eseguibile, aggiorna il pacchetto e ricontrolla gli hook.
+
+Il comando integrato usa `codex --no-daemon --profile cli-companion`. Il profilo
+`cli-companion.config.toml` si trova in `CODEX_HOME` (di norma `~/.codex`). La configurazione
+personale `config.toml` rimane intatta. Le skill dei Bot in `skills/cli-companion/` sono
+visibili anche ad altre sessioni Codex. Il server MCP e gli hook sono definiti nel profilo dedicato.
+La rimozione si interrompe se trova file del pacchetto modificati.
+
+Puoi scegliere il modello oppure usare quello configurato in Codex. L'effort va da `low`
+a `xhigh`. I worker Plan lavorano in sola lettura senza escalation. Default parte in sola
+lettura e può chiedere autorizzazioni, AcceptEdits permette la scrittura nel workspace.
+**Bypass disattiva sandbox e conferme**. Le richieste di autorizzazione si gestiscono nel
+terminale. Sono disponibili notifiche e ripresa della sessione. La chat unificata, le
+istruzioni di sistema personalizzate dei Bot e i contatori di utilizzo non sono integrati.
+
+### Aggiungere un agente
 
 Aggiungere un nuovo agente (guida completa, con OpenCode come seconda integrazione di riferimento:
 [docs/wiki/integrare-un-coding-agent.md](docs/wiki/integrare-un-coding-agent.md)): il core non sa come funziona un agente, offre dei

@@ -24,6 +24,7 @@
 #[cfg(test)]
 pub(crate) mod architecture;
 mod claude_code;
+mod codex;
 mod commands;
 #[cfg(test)]
 mod conformance;

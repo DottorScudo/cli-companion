@@ -202,8 +202,9 @@ fn branches_show_tasks_worktrees_and_distance_from_the_base() {
     let task = list.branches.iter().find(|b| b.name == "task/t-1").unwrap();
     assert_eq!(task.task_id.as_deref(), Some("t-1"));
     assert_eq!((task.ahead, task.behind), (Some(1), Some(1)));
-    let expected = worktree.to_string_lossy().replace('/', "\\");
-    assert_eq!(task.worktree_path.as_deref().map(|p| p.replace('/', "\\")), Some(expected));
+    // Git espande i nomi brevi 8.3 della cartella temporanea sui runner Windows.
+    let actual = std::fs::canonicalize(task.worktree_path.as_ref().unwrap()).unwrap();
+    assert_eq!(actual, worktree.canonicalize().unwrap());
     let main = list.branches.iter().find(|b| b.name == "main").unwrap();
     assert!(main.is_head && main.worktree_path.is_none() && main.task_id.is_none());
     assert_eq!((main.ahead, main.behind), (Some(0), Some(0)));

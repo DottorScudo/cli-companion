@@ -2,6 +2,7 @@
 //! agenti.
 
 use super::claude_code;
+use super::codex;
 use super::contracts::{first_invalid_env_name, AgentIntegration, AutomationRequest, AutomationStart};
 use super::enablement;
 use super::integrations_store;
@@ -14,7 +15,8 @@ use crate::platform::TargetKind;
 /// Integrazioni supportate. Per aggiungerne una: una riga qui. Quali sono
 /// abilitate e quale e' il predefinito lo sceglie l'utente (`integrations.json`);
 /// finche' non sceglie, vale la prima.
-static INTEGRATIONS: &[&dyn AgentIntegration] = &[&claude_code::ClaudeCode, &opencode::OpenCode, &pi_agent::PiAgent];
+static INTEGRATIONS: &[&dyn AgentIntegration] =
+    &[&claude_code::ClaudeCode, &opencode::OpenCode, &pi_agent::PiAgent, &codex::Codex];
 
 /// Tutte le integrazioni registrate, abilitate o no: serve alla pagina delle
 /// integrazioni, alla conformita' e al client IPC. Chi mostra o avvia qualcosa

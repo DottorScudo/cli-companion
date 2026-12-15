@@ -9,7 +9,6 @@ use crate::agents::presets::Preset;
 /// un Bot con una skill del plugin la puo' usare solo con un agente che la dichiara.
 pub trait PluginSkills: Sync {
     /// Dove il pacchetto spedisce la skill (letto dalla conformita').
-    #[cfg_attr(not(test), expect(dead_code, reason = "read only by the conformance suite"))]
     fn skill_path(&self, skill: &Preset) -> String;
 
     /// Il nome con cui l'agente carica la skill `id` con il proprio strumento

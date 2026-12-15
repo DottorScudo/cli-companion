@@ -1,4 +1,4 @@
-# Release su GitHub (repo + CI Windows + updater)
+# Release su GitHub (repo + CI Windows e Linux + updater)
 
 Questa guida copre, nell'ordine: (1) come predisporre il repository GitHub per un nuovo
 owner o un fork, (2) come si pubblica una release, (3) come la CI compila l'eseguibile
@@ -62,7 +62,12 @@ l'updater, ma la CI crea la Release solo su tag `v*`).
 
 ## 3. Cosa fa la CI (`.github/workflows/build-windows.yml`)
 
-Runner `windows-latest`, build system reale del progetto:
+Il job Linux usa Ubuntu 24.04 e verifica la versione del binario e del pacchetto Debian.
+Pubblica il `.deb`, l'archivio `.tar.gz` del binario x86-64 e i checksum SHA-256.
+L'archivio richiede GTK 3 e WebKitGTK 4.1. Gli aggiornamenti Linux sono manuali.
+Il job di pubblicazione attende entrambe le build e crea una sola release sul tag.
+
+Il job Windows usa `windows-latest` e segue questi passi.
 
 0. cache Rust (`Swatinem/rust-cache`, `shared-key: release`): le build su tag
    la ripristinano ma non la salvano (`save-if` solo su `main`). Le cache dei
@@ -352,6 +357,13 @@ vanno scritte qui sotto, per versione, prima del tag.
 - **Proxy avviati fuori dall'app.** Un proxy avviato a mano, o rimasto orfano dopo un crash, non
   riceve l'opzione: va fermato (l'app ne avvia uno nuovo) oppure avviato con
   `HEADROOM_PROTECT_TOOL_RESULTS=*cli-companion*`.
+
+### v0.31.0 — Codex CLI e Linux
+
+- Codex CLI per terminali, Bot e worker, con profilo dedicato, MCP, skill, notifiche e ripresa.
+  [Configurazione e limiti](../README.md#codex-cli).
+- Pacchetti Linux x86-64 per installazione manuale e installer Windows x64 con aggiornamento firmato.
+- La vista Progetto e il Bot Project Manager collegano obiettivi e task della board.
 
 ## 6. Checklist release
 
