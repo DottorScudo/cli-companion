@@ -358,10 +358,11 @@ vanno scritte qui sotto, per versione, prima del tag.
   riceve l'opzione: va fermato (l'app ne avvia uno nuovo) oppure avviato con
   `HEADROOM_PROTECT_TOOL_RESULTS=*cli-companion*`.
 
-### v0.31.0 — Codex CLI e Linux
+### v0.31.1 — Codex CLI e Linux
 
 - Codex CLI per terminali, Bot e worker, con profilo dedicato, MCP, skill, notifiche e ripresa.
   [Configurazione e limiti](../README.md#codex-cli).
+- La barra di stato mostra i limiti di Codex a 5 ore e settimanali quando il piano li comunica.
 - Pacchetti Linux x86-64 per installazione manuale e installer Windows x64 con aggiornamento firmato.
 - La vista Progetto e il Bot Project Manager collegano obiettivi e task della board.
 

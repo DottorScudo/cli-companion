@@ -271,7 +271,15 @@ a `xhigh`. I worker Plan lavorano in sola lettura senza escalation. Default part
 lettura e può chiedere autorizzazioni, AcceptEdits permette la scrittura nel workspace.
 **Bypass disattiva sandbox e conferme**. Le richieste di autorizzazione si gestiscono nel
 terminale. Sono disponibili notifiche e ripresa della sessione. La chat unificata, le
-istruzioni di sistema personalizzate dei Bot e i contatori di utilizzo non sono integrati.
+istruzioni di sistema personalizzate dei Bot e i token per singola sessione non sono integrati.
+
+**Limiti dell'abbonamento.** Attiva **Mostra utilizzo** nelle impostazioni delle integrazioni.
+La barra di stato mostra la percentuale consumata nelle **5 ore** e nella **settimana**,
+con la data o l'ora di azzeramento. Passa il puntatore sulla percentuale per vedere il
+momento esatto. Ogni tre minuti l'app chiede i limiti a Codex CLI nell'ambiente scelto,
+tramite `account/rateLimits/read`. L'autenticazione resta nella CLI. Se il piano restituisce
+solo la settimana vedrai solo quella. Senza dati, per esempio con alcune configurazioni
+API, la barra omette le percentuali.
 
 ### Aggiungere un agente
 

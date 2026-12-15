@@ -1,6 +1,7 @@
 //! Codex CLI. Un profilo separato per MCP e hook, un processo per tab.
 mod launch;
 mod package;
+mod usage_limits;
 
 use super::contracts::*;
 use super::detection::{parse_version, resolve_wsl_command_cached, DETECT_TIMEOUT};
@@ -8,6 +9,13 @@ use crate::platform::Target;
 
 pub struct Codex;
 const ID: &str = "codex";
+
+fn program(target: &Target) -> Option<String> {
+    match target {
+        Target::Windows => Some(ID.to_string()),
+        Target::Wsl { distro } => resolve_wsl_command_cached(distro, ID),
+    }
+}
 
 impl AgentIntegration for Codex {
     fn id(&self) -> &'static str {
@@ -18,11 +26,7 @@ impl AgentIntegration for Codex {
     }
 
     fn detect(&self, target: &Target) -> Detection {
-        let path = match target {
-            Target::Windows => Some(ID.to_string()),
-            Target::Wsl { distro } => resolve_wsl_command_cached(distro, ID),
-        };
-        let Some(path) = path else { return Detection::default() };
+        let Some(path) = program(target) else { return Detection::default() };
         match target.run_timeout(&path, &["--version"], DETECT_TIMEOUT) {
             Ok(out) if out.split_whitespace().next() == Some("codex-cli") => {
                 Detection { found: true, version: parse_version(&out), path: Some(path) }
@@ -45,7 +49,7 @@ impl AgentIntegration for Codex {
             worker_permissions: None,
             plugin_skills: Some(self),
             user_skills: Some(self),
-            usage_limits: None,
+            usage_limits: Some(self),
             session_usage: None,
             input_profile: None,
             models: Some(self),
