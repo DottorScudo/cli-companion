@@ -7,6 +7,7 @@ import {
   allLaunches,
   launchCommands,
   resolveDefaultLaunch,
+  resolveLaunchCommand,
   sanitizeLaunchCommand,
   shouldInjectLaunch,
   launchAgentId,
@@ -121,5 +122,32 @@ describe("launch: avvii integrati non disponibili", () => {
       "b",
     ]);
     assert.deepEqual(workspaceAgents([]), []);
+  });
+});
+
+describe("resolveLaunchCommand: la riga che l'agente del tab riscrive", () => {
+  it("usa la riga riscritta dal backend", async () => {
+    const seen = [];
+    const out = await resolveLaunchCommand("agent --standalone", async (c) => {
+      seen.push(c);
+      return "agent --server http://127.0.0.1:1 --session s";
+    });
+    assert.equal(out, "agent --server http://127.0.0.1:1 --session s");
+    assert.deepEqual(seen, ["agent --standalone"]);
+  });
+
+  it("senza risposta del backend la riga resta quella data: il lancio non si blocca", async () => {
+    assert.equal(await resolveLaunchCommand("agent", async () => Promise.reject(new Error("giù"))), "agent");
+    assert.equal(
+      await resolveLaunchCommand("agent", () => {
+        throw new Error("sincrono");
+      }),
+      "agent",
+    );
+  });
+
+  it("una riga riscritta vuota non cancella il comando", async () => {
+    assert.equal(await resolveLaunchCommand("agent", async () => ""), "agent");
+    assert.equal(await resolveLaunchCommand("agent", async () => "   "), "agent");
   });
 });

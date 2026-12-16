@@ -32,7 +32,7 @@ pub use automation::{
 pub use capabilities::{Capabilities, Capability};
 #[cfg(test)]
 pub use chat_bridge::CONTROL_UNSUPPORTED;
-pub use chat_bridge::{ChatBridge, ChatContext, ChatSession, ChatSink, LiveControls, TerminalInput};
+pub use chat_bridge::{ChatBridge, ChatContext, ChatSession, ChatSink, LaunchContext, LiveControls, TerminalInput};
 pub use effort::{Effort, EffortLevels, EffortOption};
 pub use exploration_delegation::ExplorationDelegation;
 pub use hook_events::{HookEvent, HookEventKind, HookEvents, PermissionVerdict, WaitKind};

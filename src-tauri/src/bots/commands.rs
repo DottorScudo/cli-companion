@@ -131,6 +131,7 @@ pub async fn bot_interactive_launch(
         if !env.is_empty() {
             crate::pty::stage_env(&app, &tab_id, env);
         }
+        crate::chat::stage_launch(&app, &tab_id, &launch.agent_id);
         Ok(launch)
     })
     .await
@@ -171,6 +172,7 @@ pub async fn bot_restore_env(
         if !env.is_empty() {
             crate::pty::stage_env(&app, &tab_id, env);
         }
+        crate::chat::stage_launch(&app, &tab_id, &agent_id);
         Ok(BotTabRestore { warning })
     })
     .await

@@ -7,7 +7,7 @@ use super::model::{ChatEvent, ChatFeatures, PermissionDecision};
 use super::outgoing::{OutgoingAttachment, OutgoingMessage};
 use super::permissions::{PermissionPrompt, PERMISSION_WAIT};
 use super::terminal::TabTerminal;
-use crate::agents::{registry, ChatContext, Effort, PermissionMode, PermissionVerdict};
+use crate::agents::{registry, ChatContext, Effort, HookEvents, PermissionMode, PermissionVerdict};
 use crate::attachments::listing::{describe_with_path, AttachmentPaths};
 use crate::attachments::storage::Claimed;
 use crate::ipc::NotifyPayload;
@@ -238,6 +238,7 @@ pub async fn chat_close(app: AppHandle, tab_id: String) -> Result<(), String> {
 /// Il terminale di un tab e' finito: chiude la sua chat e dimentica cio' che si sapeva del tab.
 pub fn close_tab(app: &AppHandle, tab_id: &str) {
     app.state::<ChatHub>().forget_tab(tab_id);
+    super::launch::release_launch(app, tab_id);
 }
 
 /// Un hook ammesso di un tab: ne ricorda il transcript e, se e' un frame della
@@ -253,6 +254,14 @@ pub fn on_hook(app: &AppHandle, payload: &NotifyPayload) {
     }
 }
 
+/// L'hook dell'agente sa applicare la decisione presa nell'app? Solo allora la
+/// richiesta si trattiene come card: se l'hook non puo' riceverla, l'agente
+/// chiede nel suo terminale e un'eventuale card viene dalla sorgente della chat
+/// (due card per la stessa richiesta, di cui una inutile, confonderebbero).
+pub(super) fn hook_applies_decisions(hooks: Option<&dyn HookEvents>) -> bool {
+    hooks.is_some_and(|hooks| hooks.permission_output(&PermissionVerdict::Allow).is_some())
+}
+
 /// Una richiesta di permesso ammessa di un tab: la chat in vista la mostra come
 /// card e aspetta la risposta dell'utente (vedi `ChatHub::ask_permission`).
 /// Senza il nome del tool non si chiede nulla: l'utente non saprebbe cosa
@@ -263,6 +272,10 @@ pub fn on_permission_request(
     abandoned: &dyn Fn() -> bool,
 ) -> Option<PermissionVerdict> {
     let tab_id = payload.tab_id.as_deref()?;
+    let hooks = registry::find(&payload.agent).ok().and_then(|integration| integration.capabilities().hook_events);
+    if !hook_applies_decisions(hooks) {
+        return None;
+    }
     let tool = payload.tool_name.clone()?;
     let prompt = PermissionPrompt { tool, summary: payload.tool_summary.clone().unwrap_or_default() };
     app.state::<ChatHub>().ask_permission(tab_id, &payload.agent, &prompt, PERMISSION_WAIT, abandoned)
@@ -271,6 +284,7 @@ pub fn on_permission_request(
 /// Chiude tutte le chat (uscita dall'app).
 pub fn close_all(app: &AppHandle) {
     app.state::<ChatHub>().close_all();
+    super::launch::release_all_launches(app);
 }
 
 /// fase 4a: chat. Cambia la modalita' di permesso della sessione aperta del tab

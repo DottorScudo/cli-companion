@@ -167,6 +167,8 @@ pub fn run() {
             chat::chat_reply_permission,
             chat::chat_set_view,
             chat::chat_close,
+            chat::chat_stage_launch,
+            chat::chat_launch_command,
             // fase 4a: chat
             chat::chat_controls,
             chat::chat_set_model,

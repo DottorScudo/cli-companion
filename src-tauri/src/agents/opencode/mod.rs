@@ -10,7 +10,9 @@
 //! - OpenCode v2 di norma parla con un servizio condiviso che non vede
 //!   l'ambiente del tab: ogni comando generato usa `--standalone` (server
 //!   privato, figlio del TUI) e il plugin resta inerte fuori da un terminale
-//!   gestito (`CLI_COMPANION_SESSION`) e dentro un servizio condiviso;
+//!   gestito (`CLI_COMPANION_SESSION`) e dentro un servizio condiviso. Con la
+//!   chat (`chat`) l'app avvia lei il server privato del tab e riscrive la
+//!   riga all'ultimo momento in `--server <url> --session <id>`;
 //! - modello e permessi dei worker passano da `OPENCODE_CONFIG_CONTENT` e
 //!   `OPENCODE_CONFIG` (variabili impostate dal core sul tab, mai digitate).
 //!
@@ -22,6 +24,7 @@
 //! ```
 
 mod automation;
+mod chat;
 mod config_dir;
 mod hook_events;
 mod interactive_launch;
@@ -106,7 +109,8 @@ impl AgentIntegration for OpenCode {
             proxy_routing: None,
             // Nessun sotto-agente esploratore: il worker esplora da solo.
             exploration_delegation: None,
-            chat_bridge: None,
+            // La chat legge la sessione da un server privato del tab (`chat`).
+            chat_bridge: Some(self),
         }
     }
 }
@@ -133,6 +137,7 @@ mod tests {
                 Capability::UserSkills,
                 Capability::Models,
                 Capability::InteractiveLaunch,
+                Capability::ChatBridge,
             ]
         );
     }

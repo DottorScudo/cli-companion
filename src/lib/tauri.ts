@@ -283,6 +283,15 @@ export const api = {
   chatReplyPermission: (tabId: string, permissionId: string, decision: PermissionDecision) =>
     invoke<void>("chat_reply_permission", { tabId, permissionId, decision }),
 
+  /**
+   * Annuncia che il terminale `tabId` si aprirà con l'avvio di `agentId`: alla sua apertura l'agente può prepararsi
+   * (es. un server locale da cui la chat legge la sessione). Va chiamata prima dell'apertura del terminale.
+   */
+  chatStageLaunch: (agentId: string, tabId: string) => invoke<void>("chat_stage_launch", { agentId, tabId }),
+
+  /** La riga di avvio da scrivere nel terminale `tabId`, riscritta dall'agente per la chat (invariata se non serve). */
+  chatLaunchCommand: (tabId: string, command: string) => invoke<string>("chat_launch_command", { tabId, command }),
+
   /** Il tab mostra la chat o il terminale: col terminale i permessi in attesa tornano al dialogo dell'agente. */
   chatSetView: (tabId: string, visible: boolean) => invoke<void>("chat_set_view", { tabId, visible }),
 

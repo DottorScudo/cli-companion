@@ -106,7 +106,7 @@ test esclusi) sono queste:
 | `board` | `workspaces` (`Delivery`, `Workspace`, `SettingsPatch`), `agents` (agente predefinito), `validate`, `store` | `automation`, `ipc`, `pty`, `mcp`, `tauri` |
 | `chat` | `agents` (contratto `ChatBridge` e `registry::find`), `pty` (`workspace_of_tab`), `workspaces` (`WorkspaceStore`, per il `Target` del tab), `ipc` (`is_valid_tab_id`) | `automation`, `board` |
 | `ipc` | `agents` (contratto `HookEvents`, tipo `HookEventKind` e ricerca nel registro con `registry::find`), `platform` | `automation`, `board`, `workspaces` |
-| `pty` | `ipc` (nomi delle variabili e `is_valid_tab_id`), `platform`, `wsl`, `workspaces`, `automation` (credenziale di sessione e `user_input`), `chat` (solo `close_tab`, alla fine del flusso della shell) | `board` |
+| `pty` | `ipc` (nomi delle variabili e `is_valid_tab_id`), `agents` (validità delle variabili d'ambiente, tipo `LaunchContext`), `platform`, `wsl`, `workspaces`, `automation` (credenziale di sessione e `user_input`), `chat` (solo `prepare_launch` all'apertura e `release_launch`/`close_tab` alla fine del flusso della shell) | `board` |
 | `automation` | `board`, `workspaces`, `agents`, `ipc` (tipi e trait), `platform`, `validate`, `wsl`, `schedule`, `user_skills`, `store`, `awake`, `project` (tool MCP del Progetto, obiettivo dei task ed esiti dei task conclusi; `TauriHost` lo legge e vi registra le proposte e gli esiti; `lib.rs` registra `goal_tasks` come sorgente dei task collegati), `pty` (solo `workspace_of_tab`, in `TauriHost`) | — |
 | `mcp` | `automation` (`Role`, `Gates`, `lock`, nomi dei metodi), `agents`, `workspaces`, `project` (nomi delle operazioni e limiti, nello schema di `propose_project_changes`), `ipc` (client RPC) | `tauri` |
 | `project` | `store`, `validate` (errori tipizzati, `valid_workspace_id`), `board` (`valid_id`, `ID_MAX` e `id_from_title`: la regola degli id dei task; `TaskStatus` dei task collegati), `workspaces` (`Workspace` per l'interruttore, `WorkspaceStore` nei comandi per sapere se il workspace esiste, `now_millis`, `de_double_option`); i task collegati agli obiettivi arrivano da una sorgente `TaskSource` registrata da `lib.rs` (`automation::goal_tasks`) | `automation`, `agents`, `ipc`, `pty`, `mcp`; dipendono da `project` solo `lib.rs`, `workspaces/commands.rs` (`project::forget_workspace` alla rimozione di un workspace), `automation` (tool MCP e obiettivo dei task, `automation/project.rs`) e `mcp` (schema dei tool) |
@@ -238,6 +238,14 @@ ChatSession::send  ◀──── ChatHub ◀──── chat_send / chat_inte
    da `ChatFeatures`, permesso ancora aperto e decisione fra le sue opzioni) e li passa alla `ChatSession`.
 4. La chat si chiude con `chat_close` (il frontend chiude il tab), alla fine del flusso della shell del tab
    (`pty/mod.rs`) e all'uscita dell'app.
+5. Se la sorgente della chat è un processo che l'agente deve avere prima del terminale (il server locale di un
+   agente a cui si collega anche il suo TUI), il lancio ha tre passi in più, neutri per il core
+   (`chat/launch.rs`): il frontend annuncia il lancio (`chat_stage_launch`, i Bot lo annunciano dal backend);
+   `pty_spawn` chiede all'agente di prepararsi (`ChatBridge::prepare_launch`, con l'ambiente che avrà la shell: il
+   processo di supporto lo eredita) e mette nella shell le variabili che restituisce; `TerminalView` fa riscrivere
+   la riga di avvio all'agente (`chat_launch_command`) prima di scriverla nella shell. A fine terminale, o
+   all'uscita, `release_launch` ferma il processo. Per OpenCode: server privato per tab e TUI con `--server`
+   (wiki, sezione 16 di OpenCode).
 
 ### Hook → evento
 
@@ -460,10 +468,14 @@ riportato senza far perdere gli altri).
   `ChatCommand` è solo Rust), `limits.rs` (i limiti), `normalize.rs` (taglio su confine di carattere), `state.rs`
   (`ChatState`: la lista ordinata per tab, `apply(evento) -> eventi da inoltrare`, pura), `hub.rs` (`ChatHub`: una
   chat per tab, senza `AppHandle`, provata con la `FakeIntegration`), `commands.rs` (`chat_open`, `chat_send`,
-  `chat_interrupt`, `chat_reply_permission`, `chat_close`), `tests/`.
+  `chat_interrupt`, `chat_reply_permission`, `chat_close`), `launch.rs` e `launch_book.rs` (il lancio con un processo
+  di supporto: `chat_stage_launch`, `chat_launch_command`, `prepare_launch`, `release_launch`; `LaunchBook` ricorda
+  quali tab l'hanno annunciato e quale agente li ha preparati), `tests/`.
 - Il core non sa quale agente c'è dietro: parla con `Capabilities::chat_bridge` (`agents/contracts/chat_bridge.rs`).
-  Nessuna integrazione lo dichiara ancora; vedi [wiki/integrare-un-coding-agent.md](wiki/integrare-un-coding-agent.md),
-  contratto 16.
+  Lo dichiarano Claude Code (hook e transcript) e OpenCode (server privato per tab); vedi
+  [wiki/integrare-un-coding-agent.md](wiki/integrare-un-coding-agent.md), contratto 16 e sezione 16 di OpenCode.
+  Una richiesta di permesso di un hook si trattiene come card solo se l'hook dell'agente sa ricevere la decisione
+  (`HookEvents::permission_output`): altrimenti la card viene dalla sorgente della chat.
 - L'hub non tiene mai il lock della mappa dei tab mentre chiama l'adattatore (`open`, `snapshot`, `send`, `close`
   possono bloccare). Riaprire lo stesso tab con lo stesso agente riaggancia il canale (nuovo `Snapshot`); con un altro
   agente, o se la sorgente ha già mandato `Closed`, chiude la sessione precedente e ne apre una nuova. Chiudendo

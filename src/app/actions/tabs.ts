@@ -67,15 +67,18 @@ export function spawnTab(ws: Workspace, launch?: Launch | BuiltinLaunch): void {
 /**
  * Avvio integrato di un agente: prima il backend prepara l'ambiente del tab
  * (es. il proxy Headroom per Claude Code e Pi), che `pty_spawn` applica una volta
- * sola; se non risponde il tab si apre comunque, senza.
+ * sola, e annuncia il lancio all'agente (che può prepararsi per la chat); se non
+ * risponde il tab si apre comunque, senza.
  */
 async function spawnAgentTab(ws: Workspace, chosen: Launch | BuiltinLaunch | undefined, key: string): Promise<void> {
+  const agentId = launchAgentId(chosen)!;
   try {
-    const warning = await api.headroomStageEnv(ws.id, launchAgentId(chosen)!, key);
+    const warning = await api.headroomStageEnv(ws.id, agentId, key);
     if (warning !== null) warn("launch:headroom", warning);
   } catch (e) {
     report("preparazione dell'ambiente Headroom", e);
   }
+  await api.chatStageLaunch(agentId, key).catch((e) => report("preparazione della chat", e));
   openLaunchTab(ws, chosen, key);
 }
 

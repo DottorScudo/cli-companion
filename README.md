@@ -221,7 +221,10 @@ pacchetto è una cartella nostra, `plugins/cli-companion-notify/` dentro la conf
 (quella che riporta `opencode debug paths`): non viene toccato nessun altro file tuo. Gli avvii di
 cli-companion usano `--standalone` (OpenCode con un server privato nel tab, necessario perché il plugin
 e il server MCP vedano il terminale): un `opencode` digitato a mano funziona ma senza notifiche né MCP.
-I modelli hanno la forma `provider/modello` (es. `opencode/gpt-5.5`). Limiti: chiudendo OpenCode non
+Con la **vista Chat** (selettore Terminale | Chat) l'app avvia per ogni tab un server OpenCode privato
+(solo su `127.0.0.1`, con una password casuale che non esce dall'app) e il terminale vi si collega con
+`--server`: terminale e chat mostrano la stessa sessione, anche dopo il riavvio dell'app. In WSL la chat non
+c'è ancora (il terminale funziona come prima). I modelli hanno la forma `provider/modello` (es. `opencode/gpt-5.5`). Limiti: chiudendo OpenCode non
 arriva un evento di fine sessione (un worker resta “in corso” finché non chiudi il tab); l'utilizzo e i
 limiti del piano non sono mostrati; su WSL serve un OpenCode installato nella distro.
 

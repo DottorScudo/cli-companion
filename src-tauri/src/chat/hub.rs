@@ -5,6 +5,7 @@
 //! gli passano il contratto e la chiusura che inoltra gli eventi, cosi' si
 //! prova con un agente finto.
 
+use super::launch_book::LaunchBook;
 use super::limits::{MAX_SEND_BYTES, MAX_TRANSCRIPT_HINTS, MAX_TRANSCRIPT_PATH_BYTES};
 use super::model::{ChatCommand, ChatEvent, ChatFeatures, PermissionDecision, PermissionState};
 use super::outgoing::OutgoingMessage;
@@ -87,12 +88,13 @@ struct TranscriptHint {
 }
 
 /// Le chat aperte, i transcript noti e le richieste di permesso trattenute,
-/// per id del tab.
+/// per id del tab; e i lanci dei terminali con la chat (`launch`).
 #[derive(Default)]
 pub struct ChatHub {
     tabs: Mutex<HashMap<String, Arc<ChatTab>>>,
     hints: Mutex<HashMap<String, TranscriptHint>>,
     permissions: PermissionDesk,
+    pub(super) launches: LaunchBook,
 }
 
 impl ChatHub {

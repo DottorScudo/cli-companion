@@ -817,6 +817,17 @@ il core lo normalizza, lo tiene per tab e lo inoltra al frontend. Nel pannello d
 **Firma** (`contracts/chat_bridge.rs`; i tipi di scambio sono in `chat/model.rs`).
 
 ```rust
+/// Il terminale che sta per aprirsi (`prepare_launch`): serve a un agente per avviargli un processo di supporto.
+pub struct LaunchContext {
+    pub tab_id: String,
+    pub target: Target,
+    /// Cartella di partenza del terminale, nel formato del target.
+    pub dir: String,
+    /// L'ambiente che avrà il terminale (identità e segreto della sessione, variabili chieste dall'integrazione): un
+    /// processo di supporto lo eredita. Contiene un segreto: mai nei log.
+    pub env: Vec<(String, String)>,
+}
+
 pub struct ChatContext {
     pub tab_id: String,
     pub target: Target,
@@ -845,6 +856,14 @@ pub trait ChatBridge: Sync {
     fn hook_frame(&self, raw: &str) -> Option<serde_json::Value>;
     /// Apre la sorgente di un tab; gli eventi vanno a `sink`. Puo' bloccare.
     fn open(&self, ctx: ChatContext, sink: ChatSink) -> Result<Box<dyn ChatSession>, String>;
+    /// Il terminale sta per aprirsi: l'agente puo' avviare un processo di supporto (senza attenderlo) e chiedere
+    /// variabili per la shell. Di base niente.
+    fn prepare_launch(&self, ctx: &LaunchContext) -> Result<Vec<(String, String)>, String>;
+    /// La riga di avvio che sta per essere scritta nella shell, riscritta per usare cio' che `prepare_launch` ha
+    /// avviato. Puo' attendere; di base la riga torna com'e'.
+    fn launch_command(&self, tab_id: &str, command: &str) -> Result<String, String>;
+    /// Il terminale e' finito (o l'app esce): ferma cio' che `prepare_launch` ha avviato. Idempotente.
+    fn release_launch(&self, tab_id: &str);
 }
 
 pub trait ChatSession: Send + Sync {
@@ -906,7 +925,10 @@ frontend e all'automazione come `needs-input` (pallino arancio, "Serve a te"), p
 `IpcHandler::permission_request`, che chiama `ChatHub::ask_permission` dal thread della connessione.
 Se la chat del tab è aperta con lo stesso agente, dichiara `permission_reply` ed è in vista, l'hub
 pubblica una card `Permission` (id `permission:hook:<n>`, opzioni `Once`/`Reject`, mai `Always`) e
-aspetta il clic; altrimenti risponde subito senza decisione. L'attesa finisce senza decisione al
+aspetta il clic; altrimenti risponde subito senza decisione. La richiesta si trattiene solo se l'hook
+dell'agente sa ricevere la decisione (`HookEvents::permission_output` dà una riga): per un agente il cui hook
+non la riceve (OpenCode: il plugin ignora l'esito) la card viene dalla sorgente della chat, e una seconda card
+per la stessa richiesta confonderebbe. L'attesa finisce senza decisione al
 passaggio al terminale, alla chiusura della chat o del tab, alla fine della sorgente, dopo 280 s
 (`PERMISSION_WAIT`) o quando l'hook chiude la connessione; la card passa a `in-terminal` (l'agente
 mostra il suo dialogo) o `expired` (l'hook non aspetta più). `Nega` arriva all'agente con un
@@ -923,16 +945,35 @@ e si scarta (il cancello riapre la sua finestra di 60 s al rilascio).
 l'ultimo `transcript_path` visto in un qualunque hook ammesso del tab e lo passa in
 `ChatContext.transcript_path` all'apertura (lo dimentica con il terminale).
 
+**Lancio con un processo di supporto** (`chat/launch.rs`, `chat/launch_book.rs`). Un agente che legge la sessione
+da un processo a parte (il server locale di OpenCode, a cui si collega anche il suo TUI) deve averlo prima del
+terminale e riscrivere la riga di avvio con il suo indirizzo. Quattro passi, tutti neutri per il core:
+
+1. il frontend annuncia il lancio (`chat_stage_launch(agent_id, tab_id)`) prima di aprire il terminale di un avvio
+   integrato o ripristinato; i Bot lo annunciano dal backend (`bot_interactive_launch`, `bot_restore_env`). Un
+   agente senza chat non ha nulla da preparare e l'annuncio non fa nulla;
+2. `pty_spawn` (`pty/mod.rs`) chiede all'agente di prepararsi (`prepare_launch`) con l'ambiente che avrà la shell
+   (segreto di sessione compreso: il processo di supporto vede ciò che vede l'agente); le variabili che l'agente
+   restituisce vanno nell'ambiente della shell, validate come quelle di `staged_env`. Un errore non ferma il
+   terminale: parte senza chat e `open` riporta il motivo;
+3. prima di scrivere la riga nella shell, `TerminalView` la passa a `chat_launch_command(tab_id, command)`
+   (`ChatBridge::launch_command`): la riga salvata nella sessione per il ripristino resta quella originale, perché
+   l'indirizzo cambia a ogni avvio. Se l'agente non risponde o fallisce, si scrive la riga originale;
+4. alla fine del flusso della shell (`close_tab`) o all'uscita dell'app, `release_launch` ferma il processo.
+
+`LaunchBook` ricorda quali tab hanno annunciato un lancio e quale agente li ha preparati, per chiamare l'agente giusto
+nei passi 3 e 4. Un tab senza annuncio (shell, avvio personalizzato, worker) non cambia.
+
 **Scrivere nel terminale.** L'adattatore pulisce il testo con `pty::keys::sanitize` (niente ESC né caratteri
 di controllo), lo incolla con `pty::keys::paste` (bracketed paste: il primo carattere non è mai una
 scorciatoia) e dà l'Invio con `write_after(SUBMIT_DELAY, ..)`, perché un TUI può leggere un `
 ` arrivato con
 il testo come parte dell'incolla.
 
-**Stato attuale.** Claude Code dichiara il contratto (`agents/claude_code/chat/`); gli altri no
-(`chat_bridge: None`) e il selettore non compare per loro. Dal capitolo 4.1 di
-`docs/analisi/chat-unificata.md` manca di proposito `prepare_launch` (come lanciare l'agente perché esponga
-la sorgente, es. un server locale): lo aggiunge il task che lo usa (l'avvio di OpenCode).
+**Stato attuale.** Claude Code dichiara il contratto (`agents/claude_code/chat/`, sorgente: hook e transcript);
+OpenCode pure (`agents/opencode/chat/`, sorgente: il server privato del tab, vedi la sua sezione); gli altri no
+(`chat_bridge: None`) e il selettore non compare per loro. Le note che seguono, fino alla procedura, descrivono
+Claude Code; OpenCode ha la sua sezione più avanti (sorgente diversa: un server, non gli hook).
 
 - *Come.* Il plugin aggiunge hook `--notify chat claude-code` (stessa forma exec e `timeout: 10`, senza
   matcher) su `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop` (secondo hook nel
@@ -1154,7 +1195,9 @@ terminale: lo vedono il plugin, i figli MCP e la sostituzione `{env:NOME}`.
 
 Conseguenze:
 
-- Ogni comando generato (interattivo, worker, preset, ripresa) usa `--standalone`.
+- Ogni comando generato (interattivo, worker, preset, ripresa) usa `--standalone`. Con la chat (sezione 16) la
+  riga di un tab interattivo diventa `--server <url> --session <id>` solo all'ultimo momento: nei comandi salvati
+  resta `--standalone`.
 - Il plugin è **inerte** a meno che `CLI_COMPANION_SESSION` sia impostata e `argv`
   non contenga `--service`: nello stesso servizio condiviso non fa nulla, e fuori da
   un tab di cli-companion nemmeno.
@@ -1344,6 +1387,69 @@ riusa le parti già provate: il modello va in `OPENCODE_CONFIG_CONTENT` con il s
 (`plugin_skills::skill_command`, condiviso) e il ripristino è `opencode --standalone`. Il file di
 istruzioni di sistema è la chiave `instructions` dello stesso JSON (`mode_rules::interactive_content`).
 
+### 16. Chat: `ChatBridge`
+
+La chat di OpenCode usa l'architettura del **server condiviso** (analisi: `docs/analisi/chat-unificata.md`, sezioni 2
+e 4.3): l'app avvia per ogni tab un `opencode serve` privato e il TUI nel terminale e la chat sono **due client dello
+stesso server**, quindi della stessa sessione. Un messaggio scritto da una parte compare nell'altra e un permesso si
+risponde da entrambe. Codice: `agents/opencode/chat/`.
+
+**Ciclo di vita** (i passi 1-4 del lancio con un processo di supporto, contratto 16 sopra):
+
+1. *Apertura del terminale* (`prepare_launch`, `launch.rs`/`server.rs`). Si sceglie una porta libera su `127.0.0.1`, si
+   genera una password casuale (256 bit) e si avvia `opencode serve --hostname 127.0.0.1 --port <porta>` come figlio
+   dell'app, nella cartella del workspace e con l'**ambiente del terminale** (`CLI_COMPANION_SESSION`, `_TOKEN`, `_PORT`
+   e `OPENCODE_CONFIG_CONTENT` di un Bot comprese): il plugin e le notifiche funzionano come con `--standalone`. La
+   password va **solo** nell'ambiente del processo e in `OPENCODE_SERVER_PASSWORD` della shell del tab: mai su `argv`,
+   nei log o al frontend (il frontend usa comandi Tauri, non parla HTTP col server). Non si attende che sia pronto.
+   Solo Windows e Linux nativi: in WSL non si avvia nulla, il terminale parte con `--standalone` e la chat riporta
+   «non ancora disponibile in WSL» (task a parte).
+2. *Riga di avvio* (`launch_command`, `command.rs`). Si controlla la versione (solo la 2.x, `version.rs`, esito in
+   memoria per un minuto), si attende il server (`GET /api/info`, fino a 25 s), si sceglie la sessione (quella di
+   `--session <id>` se è una ripresa, altrimenti una nuova con `POST /api/session`) e `opencode --standalone [...]`
+   diventa `opencode --server http://127.0.0.1:<porta> --session <id> [...]`. Si tolgono `--standalone`, `--continue` e
+   `--fork`; il resto (es. `--prompt "..."` di un Bot con skill) resta com'è. Una riga che già indica `--server` o che
+   non lancia `opencode` non si tocca. Se qualcosa fallisce la riga resta quella originale: il tab si apre senza chat.
+3. *Chat* (`open`, `session.rs`). Un thread si abbona a `GET /api/event` (SSE), poi legge la storia da
+   `GET /api/session/<id>/message`: ciò che arriva nel mezzo resta nel flusso e si applica dopo. Se il flusso cade
+   si riconnette (0,5 s, raddoppiando fino a 5 s), rilegge la storia e manda uno `Snapshot`; se il processo del server è
+   finito manda `Closed` con il motivo. Chiudere la chat ferma il thread ma **non** il server: è del terminale.
+4. *Fine del terminale* (`release_launch`). Il server si ferma con tutto il suo albero (`taskkill /T /F` su Windows, il
+   gruppo di processi su Linux); all'uscita dell'app si fermano tutti.
+
+**Comandi.** Messaggio: `POST /api/session/<id>/prompt` (compare subito nella chat con un id provvisorio, che
+l'evento del server sostituisce; se il server rifiuta, sparisce). Interrompi: `POST .../interrupt`. Permesso:
+`POST .../permission/<richiesta>/reply` con `{"decision":"once|always|reject"}` [provato]: la card ha le tre
+risposte, si chiude su `permission.replied` anche se la risposta è partita dal TUI. `features()` dice `permission_reply`
+e `interrupt`. Gli allegati arrivano come percorsi nel testo (il comportamento di base di `send_message`).
+
+**Mappatura** (`mapping.rs`, eventi in diretta; `history.rs`, storia). `session.text.*` e `session.reasoning.*` →
+`Assistant`/`Reasoning` in streaming (`AppendText`, chiusi da `.ended` o dall'inizio di uno strumento);
+`session.tool.called/progress/success/failed` → `Tool` con input, output e diff (se il server non manda un diff,
+per `write` e `edit` lo calcola l'adattatore dagli argomenti, `diff.rs`); `permission.asked/replied` → `Permission`
+(id `permission:<id del server>`, mai `permission:hook:`); `session.usage.updated` → consumi del `TurnEnd`;
+`session.execution.started/succeeded/failed/interrupted` → fine turno (chiude testo in streaming, strumenti in corso,
+permessi e domande aperte); `session.retry.scheduled`, `session.compaction.started` → `Notice`; `form.created` →
+`Question` (si risponde nel terminale); `session.inbox.enqueued` → `User` (`Chat` se corrisponde a un messaggio
+scritto dalla chat, altrimenti `Terminal`). **Gli eventi che non si conoscono si ignorano**, come i campi: tutta la
+conoscenza dei nomi sta in `wire.rs` (più nomi per campo, mai un errore).
+
+**Perdite e limiti.**
+
+- L'API è «Experimental» (v0.0.1) e i **nomi dei campi di eventi e risposte sono dedotti** dall'esperimento 7.1 e dal
+  plugin, non registrati: le fixture dei test (`chat/tests/fixtures/*.sse`) sono scritte a mano su quegli eventi. Per
+  sostituirle con flussi veri, avviare l'app con `CLI_COMPANION_OPENCODE_SSE_LOG=<file>` e usare la chat: ogni evento
+  del server si accoda al file (una riga JSON; contiene il contenuto della conversazione, solo per prove locali).
+- Il corpo di `prompt` ha tre forme provate in ordine (`{"text"}`, `{"prompt":{"text"}}`, `{"parts":[...]}`): si passa
+  alla successiva solo se il server risponde 400/422, e quella che funziona si ricorda (`api.rs`).
+- Una sessione chiesta con `--session` non si verifica: se il server non la conosce la crea il TUI, come sempre, e la
+  chat resta sulla vecchia.
+- Un `opencode` digitato a mano nel terminale, un avvio personalizzato e i worker (task T5) restano senza chat.
+- Restano fuori le funzioni sperimentali del server (voce, artifacts) e le domande (`form`): si rispondono nel terminale.
+- Un'app uscita male (crash) lascia in vita i server dei suoi tab: ascoltano solo su `127.0.0.1` e con la loro password.
+- Il plugin manda comunque `permission-request` all'app; il core non lo trattiene come card (l'hook di OpenCode non
+  sa ricevere una decisione, vedi il contratto 16), quindi in vista Chat c'è una sola card, quella del server.
+
 ### Riepilogo: cosa dichiara OpenCode
 
 | Contratto | Esito | Perché |
@@ -1361,6 +1467,7 @@ istruzioni di sistema è la chiave `instructions` dello stesso JSON (`mode_rules
 | `models` | Sì | `provider/modello`, regola propria dentro la forma generica |
 | `effort` | No | nessun flag di effort nel TUI né nell'avvio (solo `run --model provider/modello#variante`, non verificato in `OPENCODE_CONFIG_CONTENT`) |
 | `interactive_launch` | Sì | modello in `OPENCODE_CONFIG_CONTENT` (il TUI non ha `--model`), skill dal primo prompt, effort ignorato (non dichiarato) |
+| `chat_bridge` | Sì | server privato per tab (`opencode serve`) con TUI `--server` e chat come client alla pari; solo Windows e Linux nativi |
 
 Cosa vede l'utente: abilitata da Impostazioni → Generale → Integrazioni e con il
 pacchetto installato (**Installa**) per una 2.x rilevata, una scheda “OpenCode”, l'avvio
@@ -1391,7 +1498,13 @@ accanto all'app installata: stessa cartella dati). Checklist manuale rimasta:
 - [ ] un Bot con una skill del plugin (con OpenCode come agente fissato e come agente del workspace);
 - [ ] un worker completo fino a `complete_task`, con modello e regole del workspace;
 - [ ] ripresa del tab dopo il riavvio dell'app;
-- [ ] WSL con un OpenCode nativo nella distro.
+- [ ] WSL con un OpenCode nativo nella distro;
+- [ ] chat (sezione 16), con un modello gratuito `opencode/*`: il selettore Terminale | Chat compare; un tab nuovo e uno
+      ripreso dopo il riavvio mostrano la stessa sessione nel TUI e nella chat; un messaggio scritto da una parte compare
+      nell'altra; testo e ragionamento arrivano in streaming; uno strumento mostra input, output e diff; una card di
+      permesso (Consenti una volta / sempre / Nega) sblocca l'agente e si chiude anche se si risponde dal TUI; Interrompi
+      ferma il turno; chiudendo il tab il processo `opencode serve` sparisce (Gestione attività); con
+      `CLI_COMPANION_OPENCODE_SSE_LOG` si registrano gli eventi veri per sostituire le fixture.
 
 ### Fonti
 

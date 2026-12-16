@@ -24,7 +24,13 @@ import type { PtyEvent } from "../lib/tauri";
 import type { BranchLabel } from "../lib/gitInfo";
 import { clipboardKeyAction, createBusyTracker, resolvePasteAction, sanitizeTerminalTitle } from "../lib/terminal";
 import { TERMINAL_THEME } from "../lib/terminalTheme";
-import { LAUNCH_AFTER_OUTPUT_MS, LAUNCH_FALLBACK_MS, buildLaunchInput, shouldInjectLaunch } from "../lib/launch";
+import {
+  LAUNCH_AFTER_OUTPUT_MS,
+  LAUNCH_FALLBACK_MS,
+  buildLaunchInput,
+  resolveLaunchCommand,
+  shouldInjectLaunch,
+} from "../lib/launch";
 
 interface Props {
   /** Chiave del tab: diventa `CLI_COMPANION_SESSION` per gli hook degli agenti. */
@@ -279,7 +285,10 @@ function TerminalView({
       injected = true;
       // Sessione ripresa dopo un rimontaggio: il comando potrebbe essere gia' partito.
       if (!lease?.claimLaunch()) return;
-      void api.ptyWrite(s, buildLaunchInput(wantedCommand)).catch((e) => report("avvio del comando nel terminale", e));
+      // L'agente del tab può riscrivere la riga (es. per collegare il TUI al server della chat).
+      void resolveLaunchCommand(wantedCommand, (command) => api.chatLaunchCommand(tabId, command))
+        .then((command) => api.ptyWrite(s, buildLaunchInput(command)))
+        .catch((e) => report("avvio del comando nel terminale", e));
       status.markEnter();
     };
 

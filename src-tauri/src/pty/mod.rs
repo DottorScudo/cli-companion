@@ -20,7 +20,9 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 use ts_rs::TS;
 
+use crate::agents::LaunchContext;
 use crate::workspaces::WorkspaceStore;
+use env::env_vars;
 use io::{spawn_reader, spawn_writer};
 use registry::{PtySession, Reservation, SharedRegistry};
 use spawn::{check_start_dir, open_pty, pty_size, session_command, start_dir};
@@ -87,17 +89,29 @@ fn open_session(app: &AppHandle, request: &SpawnRequest, on_event: Channel<PtyEv
     let credential = app.state::<crate::automation::AutomationState>().issue_credential(&request.tab_id)?;
     // Solo il backend prepara queste variabili (per un tab che ha creato lui):
     // la richiesta del frontend non le porta e non le influenza.
-    let staged = app.state::<PtyState>().staged_env.take(&request.tab_id);
+    let mut staged = app.state::<PtyState>().staged_env.take(&request.tab_id);
+    // L'agente del tab puo' preparare un processo di supporto (con l'ambiente di
+    // questo terminale) e chiedere variabili per la shell: la chat lo usa.
+    let support = crate::chat::prepare_launch(app, &request.tab_id, || LaunchContext {
+        tab_id: request.tab_id.clone(),
+        target: target.clone(),
+        dir: dir.clone(),
+        env: env_vars(&request.tab_id, credential.secret(), crate::ipc::listening_port(), target.kind(), None, &staged),
+    });
+    staged.extend(support);
     let cmd = session_command(&target, &dir, ws.shell.as_deref(), &request.tab_id, credential.secret(), &staged);
-    let opened = open_pty(cmd, pty_size(request.cols, request.rows))?;
+    let opened = open_pty(cmd, pty_size(request.cols, request.rows))
+        .inspect_err(|_| crate::chat::release_launch(app, &request.tab_id))?;
 
     let session_id = reservation.id();
-    reservation.commit(PtySession {
-        master: Arc::new(Mutex::new(opened.master)),
-        resize_seq: Arc::new(AtomicU64::new(0)),
-        writer: spawn_writer(opened.writer),
-        child: Mutex::new(opened.child),
-    })?;
+    reservation
+        .commit(PtySession {
+            master: Arc::new(Mutex::new(opened.master)),
+            resize_seq: Arc::new(AtomicU64::new(0)),
+            writer: spawn_writer(opened.writer),
+            child: Mutex::new(opened.child),
+        })
+        .inspect_err(|_| crate::chat::release_launch(app, &request.tab_id))?;
 
     let registry = registry.clone();
     let app = app.clone();

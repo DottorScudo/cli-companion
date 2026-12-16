@@ -5,10 +5,12 @@
 mod commands;
 mod controls;
 mod hub;
+mod launch;
+mod launch_book;
 mod limits;
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "varianti per domande e automazioni: nessun adattatore le costruisce ancora")
+    expect(dead_code, reason = "varianti per le automazioni: nessun adattatore le costruisce ancora")
 )]
 mod model;
 mod normalize;
@@ -21,6 +23,7 @@ mod tests;
 
 pub use commands::*;
 pub use hub::ChatHub;
+pub use launch::*;
 pub use limits::{MAX_ID_BYTES, MAX_ITEMS, MAX_TODO_ITEMS};
 pub use model::{
     ChatCommand, ChatEvent, ChatFeatures, ChatItem, ChatOrigin, ChatUsage, FileDiff, NoticeLevel, PermissionDecision,
