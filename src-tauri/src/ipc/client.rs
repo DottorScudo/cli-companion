@@ -7,7 +7,8 @@ use super::wire::{
     DEFAULT_PORT, EVENT_CHAT, EVENT_FINISHED, EVENT_PERMISSION_REQUEST, NOTIFY_REPLY_MAX_BYTES, PORT_ENV,
     RPC_RESPONSE_MAX_BYTES, SESSION_ENV, TOKEN_ENV,
 };
-use crate::agents::{ChatBridge, HookEvent, HookEvents};
+use crate::agents::{ChatBridge, ChatUplink, HookEvent, HookEvents};
+use serde_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::time::Duration;
@@ -25,6 +26,8 @@ const REPLY_TIMEOUT: Duration = Duration::from_secs(4);
 /// rispondere dalla card della chat. Sotto il timeout dell'hook, cosi' senza
 /// risposta il client esce da solo e l'agente mostra il suo dialogo.
 pub(crate) const PERMISSION_REPLY_TIMEOUT: Duration = Duration::from_secs(290);
+/// Attesa massima della risposta dell'app a un frame del processo ponte della chat.
+const RELAY_REPLY_TIMEOUT: Duration = Duration::from_secs(4);
 
 /// Interpreta il valore di `PORT_ENV`: un u16 non nullo, altrimenti la porta
 /// preferita.
@@ -226,6 +229,42 @@ fn send_chat_frame(agent: &str, target: &NotifyTarget, raw: Option<&str>, chat: 
     payload.token = target.token.map(str::to_string);
     payload.chat = Some(frame);
     let _ = send_to(target.port, &payload);
+}
+
+/// Il canale del processo ponte verso l'app: ogni frame e' una notifica `chat`
+/// del tab (stessa autenticazione di `--notify chat`), su una connessione sua,
+/// e si aspetta la risposta cosi' i frame non si sorpassano.
+struct NotifyUplink<'a> {
+    agent: &'a str,
+    target: NotifyTarget<'a>,
+}
+
+impl ChatUplink for NotifyUplink<'_> {
+    fn send(&self, frame: Value) -> Result<(), String> {
+        let mut payload = build_payload(EVENT_CHAT, self.agent, self.target.tab_id, HookEvent::default());
+        payload.token = self.target.token.map(str::to_string);
+        payload.chat = Some(frame);
+        send_for_reply(self.target.port, &payload, RELAY_REPLY_TIMEOUT).map(|_| ())
+    }
+}
+
+/// `cli-companion --chat-bridge <agente>`: il processo ponte della chat di un
+/// tab (vedi `ChatBridge::relay`). Fuori da un terminale di cli-companion
+/// (niente tab valido o segreto) esce subito senza errore, come `--notify`.
+pub fn run_chat_relay(agent: &str) -> Result<(), String> {
+    let env = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
+    let (tab_id, token) = (env(SESSION_ENV), env(TOKEN_ENV));
+    let target = NotifyTarget { tab_id: tab_id.as_deref(), token: token.as_deref(), port: app_port() };
+    relay_to(agent, target, chat_bridge_of(agent))
+}
+
+/// Corpo di `run_chat_relay` con destinatario e contratto espliciti.
+fn relay_to(agent: &str, target: NotifyTarget, chat: Option<&dyn ChatBridge>) -> Result<(), String> {
+    if !target.tab_id.is_some_and(is_valid_tab_id) || target.token.is_none() {
+        return Ok(());
+    }
+    let chat = chat.ok_or_else(|| format!("l'agente {agent} non ha la chat"))?;
+    chat.relay(&NotifyUplink { agent, target })
 }
 
 /// Decide se `--notify` deve spedire l'evento. Gli eventi sconosciuti vanno

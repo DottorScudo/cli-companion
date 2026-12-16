@@ -63,6 +63,15 @@ impl fmt::Debug for ChatSink {
     }
 }
 
+/// Il canale del processo ponte (`cli-companion --chat-bridge <agente>`) verso
+/// l'app: spedisce un frame alla chat del tab, come `--notify chat`, con il
+/// segreto del tab. Il core lo costruisce, l'adattatore decide cosa spedire.
+pub trait ChatUplink {
+    /// Spedisce `frame` e aspetta che l'app l'abbia elaborato (o un timeout
+    /// breve). `Err` = app non raggiungibile.
+    fn send(&self, frame: Value) -> Result<(), String>;
+}
+
 /// Apertura della chat di un tab.
 pub trait ChatBridge: Sync {
     /// Cosa sa fare la chat di questo agente. Stabile e pura.
@@ -77,6 +86,14 @@ pub trait ChatBridge: Sync {
     /// Apre la sorgente della chat di un tab: gli eventi vanno a `sink`.
     /// Puo' bloccare (processo, rete): il core la chiama fuori dal main thread.
     fn open(&self, ctx: ChatContext, sink: ChatSink) -> Result<Box<dyn ChatSession>, String>;
+
+    /// Corpo del processo ponte `cli-companion --chat-bridge <agente>`, per gli
+    /// agenti la cui sessione esce verso l'app da un processo che resta vivo
+    /// (stdin/stdout verso l'agente). Ritorna quando l'agente chiude lo stdin.
+    /// Il predefinito: nessun ponte.
+    fn relay(&self, _uplink: &dyn ChatUplink) -> Result<(), String> {
+        Err("questo agente non usa un processo ponte per la chat".to_string())
+    }
 }
 
 /// Una chat aperta. Chi la tiene e' l'hub, che chiama i metodi fuori dal main

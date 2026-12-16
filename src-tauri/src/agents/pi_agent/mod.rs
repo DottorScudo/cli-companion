@@ -11,7 +11,9 @@
 //!   inoltra gli eventi della sessione a `cli-companion --notify`; resta
 //!   inerte fuori da un terminale gestito (`CLI_COMPANION_SESSION`);
 //! - Pi non chiede permessi: nessun contratto `WorkerPermissions`; la modalita'
-//!   Plan limita gli strumenti con `--tools`.
+//!   Plan limita gli strumenti con `--tools`;
+//! - vista Chat (`chat`): l'estensione fa da specchio della sessione del TUI
+//!   attraverso un processo ponte (`cli-companion --chat-bridge pi-agent`).
 //!
 //! Layout generato in `<app_data>/agent-plugins/pi-agent/<env>/` (copia
 //! dell'estensione piu' `destination.txt`, la cartella in cui e' installata):
@@ -22,6 +24,7 @@
 
 mod agent_dir;
 mod automation;
+mod chat;
 mod effort;
 mod extension;
 mod hook_events;
@@ -102,7 +105,7 @@ impl AgentIntegration for PiAgent {
             proxy_routing: Some(self),
             // Nessun sotto-agente esploratore: il worker esplora da solo.
             exploration_delegation: None,
-            chat_bridge: None,
+            chat_bridge: Some(self),
         }
     }
 }
@@ -130,6 +133,7 @@ mod tests {
                 Capability::Effort,
                 Capability::InteractiveLaunch,
                 Capability::ProxyRouting,
+                Capability::ChatBridge,
             ]
         );
     }

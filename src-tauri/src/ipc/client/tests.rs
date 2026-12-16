@@ -604,3 +604,83 @@ fn the_tool_summary_travels_only_with_a_permission_request() {
     let p = build_payload("needs-input", "fake", Some("t"), hooks.normalize(HookEventKind::NeedsInput, raw));
     assert_eq!(p.tool_summary, None);
 }
+
+/// Ponte finto: il suo `relay` spedisce un frame e ricorda l'esito.
+#[derive(Default)]
+struct FakeRelay {
+    sent: Mutex<Vec<Result<(), String>>>,
+}
+
+impl ChatBridge for FakeRelay {
+    fn features(&self) -> crate::chat::ChatFeatures {
+        crate::chat::ChatFeatures { permission_reply: false, interrupt: true }
+    }
+
+    fn hook_frame(&self, _: &str) -> Option<Value> {
+        None
+    }
+
+    fn open(
+        &self,
+        _: crate::agents::ChatContext,
+        _: crate::agents::ChatSink,
+    ) -> Result<Box<dyn crate::agents::ChatSession>, String> {
+        Err("non usata".to_string())
+    }
+
+    fn relay(&self, uplink: &dyn ChatUplink) -> Result<(), String> {
+        let result = uplink.send(serde_json::json!({ "k": "hello", "port": 1 }));
+        self.sent.lock().unwrap().push(result);
+        Ok(())
+    }
+}
+
+#[test]
+fn the_relay_sends_authenticated_chat_frames_and_waits_for_the_reply() {
+    let (port, h) = fake_listener_for("chat", Some("{}"), Duration::ZERO);
+    let relay = FakeRelay::default();
+    let target = NotifyTarget { tab_id: Some("tab-1"), token: Some("tok"), port };
+    relay_to("fake", target, Some(&relay)).unwrap();
+    h.join().unwrap();
+    assert_eq!(*relay.sent.lock().unwrap(), [Ok(())]);
+}
+
+#[test]
+fn the_relay_frame_carries_tab_token_and_frame() {
+    let (listener, port) = sentinel();
+    let relay = FakeRelay::default();
+    let server = std::thread::spawn(move || {
+        listener.set_nonblocking(false).unwrap();
+        let (mut s, _) = listener.accept().unwrap();
+        let Wire::Notify(p) = read_wire(&mut s).unwrap() else { panic!("attesa una notifica") };
+        s.write_all(b"{}\n").unwrap();
+        p
+    });
+    relay_to("fake", NotifyTarget { tab_id: Some("tab-1"), token: Some("tok"), port }, Some(&relay)).unwrap();
+    let p = server.join().unwrap();
+    assert_eq!((p.event.as_str(), p.agent.as_str(), p.tab_id.as_deref()), ("chat", "fake", Some("tab-1")));
+    assert_eq!(p.token.as_deref(), Some("tok"));
+    assert_eq!(p.chat, Some(serde_json::json!({ "k": "hello", "port": 1 })));
+}
+
+#[test]
+fn the_relay_outside_a_managed_terminal_exits_quietly() {
+    let (listener, port) = sentinel();
+    let relay = FakeRelay::default();
+    for (tab, token) in [(None, Some("tok")), (Some("tab-1"), None), (Some("bad tab"), Some("tok"))] {
+        relay_to("fake", NotifyTarget { tab_id: tab, token, port }, Some(&relay)).unwrap();
+    }
+    assert!(relay.sent.lock().unwrap().is_empty());
+    assert!(listener.accept().is_err(), "nessuna connessione attesa");
+    let err = relay_to("fake", NotifyTarget { tab_id: Some("tab-1"), token: Some("tok"), port }, None).unwrap_err();
+    assert!(err.contains("fake"), "{err}");
+}
+
+#[test]
+fn an_unreachable_app_is_an_error_for_the_relay() {
+    let (listener, port) = sentinel();
+    drop(listener);
+    let relay = FakeRelay::default();
+    relay_to("fake", NotifyTarget { tab_id: Some("tab-1"), token: Some("tok"), port }, Some(&relay)).unwrap();
+    assert!(relay.sent.lock().unwrap()[0].is_err());
+}
