@@ -1,6 +1,7 @@
-//! Test della chat di Pi: protocollo, mappatura, ponte e sessione. I frame
-//! sono quelli che l'estensione ha mandato davvero con Pi 1.6.1 (modo RPC,
-//! modello finto locale): vedi `docs/analisi/chat-unificata.md`, 7.4.
+//! Test della chat di Pi: protocollo, mappatura, ponte e sessione. I frame sono
+//! quelli che l'estensione (`extension.ts`) costruisce dagli eventi documentati
+//! di Pi 1.6 (`docs/json.md`, `docs/extensions.md`) e dal formato delle sessioni
+//! (`docs/session-format.md`), scritti a mano: nessun modello e' stato chiamato.
 
 use super::frame::PiFrame;
 use super::mapping::Mirror;

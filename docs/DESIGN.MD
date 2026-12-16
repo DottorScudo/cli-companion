@@ -51,7 +51,8 @@ Frontend e backend comunicano solo via comandi Tauri (`invoke`) per le azioni, u
 stream di output di ogni terminale ed eventi Tauri (`emit`/`listen`) per il resto (`board-update`,
 `agent-event`, `automation-*`, `store-warning`, ...; l'elenco tipizzato è `TauriEvents` in
 `src/lib/tauri.ts`). Lo stesso eseguibile fa anche da client degli hook dei coding agent
-(`cli-companion --notify`) e da server MCP (`cli-companion --mcp`): vedi `ipc/` e `mcp`.
+(`cli-companion --notify`), da processo ponte della chat (`cli-companion --chat-bridge`) e da server MCP
+(`cli-companion --mcp`): vedi `ipc/` e `mcp`.
 
 ### Tipi TypeScript generati (ts-rs)
 
@@ -80,8 +81,9 @@ committati in `src/bindings/` (un file per tipo, cartella piatta). Non si modifi
 
 Il crate è una libreria (`cli_companion_lib`, `lib.rs`) più un binario sottile (`main.rs`) che, prima di
 avviare la GUI, smista i rami da riga di comando: `--help`, `--version`, `--notify <evento> [agente]`
-(client degli hook, `ipc::run_notify`), `--mcp` (server MCP su stdio, `mcp::run_stdio`) e
-`--check-update` (`updater`). Ogni ramo esce senza aprire finestre.
+(client degli hook, `ipc::run_notify`), `--chat-bridge <agente>` (processo ponte della chat, `ipc::run_chat_relay`),
+`--mcp` (server MCP su stdio, `mcp::run_stdio`) e `--check-update` (`updater`). Ogni ramo esce senza aprire
+finestre.
 
 ### Livelli e dipendenze
 
@@ -246,6 +248,11 @@ ChatSession::send  ◀──── ChatHub ◀──── chat_send / chat_inte
    la riga di avvio all'agente (`chat_launch_command`) prima di scriverla nella shell. A fine terminale, o
    all'uscita, `release_launch` ferma il processo. Per OpenCode: server privato per tab e TUI con `--server`
    (wiki, sezione 16 di OpenCode).
+6. Se la sorgente è un processo che l'agente tiene vivo dentro il terminale (l'estensione di Pi, che lancia
+   `cli-companion --chat-bridge`), il lancio non cambia: il ponte apre una porta su `127.0.0.1` e si annuncia alla
+   chat del tab con un frame `chat` (`ChatSession::on_frame`); la chat vi si collega e gli eventi e i comandi
+   viaggiano su quella connessione. Nessun socket parte dall'agente, quindi funziona anche con l'agente in WSL (wiki,
+   sezione 15 di Pi).
 
 ### Hook → evento
 
@@ -472,7 +479,8 @@ riportato senza far perdere gli altri).
   di supporto: `chat_stage_launch`, `chat_launch_command`, `prepare_launch`, `release_launch`; `LaunchBook` ricorda
   quali tab l'hanno annunciato e quale agente li ha preparati), `tests/`.
 - Il core non sa quale agente c'è dietro: parla con `Capabilities::chat_bridge` (`agents/contracts/chat_bridge.rs`).
-  Lo dichiarano Claude Code (hook e transcript) e OpenCode (server privato per tab); vedi
+  Lo dichiarano Claude Code (hook e transcript), OpenCode (server privato per tab) e Pi (specchio dall'estensione,
+  tramite il processo ponte `--chat-bridge`); vedi
   [wiki/integrare-un-coding-agent.md](wiki/integrare-un-coding-agent.md), contratto 16 e sezione 16 di OpenCode.
   Una richiesta di permesso di un hook si trattiene come card solo se l'hook dell'agente sa ricevere la decisione
   (`HookEvents::permission_output`): altrimenti la card viene dalla sorgente della chat.
@@ -494,6 +502,12 @@ implementato in `agents/claude_code/hook_events.rs`); cosa farne lo decide il co
 - Gli hook dei coding agent chiamano questo stesso exe:
   `cli-companion --notify <evento> [<agente>]` (ramo con early-return in
   `main.rs`, come `--check-update`).
+- `cli-companion --chat-bridge <agente>` (`run_chat_relay`) è il processo ponte della chat per gli agenti la cui
+  sessione esce da un loro processo che resta vivo (l'estensione di un agente lo lancia come figlio con
+  stdin/stdout in pipe). Si autentica come `--notify` (`CLI_COMPANION_SESSION`, `CLI_COMPANION_TOKEN`,
+  `CLI_COMPANION_PORT`; fuori da un tab esce subito con 0) e dà al contratto `ChatBridge::relay` un `ChatUplink`:
+  ogni frame è una notifica `chat` del tab, su una connessione sua, con la risposta attesa (4 s). Cosa si dice sul
+  canale lo decide l'agente (wiki, sezione 15 di Pi).
 - Eventi (`KNOWN_EVENTS`): `test` (self-test), `session-start`, `session-end`, `finished`,
   `needs-input`, `permission-request`. Gli sconosciuti (es. i vecchi `stop` dei plugin
   Muse) sono ignorati in silenzio con exit 0. Gli eventi diversi da `test` corrispondono a un

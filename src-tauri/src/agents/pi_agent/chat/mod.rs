@@ -44,8 +44,9 @@ impl ChatBridge for PiAgent {
         serde_json::to_value(LinkFrame::parse(&value)?).ok()
     }
 
-    fn open(&self, ctx: ChatContext, sink: ChatSink) -> Result<Box<dyn ChatSession>, String> {
-        Ok(Box::new(PiChat::new(ctx, sink)))
+    /// Il terminale non serve: la sessione si legge dal ponte, che si annuncia da solo.
+    fn open(&self, _ctx: ChatContext, sink: ChatSink) -> Result<Box<dyn ChatSession>, String> {
+        Ok(Box::new(PiChat::new(sink)))
     }
 
     fn relay(&self, uplink: &dyn ChatUplink) -> Result<(), String> {

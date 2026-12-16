@@ -72,7 +72,6 @@ pub(super) enum Msg {
         usage: Option<Usage>,
     },
     ToolResult {
-        ts: u64,
         id: String,
         #[serde(default)]
         name: String,

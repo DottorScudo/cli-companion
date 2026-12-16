@@ -8,10 +8,6 @@ mod hub;
 mod launch;
 mod launch_book;
 mod limits;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "varianti per le automazioni: nessun adattatore le costruisce ancora")
-)]
 mod model;
 mod normalize;
 pub(crate) mod outgoing;

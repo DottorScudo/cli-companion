@@ -113,7 +113,7 @@ function redirectProviders(pi: any, ctx: any): void {
   }
 }
 
-/** Chat view limits: frame line, texts, tool arguments and outputs, history entries, pending bytes. */
+/** Chat view limits: frame line (bytes), texts, tool arguments and outputs, history entries, pending bytes. */
 const CHAT_FRAME_MAX = 1000000
 const CHAT_TEXT_MAX = 32768
 const CHAT_ARGS_MAX = 65536
@@ -258,7 +258,7 @@ function chatMirror(pi: any) {
     } catch {
       return
     }
-    if (line.length > CHAT_FRAME_MAX) return
+    if (Buffer.byteLength(line, "utf8") > CHAT_FRAME_MAX) return
     if ((child.stdin.writableLength ?? 0) > CHAT_PENDING_MAX) {
       lost = true
       return

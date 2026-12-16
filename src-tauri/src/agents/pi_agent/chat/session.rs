@@ -8,7 +8,7 @@ use super::frame::PiFrame;
 use super::link::{read_events, Link};
 use super::mapping::Mirror;
 use super::protocol::{abort_line, send_line, LinkFrame, SEND_TEXT_MAX};
-use crate::agents::{ChatContext, ChatSession, ChatSink};
+use crate::agents::{ChatSession, ChatSink};
 use crate::chat::{ChatCommand, ChatEvent, ChatItem, NoticeLevel};
 use serde_json::Value;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -121,9 +121,14 @@ pub(super) struct PiChat {
 }
 
 impl PiChat {
-    pub fn new(_ctx: ChatContext, sink: ChatSink) -> Self {
+    pub fn new(sink: ChatSink) -> Self {
+        Self::with_patience(sink, NO_ANSWER_AFTER)
+    }
+
+    /// Come `new`, con l'attesa dell'avviso scelta da chi chiama (i test).
+    pub fn with_patience(sink: ChatSink, after: Duration) -> Self {
         let chat = Self { shared: Arc::new(Shared { sink, inner: Mutex::new(Inner::default()) }) };
-        chat.watch_first_link(NO_ANSWER_AFTER);
+        chat.watch_first_link(after);
         chat
     }
 
@@ -200,15 +205,5 @@ impl ChatSession for PiChat {
         if let Some(link) = link {
             link.close();
         }
-    }
-}
-
-#[cfg(test)]
-impl PiChat {
-    /// Come `new`, con l'attesa dell'avviso scelta dal test.
-    pub fn with_patience(sink: ChatSink, after: Duration) -> Self {
-        let chat = Self { shared: Arc::new(Shared { sink, inner: Mutex::new(Inner::default()) }) };
-        chat.watch_first_link(after);
-        chat
     }
 }

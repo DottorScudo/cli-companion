@@ -282,7 +282,7 @@ impl Mirror {
                     self.final_answer(ts, blocks, stop.as_deref(), error, usage, phase == Phase::History)
                 }
             },
-            Msg::ToolResult { id, name, output, error, patch, .. } => self.tool_end(&id, name, output, error, patch),
+            Msg::ToolResult { id, name, output, error, patch } => self.tool_end(&id, name, output, error, patch),
             Msg::BashExecution { ts, command, output, exit, cancelled } => {
                 let failed = cancelled || exit.is_some_and(|code| code != 0);
                 vec![upsert(ChatItem::Tool {

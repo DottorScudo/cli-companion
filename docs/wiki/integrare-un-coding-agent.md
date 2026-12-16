@@ -864,6 +864,15 @@ pub trait ChatBridge: Sync {
     fn launch_command(&self, tab_id: &str, command: &str) -> Result<String, String>;
     /// Il terminale e' finito (o l'app esce): ferma cio' che `prepare_launch` ha avviato. Idempotente.
     fn release_launch(&self, tab_id: &str);
+    /// Corpo di `cli-companion --chat-bridge <agente>`, per gli agenti la cui sessione esce verso l'app da un
+    /// processo che resta vivo. Ritorna quando l'agente chiude lo stdin. Di base: errore (nessun ponte).
+    fn relay(&self, uplink: &dyn ChatUplink) -> Result<(), String>;
+}
+
+/// Il canale del processo ponte verso l'app: un frame alla chat del tab, con il segreto del tab, come `--notify chat`.
+pub trait ChatUplink {
+    /// Spedisce `frame` e aspetta che l'app l'abbia elaborato (o un timeout breve). `Err` = app non raggiungibile.
+    fn send(&self, frame: serde_json::Value) -> Result<(), String>;
 }
 
 pub trait ChatSession: Send + Sync {
@@ -964,6 +973,14 @@ terminale e riscrivere la riga di avvio con il suo indirizzo. Quattro passi, tut
 `LaunchBook` ricorda quali tab hanno annunciato un lancio e quale agente li ha preparati, per chiamare l'agente giusto
 nei passi 3 e 4. Un tab senza annuncio (shell, avvio personalizzato, worker) non cambia.
 
+**Processo ponte** (`cli-companion --chat-bridge <agente>`, `ipc::run_chat_relay`). Per un agente che ha già un suo
+codice dentro il terminale (un'estensione) e vuole dire alla chat cosa succede in continuo, senza che quel codice
+apra socket verso l'app (in WSL il loopback della distro non è quello dell'app). L'estensione lancia il ponte come
+figlio con stdin e stdout in pipe; il ponte è un exe dell'host dell'app (in WSL lo avvia l'interop, come
+`--notify`) e manda i suoi frame con il `ChatUplink` che il core gli dà (`ChatBridge::relay`). Fuori da un
+terminale di cli-companion (niente tab valido o segreto) esce subito con 0. Il core non sa cosa passa: i frame
+arrivano alla `ChatSession::on_frame` della chat aperta, che li valida.
+
 **Scrivere nel terminale.** L'adattatore pulisce il testo con `pty::keys::sanitize` (niente ESC né caratteri
 di controllo), lo incolla con `pty::keys::paste` (bracketed paste: il primo carattere non è mai una
 scorciatoia) e dà l'Invio con `write_after(SUBMIT_DELAY, ..)`, perché un TUI può leggere un `
@@ -971,9 +988,10 @@ scorciatoia) e dà l'Invio con `write_after(SUBMIT_DELAY, ..)`, perché un TUI p
 il testo come parte dell'incolla.
 
 **Stato attuale.** Claude Code dichiara il contratto (`agents/claude_code/chat/`, sorgente: hook e transcript);
-OpenCode pure (`agents/opencode/chat/`, sorgente: il server privato del tab, vedi la sua sezione); gli altri no
+OpenCode pure (`agents/opencode/chat/`, sorgente: il server privato del tab, vedi la sua sezione); Pi pure
+(`agents/pi_agent/chat/`, sorgente: l'estensione e un processo ponte, vedi la sua sezione 15); gli altri no
 (`chat_bridge: None`) e il selettore non compare per loro. Le note che seguono, fino alla procedura, descrivono
-Claude Code; OpenCode ha la sua sezione più avanti (sorgente diversa: un server, non gli hook).
+Claude Code; OpenCode e Pi hanno la loro sezione più avanti (sorgente diversa dagli hook).
 
 - *Come.* Il plugin aggiunge hook `--notify chat claude-code` (stessa forma exec e `timeout: 10`, senza
   matcher) su `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop` (secondo hook nel
@@ -1689,6 +1707,64 @@ Ogni errore è ignorato: la sessione non si rompe mai per il proxy. Verificato c
 `models.json`: `POST /v1/chat/completions` in entrata sul proxy, inoltrata a
 `https://api.deepseek.com/v1/chat/completions`.
 
+### 15. Chat: `ChatBridge`
+
+La chat di Pi è lo **specchio dall'estensione** (analisi: `docs/analisi/chat-unificata.md`, sezioni 2 e 4.3):
+l'estensione gira dentro il processo del TUI, riceve gli stessi eventi del modo RPC e li manda alla chat; Pi non
+permette a un secondo client di collegarsi a un TUI già avviato, e il modo RPC è un processo senza TUI. Il lancio
+non cambia e le notifiche (sezione 2) restano quelle di prima. Codice: `agents/pi_agent/chat/`; estensione:
+`extension.ts` (`chatMirror`).
+
+```text
+estensione (nel TUI) --stdin/stdout JSONL--> cli-companion --chat-bridge pi-agent
+ponte --frame `hello` {porta, chiave} via IPC (come --notify chat, col segreto del tab, ogni secondo se nessuno è collegato)--> app
+app (PiChat) --TCP 127.0.0.1:<porta del ponte>, prima riga {"key":..}--> ponte
+```
+
+1. **Estensione.** `chatMirror` parte a `session_start` solo se `ctx.mode === "tui"` (e solo con
+   `CLI_COMPANION_SESSION`, come tutto il resto: fuori da un tab è inerte). Lancia **una volta** il figlio
+   `<exe> --chat-bridge pi-agent` con stdin/stdout in pipe (`stdio: ["pipe","pipe","ignore"]`; nessun socket da
+   Node) e lo ferma a `session_shutdown`. Il figlio non tiene in vita Pi; se esce da solo si rilancia al più 3
+   volte (dopo 1, 5 e 30 s). Pi ricarica l'estensione a ogni sostituzione di sessione (`/new`, `/resume`, `/fork`,
+   `/reload`): il vecchio ponte muore con `session_shutdown`, il nuovo si annuncia e la chat si ricollega.
+2. **Ponte** (`relay.rs`, `protocol.rs`). Apre una porta effimera su `127.0.0.1` con una chiave casuale di 256
+   bit e la annuncia all'app (`hello`) finché nessuno è collegato; accetta una connessione alla volta (la nuova
+   sostituisce la vecchia, al più 4 insieme) e solo da chi presenta la chiave, che viaggia soltanto sul canale
+   autenticato col segreto del tab. Collegata l'app dice all'estensione `attach` (manda la storia e poi gli
+   eventi); alla chiusura dice `detach` e riprende gli annunci. Gli eventi passano **così come sono** sul socket
+   (l'IPC è per frame piccoli); i comandi dell'app (`send`, `abort`) il ponte li ricostruisce da capo prima di
+   scriverli sullo stdout: all'estensione arriva solo ciò che il ponte ha costruito. Esce quando lo stdin si chiude.
+   Limiti: 1 MiB per un evento, 64 KiB per un comando, 32 KiB per un messaggio; una riga troppo lunga si scarta.
+   Le righe si separano **solo su LF** (U+2028 e U+2029 stanno dentro le stringhe JSON): niente `readline`.
+3. **Frame** (estensione → app, `t`): `hist_begin`/`hist`/`hist_end` (la storia da `sessionManager.getBranch()`,
+   ultime 400 voci, a ogni `attach`, con `busy`), `msg_start`/`msg_end` (messaggi ridotti per ruolo: `user`,
+   `assistant` con blocchi `text`/`thinking`/`tool`, `toolResult`, `bashExecution`, `custom`, `summary`), `delta`
+   (testo o ragionamento, raggruppati per 40 ms), `tool_start`/`tool_update`/`tool_end` (risultati parziali al più
+   ogni 250 ms; le chiamate fatte da un altro strumento, con `parentToolCallId`, si ignorano), `settled` (da
+   `agent_settled`), `compaction` (da `session_compact` e `session_compact_failed`), `prompt`/`prompt_end` (da
+   `ui_prompt_*`) ed `error`. Ogni testo ha un tetto (32 KiB, output 32 KiB, argomenti 64 KiB, diff 96 KiB) e una
+   riga oltre 1 MB (in byte) non si manda.
+4. **Mappatura** (`mapping.rs`, pura). Gli id vengono da Pi, così storia e dal vivo parlano degli stessi elementi:
+   `user:<ts>`, `text:<ts>:<indice>`, `think:<ts>:<indice>`, `tool:<id chiamata>`, `bash:<ts>` (il comando `!`
+   dell'utente); avvisi, domande e fine turno hanno un contatore. Il diff viene dagli argomenti di `edit`
+   (`oldText`/`newText`) e `write` (`content`), poi, a strumento finito, dal diff unificato che `edit` mette in
+   `details.patch`. `agent_settled` chiude gli strumenti rimasti aperti (`Interrotto` / `Non eseguito`) e produce il
+   `TurnEnd` (Interrotto se `aborted`, Fallito se l'ultima risposta era un errore); l'`usage` dei messaggi del turno
+   si somma lì. L'origine di un messaggio utente è `chat` o `automation` se l'ha inviato l'estensione (ne ricorda
+   gli ultimi 16), altrimenti `terminal`.
+5. **Comandi.** Invio: `pi.sendUserMessage(testo, { expandPromptTemplates: true })`, con `deliverAs: "steer"` se Pi
+   sta lavorando (`ctx.isIdle()` falso). Interruzione: `ctx.abort()`. Gli allegati arrivano come percorsi in fondo
+   al testo (comportamento di base del contratto: Pi legge i file e le immagini con `read`).
+6. **Sessione** (`session.rs`). Aspetta l'`hello` (da `on_frame`), si collega fuori dal thread dell'hub e traduce
+   gli eventi; la storia rimandata sostituisce la lista (`Snapshot`). Se il ponte sparisce la chat lo dice e si
+   ricollega al prossimo `hello`; se dopo 5 s non si è mai collegato avvisa che serve l'estensione attiva (Pi già
+   aperto prima dell'aggiornamento dell'app: va riavviato).
+7. **Cosa si perde.** I dialoghi delle estensioni (`ctx.ui.*`) restano nel terminale (la chat mostra una domanda
+   "rispondi nel terminale"); i nuovi tentativi automatici del modello (`auto_retry_*`) non sono eventi delle
+   estensioni, quindi si vede l'errore del modello come avviso e poi la risposta; niente permessi (Pi non li ha) né
+   todo; modello, ragionamento e modalità non si cambiano dalla chat (`live_controls` di base). La sessione di un
+   `pi` lanciato a mano fuori da un tab, o in modo RPC/JSON/print, non ha chat.
+
 ### Riepilogo: cosa dichiara Pi
 
 | Contratto | Pi |
@@ -1707,6 +1783,7 @@ Ogni errore è ignorato: la sessione non si rompe mai per il proxy. Verificato c
 | Effort | `--thinking` |
 | Avvio interattivo | sì, con `--append-system-prompt` |
 | Proxy Headroom | sì, tramite l'estensione (`COMPANION_PROXY_URL`, `COMPANION_PROXY_OPENAI_UPSTREAM`) |
+| Chat | sì, specchio dall'estensione tramite il processo ponte `--chat-bridge` |
 
 ### Cosa è stato verificato e cosa no
 
@@ -1717,3 +1794,9 @@ delle sessioni.
 
 Da verificare: il pacchetto installato dall'app, da capo a fondo (installazione,
 notifiche, worker, consumi) e l'ambiente WSL.
+
+La chat (sezione 15) è scritta sulla documentazione di Pi 1.6 (`docs/extensions.md`, `docs/json.md`,
+`docs/session-format.md`): le fixture dei test di mappatura sono costruite a mano su quei formati e nessun modello
+è stato chiamato. Da provare nell'app, con un modello a basso costo: streaming di testo e ragionamento, uno
+strumento `edit` e uno `write` (diff), invio dalla chat mentre Pi lavora (steer), interruzione, `/new` e `/resume`
+con la chat aperta, Pi in WSL.
