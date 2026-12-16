@@ -16,6 +16,7 @@ import {
   selectGlobal,
   togglePin,
   unpinTab,
+  reorderGroups,
   reorderIds,
   reorderTabs,
   selectGroup,
@@ -383,5 +384,42 @@ describe("vista globale", () => {
   it("aprire un tab o attivare un pannello di workspace lascia la vista globale", () => {
     assert.equal(openTab(selectGlobal(base()), "w1", "e").activeView, "workspace");
     assert.equal(setActivePane(selectGlobal(base()), "b").activeView, "workspace");
+  });
+});
+
+describe("ordine delle tab dei progetti", () => {
+  const three = () =>
+    [
+      ["w1", "a"],
+      ["w2", "b"],
+      ["w3", "c"],
+    ].reduce((s, [w, t]) => openTab(s, w, t), EMPTY_LAYOUT);
+  const ids = (s) => s.groups.map((g) => g.workspaceId);
+
+  it("sposta un gruppo prima o dopo un altro, con i suoi pannelli", () => {
+    const s = three();
+    const before = reorderGroups(s, "w3", "w1", "before");
+    assert.deepEqual(ids(before), ["w3", "w1", "w2"]);
+    assert.equal(before.groups[0], s.groups[2]);
+    assert.deepEqual(ids(reorderGroups(s, "w1", "w2", "after")), ["w2", "w1", "w3"]);
+  });
+
+  it("gruppo attivo, vista e vista globale restano com'erano", () => {
+    const s = selectGlobal(pinTab(selectGroup(three(), "w2"), "a"));
+    const next = reorderGroups(s, "w2", "w1", "before");
+    assert.equal(next.activeWorkspaceId, "w2");
+    assert.equal(next.activeView, "global");
+    assert.equal(next.global, s.global);
+  });
+
+  it("id sconosciuto o nessun cambiamento: stessa istanza", () => {
+    const s = three();
+    assert.equal(reorderGroups(s, "zzz", "w1", "before"), s);
+    assert.equal(reorderGroups(s, "w1", "zzz", "after"), s);
+    assert.equal(reorderGroups(s, GLOBAL_ID, "w1", "before"), s);
+    assert.equal(reorderGroups(s, "w1", GLOBAL_ID, "before"), s);
+    assert.equal(reorderGroups(s, "w2", "w2", "after"), s);
+    assert.equal(reorderGroups(s, "w1", "w2", "before"), s);
+    assert.equal(reorderGroups(EMPTY_LAYOUT, "w1", "w2", "after"), EMPTY_LAYOUT);
   });
 });

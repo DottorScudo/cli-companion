@@ -1,4 +1,5 @@
-// Ordinamento dei workspace nella sidebar (trascinamento): logica pura.
+// Riordino per trascinamento (workspace nella sidebar, tab dei progetti nella
+// barra del titolo): logica pura.
 
 /** Sposta l'elemento in `from` alla posizione `to` (gli altri scorrono). */
 export function moveItem<T>(items: T[], from: number, to: number): T[] {
@@ -13,6 +14,12 @@ export function moveItem<T>(items: T[], from: number, to: number): T[] {
 
 export type DropPosition = "before" | "after";
 
+/** Dove si sta per rilasciare: prima o dopo l'elemento `id`. */
+export interface DropTarget {
+  id: string;
+  pos: DropPosition;
+}
+
 /**
  * Nuovo ordine dopo aver rilasciato `dragId` prima/dopo `targetId`.
  * Id sconosciuti, rilascio su se stesso o posizione invariata: stessa istanza.
@@ -26,7 +33,11 @@ export function dropOrder(ids: string[], dragId: string, targetId: string, posit
   return next.every((id, i) => id === ids[i]) ? ids : next;
 }
 
-/** Posizione del rilascio rispetto alla riga: metà superiore = prima. */
-export function dropPositionAt(clientY: number, top: number, height: number): DropPosition {
-  return clientY < top + height / 2 ? "before" : "after";
+/**
+ * Posizione del rilascio rispetto all'elemento, lungo un asse: prima metà =
+ * prima. Verticale (`clientY`, alto, altezza) o orizzontale (`clientX`,
+ * sinistra, larghezza).
+ */
+export function dropPositionAt(pointer: number, start: number, size: number): DropPosition {
+  return pointer < start + size / 2 ? "before" : "after";
 }

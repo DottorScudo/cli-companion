@@ -2,6 +2,9 @@
 // zero dipendenze: importabili sia dall'app sia dai test `node --test`
 // (type-stripping), come src/lib/terminal.ts.
 
+import { dropOrder } from "./workspaceOrder.ts";
+import type { DropPosition } from "./workspaceOrder.ts";
+
 /** Rettangolo in percentuale dell'area del gruppo. */
 export interface Rect {
   left: number;
@@ -78,7 +81,7 @@ export interface GroupState extends ViewState {
 export type ActiveView = "workspace" | "global";
 
 export interface LayoutState {
-  /** Nell'ordine in cui i gruppi sono stati aperti la prima volta. */
+  /** Ordine delle tab nella barra del titolo: di prima apertura, finché l'utente non le riordina. */
   groups: GroupState[];
   /** Gruppo selezionato (resta valido anche mentre e' mostrata la vista globale). */
   activeWorkspaceId: string | null;
@@ -286,6 +289,23 @@ export function reorderTabs(state: LayoutState, fromId: string, toId: string): L
   const order = reorderIds(group.order, fromId, toId);
   if (order === group.order) return state;
   return mapGroup(state, group.workspaceId, (g) => ({ ...g, order }));
+}
+
+/**
+ * Sposta il gruppo di `dragId` prima/dopo quello di `targetId` (ordine delle
+ * tab nella barra del titolo): selezione e vista non cambiano. Workspace senza
+ * gruppo, rilascio su se stesso o ordine invariato: stessa istanza.
+ */
+export function reorderGroups(
+  state: LayoutState,
+  dragId: string,
+  targetId: string,
+  position: DropPosition,
+): LayoutState {
+  const ids = state.groups.map((g) => g.workspaceId);
+  const next = dropOrder(ids, dragId, targetId, position);
+  if (next === ids) return state;
+  return { ...state, groups: next.map((id) => state.groups[ids.indexOf(id)]) };
 }
 
 /** Mostra la vista globale (solo se contiene almeno un pannello). */
