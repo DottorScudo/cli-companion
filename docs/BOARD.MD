@@ -1652,7 +1652,8 @@ Testi in italiano.
 ### Sidebar
 
 Il pulsante "Board" della card del workspace diventa **Tasks**, con i contatori (in corso in
-ambra · in coda); apre il Tasks Manager.
+ambra · in coda, più gli stand-by nel loro colore se ce ne sono; nulla se sono tutti a zero);
+apre il Tasks Manager.
 
 ### Tasks Manager (ex Board)
 

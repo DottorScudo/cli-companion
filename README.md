@@ -158,7 +158,8 @@ terminali aperti restano aperti, ma l'agente non è più riconosciuto; alla riap
 suoi tab tornano come shell, con un avviso, senza riprendere la sessione. Un avvio predefinito
 che puntava all'integrazione non si cancella: finché non scegli un altro avvio, o la riabiliti,
 parte una shell vuota con un avviso (segnalato anche nelle pagine Avvii). I task in coda con
-quell'agente restano fermi e ripartono quando la riabiliti o ne scegli un altro; le impostazioni
+quell'agente restano fermi e ripartono quando la riabiliti o ne scegli un altro; anche quelli in
+stand-by, se li rilasci, restano fermi fino ad allora. Le impostazioni
 dei worker per quell'agente si conservano. Il pacchetto installato negli ambienti non viene
 toccato (“Rimuovi dagli ambienti” lo toglie).
 

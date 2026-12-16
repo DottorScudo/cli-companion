@@ -9,7 +9,7 @@ import GitChips from "./GitChips";
 import HubWaitingButton from "./HubWaitingButton";
 import OpenFolderButton from "./OpenFolderButton";
 import WorkspaceMenu from "./WorkspaceMenu";
-import type { RowTaskCounts } from "./useWorkspaceRow";
+import type { RowTaskCounts } from "../../lib/rowTaskCounts";
 
 interface Props {
   ws: Workspace;

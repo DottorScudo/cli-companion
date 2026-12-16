@@ -9,7 +9,7 @@ import type { SidebarTerminal } from "../../stores/selectors";
 import OpenFolderButton from "./OpenFolderButton";
 import WorkspaceMenu from "./WorkspaceMenu";
 import { ICON_BTN } from "./styles";
-import type { RowTaskCounts } from "./useWorkspaceRow";
+import type { RowTaskCounts } from "../../lib/rowTaskCounts";
 
 interface Props {
   ws: Workspace;

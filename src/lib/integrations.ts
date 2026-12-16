@@ -175,6 +175,8 @@ export interface DisableImpact {
   tabs: number;
   /** Task in coda che usano l'agente. */
   queuedTasks: number;
+  /** Task in stand-by che usano l'agente. */
+  standbyTasks: number;
 }
 
 export interface TaskAgentLike {
@@ -182,15 +184,17 @@ export interface TaskAgentLike {
   status: TaskStatus;
 }
 
-/** Quanti terminali (`tabAgents`: agente di ogni tab, o null) e task in coda dipendono dall'agente. */
+/** Quanti terminali (`tabAgents`: agente di ogni tab, o null) e task in coda o in stand-by dipendono dall'agente. */
 export function disableImpact(
   agentId: string,
   tabAgents: ReadonlyArray<string | null>,
   tasks: readonly TaskAgentLike[],
 ): DisableImpact {
+  const countTasks = (status: TaskStatus) => tasks.filter((t) => t.agent === agentId && t.status === status).length;
   return {
     tabs: tabAgents.filter((a) => a === agentId).length,
-    queuedTasks: tasks.filter((t) => t.agent === agentId && t.status === "queued").length,
+    queuedTasks: countTasks("queued"),
+    standbyTasks: countTasks("standby"),
   };
 }
 
@@ -206,6 +210,10 @@ export function disableImpactLines(name: string, impact: DisableImpact): string[
   }
   if (impact.queuedTasks > 0) {
     lines.push(`${impact.queuedTasks} task in coda con ${name}: si fermano con un avviso finché non la riabiliti.`);
+  }
+  if (impact.standbyTasks > 0) {
+    const effect = impact.standbyTasks === 1 ? "se lo rilasci resta fermo" : "se li rilasci restano fermi";
+    lines.push(`${impact.standbyTasks} task in stand-by con ${name}: ${effect} finché non la riabiliti.`);
   }
   return lines;
 }

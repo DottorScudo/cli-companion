@@ -1647,7 +1647,7 @@ src/
   modifica è salvata subito via comandi) e "Integrazioni" (`settings/IntegrationsPage.tsx`: una card per integrazione con
   "Abilitata", "Predefinita", contratti dichiarati e, per env, stato e Installa/Aggiorna/Rimuovi;
   disabilitare nasconde l'integrazione ma lascia il pacchetto, con "Rimuovi dagli ambienti";
-  la conferma mostra terminali aperti e task in coda coinvolti; "Prova notifica" e "Mostra utilizzo"
+  la conferma mostra terminali aperti e task in coda o in stand-by coinvolti; "Prova notifica" e "Mostra utilizzo"
   stanno nella sezione per tutte le integrazioni).
 - `lib/agents.ts`: logica pura zero-dep (etichette degli env, macchina a
   stati dell'agente per tab, testi delle notifiche), testata da

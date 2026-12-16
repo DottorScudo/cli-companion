@@ -3,7 +3,7 @@ import { ListChecks } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { toggleManager } from "../../app/actions/view";
 import TaskCountsLabel from "./TaskCountsLabel";
-import type { RowTaskCounts } from "./useWorkspaceRow";
+import type { RowTaskCounts } from "../../lib/rowTaskCounts";
 
 interface Props {
   id: string;
@@ -12,7 +12,7 @@ interface Props {
   counts: RowTaskCounts | undefined;
 }
 
-/** Tasks Manager del workspace (Ctrl+Maiusc+B): in corso · in coda. */
+/** Tasks Manager del workspace (Ctrl+Maiusc+B): in corso · in coda · in stand-by. */
 function TasksButton({ id, shown, counts }: Props) {
   return (
     <div className="mx-1.5 mt-1.5">

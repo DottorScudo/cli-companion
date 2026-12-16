@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import type { BotLaunch, BuiltinLaunch, Launch, Workspace } from "../../lib/tauri";
-import type { TaskCounts } from "../../lib/board";
+import { sameRowTaskCounts } from "../../lib/rowTaskCounts";
+import type { RowTaskCounts } from "../../lib/rowTaskCounts";
 import { shallowEqual } from "../../lib/store";
 import { useStore, useStores } from "../../hooks/useStore";
 import { boardsStore, taskCountsOf } from "../../stores/boards";
@@ -22,11 +23,6 @@ import type { SidebarState } from "./sidebarState";
 
 const TERMINAL_STORES = [layoutStore, tabsStore, runtimeStore, workspacesStore, configStore] as const;
 const MANAGER_STORES = [layoutStore, uiStore] as const;
-
-export type RowTaskCounts = Pick<TaskCounts, "running" | "queued">;
-
-const sameCounts = (a: RowTaskCounts | undefined, b: RowTaskCounts | undefined): boolean =>
-  a?.running === b?.running && a?.queued === b?.queued;
 
 /** Flag di interfaccia della riga (rinomina, conferme, espansione, trascinamento). */
 export function useRowView(id: string) {
@@ -52,10 +48,10 @@ export function useRowTerminals(id: string): SidebarTerminal[] {
   return useStores(TERMINAL_STORES, compute, sameSidebarTerminals);
 }
 
-/** Task in corso / in coda del workspace (dal suo `BoardView`). */
+/** Task in corso, in coda e in stand-by del workspace (dal suo `BoardView`). */
 export function useRowTaskCounts(id: string): RowTaskCounts | undefined {
   const select = useCallback((s: BoardsState) => taskCountsOf(s.boards)[id], [id]);
-  return useStore(boardsStore, select, sameCounts);
+  return useStore(boardsStore, select, sameRowTaskCounts);
 }
 
 /** Il Tasks Manager di questo workspace è mostrato al posto dei terminali. */
