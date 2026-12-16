@@ -5,6 +5,7 @@ import UpdateCheck from "./UpdateCheck";
 import ScheduleSettings from "./ScheduleSettings";
 import GeneralLaunchesPage from "./settings/GeneralLaunchesPage";
 import BotsPage from "./settings/BotsPage";
+import NewWorkspacesPage from "./settings/NewWorkspacesPage";
 import ConnectorsPage from "./settings/ConnectorsPage";
 import HubPage from "./settings/HubPage";
 import IntegrationsPage from "./settings/IntegrationsPage";
@@ -22,6 +23,7 @@ import { visibleWorkspaces, workspacesStore } from "../stores/workspaces";
 
 export type SettingsTab =
   | "general-launches"
+  | "new-workspaces"
   | "bots"
   | "hub"
   | "connectors"
@@ -37,6 +39,7 @@ export type SettingsTab =
 /** Pagine della sezione Generale. */
 const GENERAL_TABS: { id: SettingsTab; label: string }[] = [
   { id: "general-launches", label: "Avvii" },
+  { id: "new-workspaces", label: "Nuovi workspace" },
   { id: "bots", label: "Bot" },
   { id: "hub", label: "Agents HUB" },
   { id: "connectors", label: "Connettori" },
@@ -125,6 +128,8 @@ export default function SettingsDialog() {
     switch (tab) {
       case "general-launches":
         return <GeneralLaunchesPage />;
+      case "new-workspaces":
+        return <NewWorkspacesPage />;
       case "bots":
         return <BotsPage />;
       case "hub":

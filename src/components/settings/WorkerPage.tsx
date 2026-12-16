@@ -4,14 +4,14 @@ import type { Workspace } from "../../lib/tauri";
 import { useStore } from "../../hooks/useStore";
 import { useWorkerAgent } from "../../hooks/useWorkerAgent";
 import { configStore } from "../../stores/config";
-import { WORKER_PERMISSIONS, normalizeWorkerPermission, workerPermissionLabel } from "../../lib/workerPermission";
-import type { WorkerPermission } from "../../lib/workerPermission";
+import { normalizeWorkerPermission } from "../../lib/workerPermission";
 import { WORKER_RULES_MAX, sanitizeWorkerRules } from "../../lib/board";
 import ProjectEnabledSection from "./ProjectEnabledSection";
 import UseScheduleSection from "./UseScheduleSection";
 import WorkerAgentField from "./WorkerAgentField";
 import WorkerAgentSettings from "./WorkerAgentSettings";
-import { Field, Section, SettingsPage, selectClass, useWorkspaceOp } from "./shared";
+import WorkerPermissionField from "./WorkerPermissionField";
+import { Field, Section, SettingsPage, useWorkspaceOp } from "./shared";
 
 interface Props {
   workspace: Workspace;
@@ -53,28 +53,13 @@ export default function WorkerPage({ workspace }: Props) {
       <WorkerAgentField workspace={workspace} integrations={integrations} run={run} saving={saving} />
 
       <Section>
-        <Field
-          label="Permessi dei worker automatici"
+        <WorkerPermissionField
+          value={permission}
           help="Livello massimo dei permessi dei worker automatici di questo workspace."
-        >
-          <select
-            value={permission}
-            disabled={saving}
-            onChange={(e) => void run(() => api.setWorkerPermission(workspace.id, e.target.value as WorkerPermission))}
-            className={selectClass}
-          >
-            {WORKER_PERMISSIONS.map((m) => (
-              <option key={m} value={m}>
-                {workerPermissionLabel(m)}
-              </option>
-            ))}
-          </select>
-          {permission === "bypass" && (
-            <p className="mt-1 text-[11px] text-destructive">
-              I worker eseguiranno qualsiasi comando senza conferma. {workerAgent?.worker_permissions?.bypass_note}
-            </p>
-          )}
-        </Field>
+          bypassNote={workerAgent?.worker_permissions?.bypass_note}
+          disabled={saving}
+          onChange={(mode) => void run(() => api.setWorkerPermission(workspace.id, mode))}
+        />
       </Section>
 
       <WorkerAgentSettings

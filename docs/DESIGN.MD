@@ -414,6 +414,11 @@ riportato senza far perdere gli altri).
   `workspaces.json` v3 come più recente e lo mette da parte (vedi "File su disco").
 - `store.rs`: `WorkspaceStore` (un `JsonStore<Vec<Workspace>>`). Ogni modifica passa da `update` / `modify`: si
   applica a una copia, si salva e solo poi si pubblica.
+- `defaults.rs`: predefiniti dei nuovi workspace, preferenza dell'app in `workspace_defaults.json` (su `store/`, schema
+  versione 1): `WorkspaceDefaults { worker_permission, delivery }`, di fabbrica `"accept-edits"` e la consegna di
+  default; un file assente o illeggibile vale la fabbrica. Comandi `get_workspace_defaults`,
+  `set_default_worker_permission`, `set_default_delivery` (validano come i setter del workspace). Interfaccia:
+  Impostazioni → Generale → Nuovi workspace (`settings/NewWorkspacesPage.tsx`, `stores/workspaceDefaults.ts`).
 - `validate.rs`, `delivery.rs`, `repo_config.rs`, `e2e.rs`: validazione e normalizzazione dei valori (errori
   tipizzati). `settings_patch.rs` (+ `settings_patch/`) applica in modo tutto-o-niente le modifiche proposte dagli
   agenti (`propose_settings`), con le stesse funzioni di validazione dei comandi dell'interfaccia
@@ -431,7 +436,8 @@ riportato senza far perdere gli altri).
 - `add_workspace` valida tutto prima di salvare: Windows, il path deve esistere ed essere una cartella; WSL, distro
   non vuota, path assoluto (accetta anche `C:\...` o `\\wsl$\...` convertendoli) e cartella esistente nella distro;
   niente duplicati a parità di `kind + path + distro`; nome vuoto → ultimo segmento del percorso. La verifica e il
-  controllo dei duplicati sono in `location.rs` (`Location::resolve`, `ensure_free`).
+  controllo dei duplicati sono in `location.rs` (`Location::resolve`, `ensure_free`). Il nuovo workspace riceve una
+  **copia** dei predefiniti (`WorkspaceDefaults::new_workspace`): cambiarli dopo non tocca i workspace già aggiunti.
 - `set_workspace_location(id, kind, path, distro)` ("Cambia cartella…" nel menu ⋯) cambia solo `kind`, `path` e
   `distro` del workspace, con la stessa verifica di `add_workspace`; la posizione di un altro workspace si rifiuta,
   la propria si accetta senza cambi. Cambiando `kind` la `shell` torna `None`. Si rifiuta se un task è `running` o ha
@@ -1095,7 +1101,7 @@ finche' c'e' un task `running` in un workspace non archiviato. Comandi: `schedul
 ### `store/` — persistenza JSON comune
 
 Componente unico per tutti i file strutturati dell'app: `workspaces.json`, `launch_settings.json`,
-`bots.json`, `hub_settings.json`, `schedule.json`, una board per workspace (`boards/<workspace_id>.json`), i
+`workspace_defaults.json`, `bots.json`, `hub_settings.json`, `schedule.json`, una board per workspace (`boards/<workspace_id>.json`), i
 thread dell'Agents HUB (`threads/<workspace_id>.json`, `threads/general.json`) e il Progetto di un workspace
 (`projects/<workspace_id>.json`, solo se il Progetto e' stato acceso e modificato). Un file e'
 descritto da un `JsonFile<T>` statico (nome + catena di migrazioni, e opzionalmente

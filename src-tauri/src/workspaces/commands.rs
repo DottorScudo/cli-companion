@@ -3,6 +3,7 @@
 //! `store::edit`; i comandi sugli avvii sono in `launches`, il cambio di cartella
 //! in `location`.
 
+use super::defaults::WorkspaceDefaultsStore;
 use super::delivery::Delivery;
 use super::location::{ensure_free, Location};
 use super::model::Workspace;
@@ -41,11 +42,12 @@ pub async fn add_workspace(
         let location = Location::resolve(TargetKind::parse(&kind)?, path, distro)?;
         let dir = data_dir(&app)?;
         let store = app.state::<WorkspaceStore>();
+        let defaults = app.state::<WorkspaceDefaultsStore>().get();
         store.update(&dir, |list| {
             ensure_free(list, &location, None)?;
             let Location { kind, path, distro } = location;
             let name = if name.trim().is_empty() { default_name_for(&path) } else { name.trim().to_string() };
-            let mut ws = Workspace::new(store.next_id(WORKSPACE_ID_PREFIX), name, kind, path);
+            let mut ws = defaults.new_workspace(store.next_id(WORKSPACE_ID_PREFIX), name, kind, path);
             ws.distro = distro;
             ws.shell = shell.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
             ws.created_at = now_millis();

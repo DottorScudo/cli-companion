@@ -70,18 +70,15 @@ export function BuiltinBadge() {
   return <span className="rounded border px-1 py-px text-[10px] font-normal text-muted-foreground">integrato</span>;
 }
 
-/**
- * Esegue una modifica al workspace tenendo traccia di stato di salvataggio ed
- * errore; il workspace aggiornato finisce nello store dei workspace.
- */
-export function useWorkspaceOp() {
+/** Esegue un salvataggio tenendo traccia di stato ed errore; dice se è riuscito. */
+export function useSaveOp() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const run = useCallback(async (op: () => Promise<Workspace>): Promise<boolean> => {
+  const run = useCallback(async (op: () => Promise<void>): Promise<boolean> => {
     setError(null);
     setSaving(true);
     try {
-      workspaceUpdated(await op());
+      await op();
       return true;
     } catch (e) {
       setError(String(e));
@@ -90,6 +87,19 @@ export function useWorkspaceOp() {
       setSaving(false);
     }
   }, []);
+  return { run, saving, error, setError };
+}
+
+/**
+ * Come `useSaveOp`, per una modifica al workspace: il workspace aggiornato
+ * finisce nello store dei workspace.
+ */
+export function useWorkspaceOp() {
+  const { run: save, saving, error, setError } = useSaveOp();
+  const run = useCallback(
+    (op: () => Promise<Workspace>): Promise<boolean> => save(async () => workspaceUpdated(await op())),
+    [save],
+  );
   return { run, saving, error, setError };
 }
 
