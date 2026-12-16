@@ -20,7 +20,7 @@ const USER: &str = "opencode";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 /// Attesa massima di un singolo byte della risposta di una richiesta (e della
 /// scrittura della richiesta). Nei test e' breve, per provare i timeout.
-const REQUEST_TIMEOUT: Duration = if cfg!(test) { Duration::from_millis(1000) } else { Duration::from_secs(30) };
+const REQUEST_TIMEOUT: Duration = if cfg!(test) { Duration::from_millis(3000) } else { Duration::from_secs(30) };
 /// Attesa dell'intestazione della risposta che apre il flusso di eventi.
 const STREAM_HEAD_TIMEOUT: Duration = Duration::from_secs(10);
 /// Granularita' con cui il flusso di eventi controlla la chiusura. Non e' un

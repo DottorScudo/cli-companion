@@ -13,9 +13,8 @@ pub(super) fn sha1(data: &[u8]) -> [u8; 20] {
         message.push(0);
     }
     message.extend_from_slice(&(data.len() as u64 * 8).to_be_bytes());
-    for block in message.chunks_exact(64) {
-        let mut words: Vec<u32> =
-            block.chunks_exact(4).map(|chunk| u32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]])).collect();
+    for block in message.as_chunks::<64>().0 {
+        let mut words: Vec<u32> = block.as_chunks::<4>().0.iter().map(|chunk| u32::from_be_bytes(*chunk)).collect();
         for at in 16..80 {
             let next = (words[at - 3] ^ words[at - 8] ^ words[at - 14] ^ words[at - 16]).rotate_left(1);
             words.push(next);
@@ -40,8 +39,8 @@ pub(super) fn sha1(data: &[u8]) -> [u8; 20] {
         }
     }
     let mut digest = [0u8; 20];
-    for (chunk, word) in digest.chunks_exact_mut(4).zip(state) {
-        chunk.copy_from_slice(&word.to_be_bytes());
+    for (chunk, word) in digest.as_chunks_mut::<4>().0.iter_mut().zip(state) {
+        *chunk = word.to_be_bytes();
     }
     digest
 }

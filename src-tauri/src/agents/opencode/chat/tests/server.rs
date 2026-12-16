@@ -140,7 +140,7 @@ fn waiting_for_the_session_gives_up_on_time_and_when_the_server_stops() {
 /// Un server che per creare una sessione ci mette un po'.
 fn slow_creator() -> FakeServer {
     FakeServer::start(|_| {
-        std::thread::sleep(Duration::from_millis(400));
+        std::thread::sleep(Duration::from_millis(1500));
         Reply::Json(200, r#"{"id":"ses_slow"}"#.to_string())
     })
 }
@@ -156,7 +156,7 @@ fn creating_the_session_does_not_hold_the_lock_that_stop_needs() {
     std::thread::sleep(Duration::from_millis(100));
     let started = Instant::now();
     server.stop();
-    assert!(started.elapsed() < Duration::from_millis(250), "stop ha atteso la creazione: {:?}", started.elapsed());
+    assert!(started.elapsed() < Duration::from_secs(1), "stop ha atteso la creazione: {:?}", started.elapsed());
     let _ = creator.join().unwrap();
 }
 

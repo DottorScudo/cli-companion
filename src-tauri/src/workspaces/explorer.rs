@@ -33,6 +33,10 @@ fn explorer_target(ws: &Workspace) -> Result<String, String> {
 
 /// Sistema per cui si prepara il comando.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    all(not(windows), not(test)),
+    expect(dead_code, reason = "fuori da Windows `Windows` lo costruiscono solo i test")
+)]
 enum Desktop {
     Windows,
     Linux,
