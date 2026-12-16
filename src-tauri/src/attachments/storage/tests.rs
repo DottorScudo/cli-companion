@@ -199,3 +199,43 @@ fn unused_staged_attachments_are_discarded_and_missing_ones_ignored() {
     assert!(staged(&root, "att-1-2").is_ok());
     fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn staging_an_id_already_in_use_keeps_the_existing_attachment() {
+    let root = temp_root("reuse");
+    let first = stage_bytes(&root, "att-1-1", "a.txt", b"a").unwrap();
+    let err = stage_bytes(&root, "att-1-1", "a.txt", b"altro").unwrap_err();
+    assert!(err.contains("gia' presente"), "{err}");
+    assert!(stage_bytes(&root, "att-1-1", "b.txt", b"b").is_err(), "anche con un altro nome");
+    assert_eq!(staged(&root, "att-1-1").unwrap(), first, "l'allegato valido resta");
+    fs::remove_dir_all(&root).unwrap();
+}
+
+/// Creare un link simbolico su Windows richiede privilegi: il test gira su Unix.
+#[cfg(unix)]
+#[test]
+fn symlinks_are_never_followed() {
+    use std::os::unix::fs::symlink;
+    let root = temp_root("symlink");
+    let outside = temp_root("symlink-outside");
+    fs::create_dir_all(&outside).unwrap();
+    let secret = outside.join("segreto.txt");
+    fs::write(&secret, b"segreto").unwrap();
+
+    // Un allegato della sessione il cui unico file e' un link a un file esterno.
+    store(&root, SESSION, "att-1-1", "a.txt", b"a");
+    let dir = layout::stored_dir(&root, SESSION, "att-1-1").unwrap();
+    fs::remove_file(dir.join("a.txt")).unwrap();
+    symlink(&secret, dir.join("a.txt")).unwrap();
+    assert_eq!(stored_path(&root, SESSION, "att-1-1").unwrap_err(), NOT_FOUND);
+    assert!(list(&root, SESSION).unwrap().is_empty());
+    assert_eq!(read(&dir.join("a.txt")).unwrap_err(), NOT_FOUND);
+
+    // Lo stesso nello staging.
+    let staged_dir = layout::staged_dir(&root, "att-1-2").unwrap();
+    fs::create_dir_all(&staged_dir).unwrap();
+    symlink(&secret, staged_dir.join("b.txt")).unwrap();
+    assert!(staged(&root, "att-1-2").is_err());
+    fs::remove_dir_all(&root).unwrap();
+    fs::remove_dir_all(&outside).unwrap();
+}

@@ -125,6 +125,32 @@ La CI crea la Release con `--generate-notes` (elenco dei commit/PR); le note a m
 aggiungono dopo con `gh release edit vX.Y.Z --notes-file <file>`. Le novità da riportare
 vanno scritte qui sotto, per versione, prima del tag.
 
+### v0.32.0 (in preparazione): un'app più essenziale
+
+- **Funzioni tolte.** Agents HUB (canali, thread e segretari), connettori (Gmail,
+  Telegram) e vista Ufficio non ci sono più. Le domande dei worker restano: si risponde
+  nel terminale della sessione del worker.
+- **I dati non vanno persi.** Al primo avvio `hub_settings.json`, `connectors.json`, i
+  file di `threads/` e quelli di `connector_state/` vengono copiati in un backup datato
+  **accanto all'originale**, nella stessa cartella, con il nome
+  `<file>.bak-<AAAAMMGG-OOMMSSmmm>` (ora UTC, per esempio
+  `hub_settings.json.bak-20261216-093000000`); poi l'originale si cancella. La cartella
+  dei dati è `%APPDATA%\cli-companion` su Windows, `~/.local/share/cli-companion` su
+  Linux. I thread non si possono esportare né riaprire: il backup serve solo a chi vuole
+  leggerli a mano.
+- **Cancellati senza backup.** Gli allegati dei thread (la cartella `hub_attachments`),
+  le immagini dei bot e la pool dei nomi delle sessioni (i Bot restano).
+- **Portachiavi.** La chiave API dei segretari e i segreti dei connettori (token di
+  Gmail e Telegram) vengono tolti dal portachiavi del sistema. Su Linux, la prima volta,
+  può comparire una richiesta di sblocco del portachiavi: se la annulli l'app parte lo
+  stesso e riprova all'avvio successivo. Fatta la pulizia, l'app crea nella cartella dei
+  dati il file vuoto `legacy_secrets_removed` e non tocca più il portachiavi.
+- **Niente ritorno alla 0.31.** Il downgrade non è supportato: la 0.31 troverebbe l'HUB
+  e i connettori vuoti.
+- **Pulizia a mano.** Le cartelle `threads` e `connector_state` restano con i soli file
+  `.bak-…`; quando non servono più si possono cancellare a mano, insieme agli altri
+  `*.bak-…` di HUB e connettori.
+
 ### v0.21.0: i Bot-agente
 
 - **Dai preset ai Bot.** Task Intake, Project Setup e Skill Wizard non sono più preset

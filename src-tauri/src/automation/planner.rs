@@ -1,9 +1,11 @@
 //! Task di pianificazione lato automazione: la creazione da parte dell'app
-//! (`create_plan_task`, l'unico modo di avere un task `plan`), cosa legge il
+//! (`create_plan_task`, oggi chiamata solo dai test), cosa legge il
 //! pianificatore in `get_task`, i tool di sessione che gli sono concessi (quali
 //! sono lo dice la tabella di `roles`) e il vincolo di una sola proposta. Il
 //! resto del ciclo di vita e' quello di ogni worker; le regole pure sono in
 //! `crate::board::plan`.
+//!
+//! TODO fase 3: il dialogo Nuovo task crea i task di pianificazione.
 
 use super::boards::{list_tasks, propose_tasks, task_details, workspace_of};
 use super::rpc::misrouted;

@@ -17,7 +17,7 @@ attempt: number, text: string,
  */
 options?: Array<string>, asked_at: number, answered_at?: number, 
 /**
- * Testo della risposta consegnata dall'Agents HUB (fino alla 0.31): resta per i
- * task salvati allora. Oggi l'utente risponde nel terminale e il campo e' assente.
+ * Testo della risposta consegnata dall'app nelle versioni fino alla 0.31: resta
+ * per i task salvati allora. Oggi l'utente risponde nel terminale e il campo e' assente.
  */
 answer?: string, };

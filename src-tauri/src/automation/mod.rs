@@ -86,6 +86,8 @@ pub use bridge::{defer, flush_on_exit, goal_tasks, handle_rpc, load_boards, on_h
 pub use commands::*;
 pub(crate) use hooks::path_exists_real;
 pub use host::{Host, TauriHost};
+// Oggi li usano solo i test. TODO fase 3: il dialogo Nuovo task crea i task di
+// pianificazione.
 pub use planner::{create_plan_task, PlanRequest};
 pub(crate) use process::OutputCap;
 pub use questions::ASK_USER_SENT;

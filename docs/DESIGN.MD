@@ -107,7 +107,7 @@ test esclusi) sono queste:
 | `chat` | `agents` (contratto `ChatBridge` e `registry::find`), `pty` (`workspace_of_tab`), `workspaces` (`WorkspaceStore`, per il `Target` del tab), `ipc` (`is_valid_tab_id`) | `automation`, `board` |
 | `ipc` | `agents` (contratto `HookEvents`, tipo `HookEventKind` e ricerca nel registro con `registry::find`), `platform` | `automation`, `board`, `workspaces` |
 | `pty` | `ipc` (nomi delle variabili e `is_valid_tab_id`), `platform`, `wsl`, `workspaces`, `automation` (credenziale di sessione e `user_input`), `chat` (solo `close_tab`, alla fine del flusso della shell) | `board` |
-| `automation` | `board`, `workspaces`, `agents`, `ipc` (tipi e trait), `platform`, `validate`, `wsl`, `schedule`, `user_skills`, `store`, `awake`, `project` (tool MCP del Progetto, obiettivo dei task ed esiti dei task conclusi; `TauriHost` lo legge e vi registra le proposte e gli esiti; `lib.rs` registra `goal_tasks` come sorgente dei task collegati), `pty` (solo `workspace_of_tab`, in `TauriHost`), `attachments` (cartelle degli allegati leggibili dai worker) | — |
+| `automation` | `board`, `workspaces`, `agents`, `ipc` (tipi e trait), `platform`, `validate`, `wsl`, `schedule`, `user_skills`, `store`, `awake`, `project` (tool MCP del Progetto, obiettivo dei task ed esiti dei task conclusi; `TauriHost` lo legge e vi registra le proposte e gli esiti; `lib.rs` registra `goal_tasks` come sorgente dei task collegati), `pty` (solo `workspace_of_tab`, in `TauriHost`) | — |
 | `mcp` | `automation` (`Role`, `Gates`, `lock`, nomi dei metodi), `agents`, `workspaces`, `project` (nomi delle operazioni e limiti, nello schema di `propose_project_changes`), `ipc` (client RPC) | `tauri` |
 | `project` | `store`, `validate` (errori tipizzati, `valid_workspace_id`), `board` (`valid_id`, `ID_MAX` e `id_from_title`: la regola degli id dei task; `TaskStatus` dei task collegati), `workspaces` (`Workspace` per l'interruttore, `WorkspaceStore` nei comandi per sapere se il workspace esiste, `now_millis`, `de_double_option`); i task collegati agli obiettivi arrivano da una sorgente `TaskSource` registrata da `lib.rs` (`automation::goal_tasks`) | `automation`, `agents`, `ipc`, `pty`, `mcp`; dipendono da `project` solo `lib.rs`, `workspaces/commands.rs` (`project::forget_workspace` alla rimozione di un workspace), `automation` (tool MCP e obiettivo dei task, `automation/project.rs`) e `mcp` (schema dei tool) |
 
@@ -829,8 +829,10 @@ partono solo come Bot (`bot:<id>`, `bots/launches.rs`), che porta agente, modell
    poi il predefinito del catalogo dell'agente (`None` = non si passa il modello); le regole allow/deny sono quelle di
    `worker_agents[<agente>]`, preparate dal contratto `WorkerPermissions` *dello stesso agente*
    (`worker_permissions_file`), e il comando viene da `automation_command(agente del task, …)`. Lo stesso contratto
-   riceve anche le cartelle che il worker legge senza conferme (`readable`: la cartella degli allegati del workspace,
-   dal modulo `attachments/`), e ne concede la sola lettura: Claude Code `Read(//<cartella>/**)` tra i consentiti e `Edit(//<cartella>/**)` tra i vietati del file
+   riceve anche le cartelle che il worker legge senza conferme (`readable`). Oggi è vuoto (`TauriHost` passa `&[]`):
+   fino alla 0.31 c'era la cartella degli allegati dell'Agents HUB; la lettura degli allegati della sessione arriva con
+   la chat (fase 4 di [design/piano-ui-essenziale.html](design/piano-ui-essenziale.html)). Per ogni cartella il
+   contratto concede la sola lettura: Claude Code `Read(//<cartella>/**)` tra i consentiti e `Edit(//<cartella>/**)` tra i vietati del file
    `--settings` (forma POSIX `/c/...` su Windows, `/mnt/c/...` in WSL; non `--add-dir`, che consentirebbe anche di
    modificare e carica la configurazione della cartella); OpenCode `external_directory(<cartella>/*)` consentita
    prima e `edit(<cartella>/*)` vietata dopo tutte le regole. Una cartella non esprimibile in modo sicuro (caratteri
@@ -1132,12 +1134,15 @@ testo in memoria, senza I/O. `JsonStore<T>` tiene il dato in memoria come stato 
 [design/piano-ui-essenziale.html](design/piano-ui-essenziale.html)). Chi aggiorna dalla 0.31 non deve trovare errori
 né perdere dati senza saperlo, quindi all'avvio:
 
-- `hub_settings.json`, `threads/*.json` e `connectors.json` si copiano in un backup datato con
-  `store::backup::preserve` e poi si cancellano. L'app non li legge più;
-- la cartella `hub_attachments/` si svuota e si rimuove;
-- la chiave API dell'HUB e i segreti dei connettori si cancellano dal portachiavi (le istanze si leggono da
-  `connectors.json` prima del backup). Il backup non li contiene, perché non stanno su disco. Su Linux passa dal
-  Secret Service: se il servizio manca, l'avvio prosegue con una riga nel log;
+- `hub_settings.json`, `threads/*.json`, `connectors.json` e `connector_state/*.json` si copiano in un backup datato
+  accanto all'originale con `store::backup::preserve` (`<nome>.bak-<AAAAMMGG-OOMMSSmmm>`, al massimo 5 per file) e
+  poi si cancellano. L'app non li legge più; se la copia fallisce l'originale resta e si riprova al prossimo avvio;
+- la cartella `hub_attachments/` si svuota e si rimuove in background (all'avvio si controlla solo che ci sia);
+- in background, la chiave API dell'HUB (sempre) e i segreti dei connettori si cancellano dal portachiavi (le istanze
+  si leggono da `connectors.json` o dai suoi backup; se sono tutti corrotti i segreti dei connettori restano). Il
+  backup non li contiene, perché non stanno su disco. Su Linux passa dal Secret Service: se il servizio manca o è
+  bloccato, l'avvio prosegue con una riga nel log e si riprova al prossimo. Quando riesce (o alla prima
+  installazione) si crea il marcatore vuoto `legacy_secrets_removed` e il portachiavi non si tocca più;
 - la pool dei nomi e le immagini escono da `bots.json` con un passo di migrazione; i Bot restano.
 
 Chi torna alla 0.31 trova l'HUB vuoto: il downgrade resta non supportato.
@@ -1210,7 +1215,10 @@ l'esito di un task concluso (`Host::record_task_outcome`). I tool `get_project` 
 ### `attachments/` — allegati delle sessioni
 
 Salva, elenca e ripulisce i file allegati a una sessione. I file stanno in una cartella dei dati dell'app, mai nella
-repository dell'utente; i worker la leggono senza conferme ma non la modificano (punto 4 dell'avvio dei worker).
+repository dell'utente. Oggi i worker non la leggono: la lettura degli allegati della sessione (senza conferme e
+senza poterli modificare, con il `readable` del punto 4 dell'avvio dei worker) arriva con la chat, nella fase 4. Con
+la chat torna anche il permesso `opener:allow-open-path` su `$APPDATA/attachments/sessions/**`, tolto finché nessuno
+apre gli allegati.
 Modulo neutro, estratto nella 0.32 dagli allegati dell'Agents HUB prima di togliere l'HUB. Il resto dell'HUB
 (canali, thread, segretari, eventi della board nei thread) e i connettori (Fonti come Gmail, Canali di contatto come
 Telegram) non ci sono più: i loro documenti di progetto sono in [archivio/HUB.MD](archivio/HUB.MD) e

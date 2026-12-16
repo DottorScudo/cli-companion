@@ -33,8 +33,8 @@ pub struct TaskQuestion {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub answered_at: Option<i64>,
-    /// Testo della risposta consegnata dall'Agents HUB (fino alla 0.31): resta per i
-    /// task salvati allora. Oggi l'utente risponde nel terminale e il campo e' assente.
+    /// Testo della risposta consegnata dall'app nelle versioni fino alla 0.31: resta
+    /// per i task salvati allora. Oggi l'utente risponde nel terminale e il campo e' assente.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub answer: Option<String>,

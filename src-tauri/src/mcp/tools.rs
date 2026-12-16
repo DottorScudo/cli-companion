@@ -622,10 +622,11 @@ fn ask_user_tool() -> Value {
     )
 }
 
-/// I tool del ruolo. `ask_user` segue `complete_task` per i ruoli a cui la
-/// tabella dei ruoli lo concede. Quelli dietro un interruttore (`Method::gate`)
-/// compaiono solo con l'interruttore acceso in `gates`: i tool del Progetto
-/// chiudono l'elenco della sessione e aggiungono `goal` ai suoi task.
+/// I tool del ruolo. `ask_user` (senza interruttore) segue `complete_task`
+/// per i ruoli a cui la tabella dei ruoli lo concede. Quelli dietro un
+/// interruttore (`Method::gate`) compaiono solo con l'interruttore acceso in
+/// `gates`: i tool del Progetto chiudono l'elenco della sessione e aggiungono
+/// `goal` ai suoi task.
 pub fn tools_for(role: Role, gates: Gates) -> Vec<Value> {
     let mut tools = match role {
         Role::Session => session_tools(),
@@ -633,7 +634,7 @@ pub fn tools_for(role: Role, gates: Gates) -> Vec<Value> {
         Role::Reviewer => reviewer_tools(),
         Role::Planner => planner_tools(),
     };
-    if gates.open(Method::AskUser.gate()) && Method::AskUser.allows(role) {
+    if Method::AskUser.allows(role) {
         let after = tools.iter().position(|t| t["name"] == "complete_task").map_or(0, |i| i + 1);
         tools.insert(after, ask_user_tool());
     }

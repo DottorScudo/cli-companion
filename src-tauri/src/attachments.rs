@@ -17,6 +17,10 @@
 //! l'anteprima, percorso per aprire il file) arrivano con la chat unificata
 //! della fase 4: per questo il modulo e' pubblico nella libreria e i suoi test
 //! ne esercitano tutta l'API. Nato dagli allegati dell'Agents HUB (0.31).
+//! Quando la chat aprira' gli allegati con l'app predefinita va aggiunto in
+//! `capabilities/default.json` il permesso `opener:allow-open-path` sulla sola
+//! cartella delle sessioni (`$APPDATA/attachments/sessions/**`): oggi non c'e',
+//! perche' nessuno lo usa.
 //!
 //! Un file per responsabilita':
 //! - `name`: pulizia dei nomi per Windows (puro);

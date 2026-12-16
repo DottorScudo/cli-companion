@@ -41,10 +41,16 @@ pub fn stage_bytes(root: &Path, id: &str, raw_name: &str, bytes: &[u8]) -> Resul
 }
 
 /// Scrive `source` in `staging/<id>/<name>`. Il limite vale anche per un file
-/// che cresce durante la copia; se qualcosa fallisce la cartella sparisce.
+/// che cresce durante la copia; se qualcosa fallisce la cartella sparisce. Una
+/// cartella `staging/<id>` che esiste gia' (id riusato) si rifiuta senza
+/// toccarla: puo' contenere un allegato valido di un altro caricamento.
 fn stage(root: &Path, id: &str, name: &str, source: impl Read) -> Result<Attachment, String> {
     let dir = layout::staged_dir(root, id)?;
-    fs::create_dir_all(&dir).map_err(|e| format!("impossibile preparare l'allegato: {e}"))?;
+    fs::create_dir_all(layout::staging_dir(root)).map_err(|e| format!("impossibile preparare l'allegato: {e}"))?;
+    fs::create_dir(&dir).map_err(|e| match e.kind() {
+        ErrorKind::AlreadyExists => format!("allegato {id} gia' presente nello staging"),
+        _ => format!("impossibile preparare l'allegato: {e}"),
+    })?;
     let written = write_new(&dir.join(name), source);
     let outcome = match written {
         Ok((size, _)) if size > ATTACHMENT_SIZE_MAX => Err(too_large(name)),
@@ -111,10 +117,17 @@ fn describe_dir(dir: &Path, id: &str) -> Option<Result<Attachment, String>> {
     Some(described)
 }
 
+/// L'unico file della cartella. Un link simbolico non conta (non si seguono:
+/// potrebbe puntare fuori dalla cartella degli allegati).
 fn single_file(dir: &Path) -> Option<PathBuf> {
     let mut entries = fs::read_dir(dir).ok()?;
     let first = entries.next()?.ok()?.path();
-    (entries.next().is_none() && first.is_file()).then_some(first)
+    (entries.next().is_none() && is_plain_file(&first)).then_some(first)
+}
+
+/// `true` se `path` e' un file normale, senza seguire i link simbolici.
+fn is_plain_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_file())
 }
 
 fn read_head(path: &Path) -> std::io::Result<Vec<u8>> {
@@ -284,8 +297,15 @@ fn stale(entries: Vec<(PathBuf, SystemTime)>, cutoff: SystemTime) -> Vec<PathBuf
     entries.into_iter().filter(|(_, modified)| *modified < cutoff).map(|(path, _)| path).collect()
 }
 
-/// I byte di un allegato (per l'anteprima), entro `ATTACHMENT_SIZE_MAX`.
+/// I byte di un allegato (per l'anteprima), entro `ATTACHMENT_SIZE_MAX`. Un
+/// link simbolico non si segue: come un allegato che non c'e'.
 pub fn read(path: &Path) -> Result<Vec<u8>, String> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => return Err(NOT_FOUND.to_string()),
+        Ok(_) => {}
+        Err(e) if e.kind() == ErrorKind::NotFound => return Err(NOT_FOUND.to_string()),
+        Err(e) => return Err(format!("impossibile leggere l'allegato: {e}")),
+    }
     let file = File::open(path).map_err(|e| match e.kind() {
         ErrorKind::NotFound => NOT_FOUND.to_string(),
         _ => format!("impossibile leggere l'allegato: {e}"),
