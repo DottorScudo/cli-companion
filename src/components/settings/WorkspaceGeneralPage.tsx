@@ -25,7 +25,7 @@ function shellPlaceholder(kind: Workspace["kind"]): string {
 
 /** Workspace › Generale: nome, cartella, shell; archivia e rimuovi in fondo. */
 export default function WorkspaceGeneralPage({ workspace }: Props) {
-  const { run } = useWorkspaceOp();
+  const { run } = useWorkspaceOp(workspace.id);
   const [confirming, setConfirming] = useState<Confirming>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

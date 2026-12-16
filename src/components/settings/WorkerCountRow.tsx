@@ -2,7 +2,7 @@ import { Minus, Plus } from "lucide-react";
 import { api } from "../../lib/tauri";
 import type { Workspace } from "../../lib/tauri";
 import { storeBoard } from "../../app/boards";
-import { trackSave } from "../../app/actions/settingsSave";
+import { trackSave, workspaceSaveKey } from "../../app/actions/settingsSave";
 import { SERIAL_WORKERS_TEXT, clampToBounds, effectiveDelivery, isParallel } from "../../lib/board";
 import { useStore } from "../../hooks/useStore";
 import { boardsStore } from "../../stores/boards";
@@ -20,13 +20,18 @@ export default function WorkerCountRow({ workspace }: { workspace: Workspace }) 
   const parallel = isParallel(effectiveDelivery(workspace));
   const limits = board?.limits.max_parallel;
 
-  const change = (n: number) => {
-    if (!board) return;
-    const maxParallel = clampToBounds(n, board.limits.max_parallel);
-    void trackSave("salvataggio dei worker in parallelo", async () => {
-      storeBoard(await api.boardSet(workspace.id, { maxParallel }));
-    });
-  };
+  // Il passo si somma al numero nello store quando tocca a questo salvataggio: due click ravvicinati danno +2.
+  const change = (step: number) =>
+    void trackSave(
+      "salvataggio dei worker in parallelo",
+      async () => {
+        const current = boardsStore.getState().boards[workspace.id];
+        if (!current) return;
+        const maxParallel = clampToBounds(current.max_parallel + step, current.limits.max_parallel);
+        storeBoard(await api.boardSet(workspace.id, { maxParallel }));
+      },
+      workspaceSaveKey(workspace.id),
+    );
 
   return (
     <SettingRow
@@ -43,7 +48,7 @@ export default function WorkerCountRow({ workspace }: { workspace: Workspace }) 
             type="button"
             aria-label="Meno worker"
             disabled={board.max_parallel <= limits.min}
-            onClick={() => change(board.max_parallel - 1)}
+            onClick={() => change(-1)}
             className={stepClass}
           >
             <Minus className="h-3.5 w-3.5" />
@@ -55,7 +60,7 @@ export default function WorkerCountRow({ workspace }: { workspace: Workspace }) 
             type="button"
             aria-label="Più worker"
             disabled={board.max_parallel >= limits.max}
-            onClick={() => change(board.max_parallel + 1)}
+            onClick={() => change(1)}
             className={stepClass}
           >
             <Plus className="h-3.5 w-3.5" />

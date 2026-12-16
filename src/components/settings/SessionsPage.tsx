@@ -6,6 +6,7 @@ import { api } from "../../lib/tauri";
 import type { Launch, Workspace } from "../../lib/tauri";
 import { useStore } from "../../hooks/useStore";
 import { botLaunchesFor, configStore } from "../../stores/config";
+import { workspacesStore } from "../../stores/workspaces";
 import {
   LAUNCH_COMMAND_MAX,
   LAUNCH_NAME_MAX,
@@ -26,7 +27,10 @@ const requiredText = (what: string) => (text: string) => (text.trim() === "" ? `
 
 /** Un avvio personalizzato: nome e comando si salvano all'uscita dal campo; il cestino lo elimina. */
 function LaunchRow({ workspace, launch }: { workspace: Workspace; launch: Launch }) {
-  const { run } = useWorkspaceOp();
+  const { run } = useWorkspaceOp(workspace.id);
+  // Nome e comando si salvano insieme: l'altro campo si rilegge dallo store quando tocca a questo salvataggio,
+  // così una modifica appena fatta all'altro campo non viene sovrascritta.
+  const latest = () => workspacesStore.get(workspace.id)?.launches.find((l) => l.id === launch.id) ?? launch;
   return (
     <div className="flex flex-wrap items-start gap-2 border-b py-3 last:border-b-0">
       <div className="w-44 min-w-0 flex-none">
@@ -35,7 +39,7 @@ function LaunchRow({ workspace, launch }: { workspace: Workspace; launch: Launch
           value={launch.name}
           maxLength={LAUNCH_NAME_MAX}
           validate={requiredText("Il nome")}
-          onCommit={(name) => run(() => api.updateLaunch(workspace.id, launch.id, name, launch.command))}
+          onCommit={(name) => run(() => api.updateLaunch(workspace.id, launch.id, name, latest().command))}
         />
       </div>
       <div className="min-w-[14rem] flex-1">
@@ -45,7 +49,7 @@ function LaunchRow({ workspace, launch }: { workspace: Workspace; launch: Launch
           maxLength={LAUNCH_COMMAND_MAX}
           normalize={sanitizeLaunchCommand}
           validate={requiredText("Il comando")}
-          onCommit={(command) => run(() => api.updateLaunch(workspace.id, launch.id, launch.name, command))}
+          onCommit={(command) => run(() => api.updateLaunch(workspace.id, launch.id, latest().name, command))}
           className="font-mono text-[12px]"
         />
       </div>
@@ -69,7 +73,7 @@ export default function SessionsPage({ workspace }: Props) {
   const bots = useStore(configStore, (s) => botLaunchesFor(s, workspace));
   const shared = useMemo(() => [...builtins, ...bots], [builtins, bots]);
   const globalLaunch = useStore(configStore, (s) => s.globalLaunch);
-  const { run } = useWorkspaceOp();
+  const { run } = useWorkspaceOp(workspace.id);
 
   // Form di aggiunta: è un'azione (“Aggiungi”), non una modifica da salvare.
   const [newName, setNewName] = useState("");

@@ -5,7 +5,7 @@ import { api } from "../../lib/tauri";
 import { errorMessage } from "../../lib/errors";
 import { SettingRow } from "./shared";
 
-/** Generale › Notifiche: prova della notifica, attraverso lo stesso canale degli hook degli agenti. */
+/** Agenti › Avanzate › Notifiche: prova della notifica, attraverso lo stesso canale degli hook degli agenti. */
 export default function NotifyTestRow() {
   const [testing, setTesting] = useState(false);
   const [testLog, setTestLog] = useState<string | null>(null);

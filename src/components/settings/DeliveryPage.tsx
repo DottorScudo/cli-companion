@@ -13,6 +13,7 @@ import {
 } from "../../lib/board";
 import type { Delivery, DeliveryMode, MergeMethod } from "../../lib/board";
 import { cn } from "../../lib/utils";
+import { workspacesStore } from "../../stores/workspaces";
 import { Switch } from "../ui/switch";
 import { SettingRow, rowSelectClass, useWorkspaceOp } from "./shared";
 
@@ -22,12 +23,16 @@ interface Props {
 
 /** Workspace › Consegna: come i worker consegnano il lavoro finito (docs/BOARD.MD), e il Piano. */
 export default function DeliveryPage({ workspace }: Props) {
-  const { run } = useWorkspaceOp();
+  const { run } = useWorkspaceOp(workspace.id);
   const delivery = effectiveDelivery(workspace);
 
-  // Ogni cambio salva subito la consegna intera; il backend la normalizza.
+  // Ogni cambio salva subito la consegna intera; il backend la normalizza. La consegna si rilegge dallo store
+  // quando tocca a questo salvataggio: due cambi ravvicinati non si sovrascrivono.
   const save = (patch: Partial<Delivery>) =>
-    void run(() => api.setDelivery(workspace.id, normalizeDelivery({ ...delivery, ...patch })));
+    void run(() => {
+      const latest = workspacesStore.get(workspace.id) ?? workspace;
+      return api.setDelivery(workspace.id, normalizeDelivery({ ...effectiveDelivery(latest), ...patch }));
+    });
 
   return (
     <div className="flex flex-col">

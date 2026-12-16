@@ -4,6 +4,8 @@ import {
   IDLE_SAVE,
   SAVED_VISIBLE_MS,
   commitOnBlur,
+  reconcileDraft,
+  reconcileField,
   saveFailed,
   saveStarted,
   saveStatusText,
@@ -89,6 +91,54 @@ describe("settingsSave: campi di testo", () => {
     assert.equal(shouldPersist(false, true), false);
     assert.equal(shouldPersist(true, false), false);
     assert.equal(shouldPersist(false, false), false);
+  });
+});
+
+describe("settingsSave: bozza e salvato", () => {
+  it("reconcileField: una bozza non toccata segue il nuovo salvato", () => {
+    assert.equal(reconcileField("a", "a", "b"), "b");
+    assert.equal(reconcileField(true, true, false), false);
+  });
+
+  it("reconcileField: una bozza che si sta scrivendo resta", () => {
+    assert.equal(reconcileField("abcd", "", "abc"), "abcd");
+  });
+
+  it("reconcileField: una bozza già uguale al nuovo salvato lo adotta", () => {
+    assert.equal(reconcileField("abc", "", "abc"), "abc");
+    const saved = ["x"];
+    assert.equal(reconcileField(["x"], [], saved), saved);
+  });
+
+  it("reconcileField: le liste si confrontano per contenuto", () => {
+    const next = ["a", "b"];
+    assert.equal(reconcileField(["a"], ["a"], next), next);
+    const typing = ["a", "c"];
+    assert.equal(reconcileField(typing, ["a"], next), typing);
+  });
+
+  it("reconcileDraft: riallinea solo i campi il cui salvato è cambiato e che non si stanno scrivendo", () => {
+    // Ho salvato il nome ("Nom" → "Nome") e intanto scrivo nel compito: il compito non deve tornare indietro.
+    const prev = { name: "Nom", task: "", kinds: ["a"], enabled: true };
+    const draft = { name: "Nome", task: "Fa cos", kinds: ["a"], enabled: true };
+    const next = { name: "Nome", task: "", kinds: ["a", "b"], enabled: true };
+    assert.deepEqual(reconcileDraft(draft, prev, next), {
+      name: "Nome",
+      task: "Fa cos",
+      kinds: ["a", "b"],
+      enabled: true,
+    });
+  });
+
+  it("reconcileDraft: un salvato cambiato altrove sostituisce una bozza non toccata", () => {
+    const prev = { name: "A", task: "t" };
+    assert.deepEqual(reconcileDraft({ ...prev }, prev, { name: "B", task: "u" }), { name: "B", task: "u" });
+  });
+
+  it("reconcileDraft: senza cambiamenti restituisce la stessa bozza", () => {
+    const saved = { name: "A", task: "t" };
+    const draft = { name: "A", task: "ti" };
+    assert.equal(reconcileDraft(draft, saved, { ...saved }), draft);
   });
 });
 

@@ -99,7 +99,11 @@ export default function SettingsDialog() {
     <Dialog
       open={isOpen}
       onOpenChange={(o) => {
-        if (!o) closeSettings();
+        if (o) return;
+        // I campi di testo salvano all'uscita dal campo e chiudere il dialogo non genera un blur: l'elemento con
+        // il focus esce prima, così la bozza in corso parte a salvare invece di andare persa.
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        closeSettings();
       }}
     >
       <DialogContent

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
   BOT_TASK_MAX,
@@ -12,6 +12,7 @@ import {
 } from "../../../lib/botEditor";
 import type { BotForm, BotFormErrors, TakenNames } from "../../../lib/botEditor";
 import { BOT_NAME_MAX } from "../../../lib/bots";
+import { reconcileDraft } from "../../../lib/settingsSave";
 import type { AgentBot, AgentBotDraft, BotSkillOption, IntegrationInfo } from "../../../lib/tauri";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
@@ -73,8 +74,16 @@ export default function AgentBotEditor({
   const [form, setForm] = useState(saved);
   const [attempted, setAttempted] = useState(false);
 
-  // Il Bot salvato è cambiato davvero (ripristino, modifica altrove): il modulo riparte da lì.
-  useEffect(() => setForm(JSON.parse(savedKey) as BotForm), [savedKey]);
+  // Il Bot salvato è cambiato davvero (un salvataggio è tornato, ripristino, modifica altrove): si riallineano solo
+  // i campi il cui salvato è cambiato e che l'utente non sta modificando, così i caratteri battuti in un altro
+  // campo mentre il salvataggio era in corso non spariscono.
+  const previousSaved = useRef(saved);
+  useEffect(() => {
+    const before = previousSaved.current;
+    const next = JSON.parse(savedKey) as BotForm;
+    previousSaved.current = next;
+    setForm((current) => reconcileDraft(current, before, next));
+  }, [savedKey]);
 
   const general = bot !== null && isGeneralBot(bot);
   const errors = validateBotForm(form, taken);

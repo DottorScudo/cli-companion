@@ -6,9 +6,10 @@ import { useStore } from "../../hooks/useStore";
 import { configStore } from "../../stores/config";
 import HeadroomCard from "./HeadroomCard";
 import IntegrationCard from "./IntegrationCard";
+import NotifyTestRow from "./NotifyTestRow";
 import { Advanced } from "./shared";
 
-/** App › Agenti: un riquadro per agente (attivo, predefinito, ambienti); sotto “Avanzate” Headroom. */
+/** App › Agenti: un riquadro per agente (attivo, predefinito, ambienti); sotto “Avanzate” Headroom e prova notifiche. */
 export default function IntegrationsPage() {
   const integrations = useStore(configStore, (s) => s.integrations);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -34,6 +35,7 @@ export default function IntegrationsPage() {
       ))}
       <Advanced>
         <HeadroomCard />
+        <NotifyTestRow />
       </Advanced>
     </div>
   );

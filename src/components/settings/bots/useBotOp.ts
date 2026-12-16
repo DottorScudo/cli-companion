@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { setBotSettings } from "../../../app/actions/settings";
-import { trackSave } from "../../../app/actions/settingsSave";
+import { BOTS_SAVE_KEY, trackSave } from "../../../app/actions/settingsSave";
 import { errorMessage } from "../../../lib/errors";
 import type { BotSettings } from "../../../lib/tauri";
 
@@ -16,14 +16,18 @@ export function useBotOp() {
   const run = useCallback(async (op: () => Promise<BotSettings>): Promise<boolean> => {
     setError(null);
     setBusy(true);
-    const ok = await trackSave("salvataggio dei ruoli", async () => {
-      try {
-        setBotSettings(await op());
-      } catch (e) {
-        setError(errorMessage(e));
-        throw e;
-      }
-    });
+    const ok = await trackSave(
+      "salvataggio dei ruoli",
+      async () => {
+        try {
+          setBotSettings(await op());
+        } catch (e) {
+          setError(errorMessage(e));
+          throw e;
+        }
+      },
+      BOTS_SAVE_KEY,
+    );
     setBusy(false);
     return ok;
   }, []);

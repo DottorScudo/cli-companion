@@ -10,13 +10,12 @@ import { configStore } from "../../stores/config";
 import { Switch } from "../ui/switch";
 import { SettingRow, rowSelectClass } from "./shared";
 import DefaultLaunchOptions from "./DefaultLaunchOptions";
-import NotifyTestRow from "./NotifyTestRow";
 import UnavailableLaunchNotice from "./UnavailableLaunchNotice";
 
 /** Contratti per cui l'interruttore dei limiti di utilizzo ha senso. */
 const USAGE_CAPABILITIES = ["usage-limits", "session-usage"] as const;
 
-/** App › Generale: avvio predefinito di “Nuova sessione”, notifiche (con la prova) e limiti di utilizzo. */
+/** App › Generale: avvio predefinito di “Nuova sessione” e limiti di utilizzo. */
 export default function GeneralPage() {
   const builtins = useStore(configStore, (s) => s.builtinLaunches);
   const bots = useStore(configStore, (s) => s.botLaunches);
@@ -57,8 +56,6 @@ export default function GeneralPage() {
           <UnavailableLaunchNotice launchId={unavailable} />
         </div>
       )}
-
-      <NotifyTestRow />
 
       {usageApplies && (
         <SettingRow

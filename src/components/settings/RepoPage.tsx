@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -15,7 +15,7 @@ import {
   repoRows,
 } from "../../lib/repoConfig";
 import type { RepoDraft } from "../../lib/repoConfig";
-import { shouldPersist } from "../../lib/settingsSave";
+import { reconcileDraft, shouldPersist } from "../../lib/settingsSave";
 import RepoE2eRun from "./RepoE2eRun";
 import { Advanced, Section, SettingRow, useWorkspaceOp } from "./shared";
 
@@ -41,19 +41,25 @@ interface CardProps {
  * da un campo (o cambi un interruttore), ma solo se la bozza è valida; altrimenti resta il motivo sotto i campi.
  */
 const RepoCard = memo(function RepoCard({ workspaceId, repo, saved, missing, startOpen }: CardProps) {
-  const { run } = useWorkspaceOp();
+  const { run } = useWorkspaceOp(workspaceId);
   const [open, setOpen] = useState(startOpen);
   const [draft, setDraft] = useState<RepoDraft>(() => draftFromConfig(saved));
   const [validation, setValidation] = useState<string | null>(null);
 
-  // La bozza segue la configurazione salvata (altro workspace, salvataggio): per
-  // contenuto, cosi' un salvataggio altrove non azzera le modifiche di questa scheda.
+  // La bozza segue la configurazione salvata (altro workspace, salvataggio): per contenuto, cosi' un salvataggio
+  // altrove non azzera le modifiche di questa scheda. Con lo stesso repository si riallineano solo i campi che non
+  // si stanno scrivendo: un salvataggio che torna non cancella i caratteri battuti in un altro campo.
   const savedKey = JSON.stringify(saved ?? null);
+  const scope = `${workspaceId}/${repo}`;
+  const previous = useRef({ scope, draft: draftFromConfig(saved) });
   useEffect(() => {
-    setDraft(draftFromConfig(saved));
+    const before = previous.current;
+    const next = draftFromConfig(saved);
+    previous.current = { scope, draft: next };
+    setDraft((d) => (scope === before.scope ? reconcileDraft(d, before.draft, next) : next));
     setValidation(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspaceId, repo, savedKey]);
+  }, [scope, savedKey]);
 
   const setField = (key: TextField, value: string) => {
     setDraft((d) => ({ ...d, [key]: value }));

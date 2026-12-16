@@ -58,3 +58,32 @@ export function commitOnBlur(
 export function shouldPersist(valid: boolean, changed: boolean): boolean {
   return valid && changed;
 }
+
+/** Uguali per contenuto (testi, booleani, liste). */
+const sameValue = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Il valore salvato di un campo è passato da `prevSaved` a `nextSaved`: cosa deve mostrare la bozza. Se l'utente non
+ * l'ha toccata (è ancora il vecchio salvato) o è già il nuovo salvato, segue il salvato; altrimenti sta scrivendo e
+ * la bozza resta com'è.
+ */
+export function reconcileField<V>(draft: V, prevSaved: V, nextSaved: V): V {
+  return sameValue(draft, prevSaved) || sameValue(draft, nextSaved) ? nextSaved : draft;
+}
+
+/**
+ * Come `reconcileField`, campo per campo, per la bozza di un modulo: un salvataggio che torna mentre si scrive in
+ * un altro campo riallinea solo i campi non toccati. Senza cambiamenti restituisce la stessa bozza.
+ */
+export function reconcileDraft<T extends object>(draft: T, prevSaved: T, nextSaved: T): T {
+  const merged = { ...draft };
+  let changed = false;
+  for (const key of Object.keys(nextSaved) as (keyof T)[]) {
+    const value = reconcileField(draft[key], prevSaved[key], nextSaved[key]);
+    if (value !== draft[key]) {
+      merged[key] = value;
+      changed = true;
+    }
+  }
+  return changed ? merged : draft;
+}

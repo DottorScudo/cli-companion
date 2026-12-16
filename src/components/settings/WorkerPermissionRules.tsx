@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/tauri";
 import type { AgentProfile, Workspace } from "../../lib/tauri";
+import { reconcileDraft } from "../../lib/settingsSave";
 import { parseWorkerRules, rulesToText } from "../../lib/workerPermission";
 import type { WorkerPermission } from "../../lib/workerPermission";
 import { SettingRow, fieldGridClass } from "./shared";
@@ -25,12 +26,24 @@ interface Props {
  * regole non si applicano. Si salvano quando esci da uno dei due campi, se qualcosa è cambiato.
  */
 export default function WorkerPermissionRules({ workspace, profile, permission, saved, run }: Props) {
-  const [allowDraft, setAllowDraft] = useState("");
-  const [denyDraft, setDenyDraft] = useState("");
+  const savedAllow = rulesToText(saved.allow);
+  const savedDeny = rulesToText(saved.deny);
+  const [drafts, setDrafts] = useState({ allow: savedAllow, deny: savedDeny });
+  const allowDraft = drafts.allow;
+  const denyDraft = drafts.deny;
+  const setAllowDraft = (allow: string) => setDrafts((d) => ({ ...d, allow }));
+  const setDenyDraft = (deny: string) => setDrafts((d) => ({ ...d, deny }));
+
+  // Un'altra coppia workspace/agente riparte dal salvato; con lo stesso, un salvataggio che torna riallinea solo la
+  // bozza che non si sta scrivendo (ogni salvataggio del workspace cambia i riferimenti delle regole).
+  const scope = `${workspace.id}/${profile.agent_id}`;
+  const previous = useRef({ scope, allow: savedAllow, deny: savedDeny });
   useEffect(() => {
-    setAllowDraft(rulesToText(saved.allow));
-    setDenyDraft(rulesToText(saved.deny));
-  }, [workspace.id, profile.agent_id, saved.allow, saved.deny]);
+    const before = previous.current;
+    const next = { allow: savedAllow, deny: savedDeny };
+    previous.current = { scope, ...next };
+    setDrafts((d) => (scope === before.scope ? reconcileDraft(d, before, next) : next));
+  }, [scope, savedAllow, savedDeny]);
 
   const guide = profile.worker_permissions;
 

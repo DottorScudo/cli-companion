@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { Workspace } from "../../lib/tauri";
 import { workspaceUpdated } from "../../app/actions/workspaces";
-import { trackSave } from "../../app/actions/settingsSave";
+import { trackSave, workspaceSaveKey } from "../../app/actions/settingsSave";
 import { LOCAL_ENV_LABEL } from "../../lib/platform";
 import { cn } from "../../lib/utils";
 
@@ -134,12 +134,19 @@ export function Pill({ children, tone }: { children: ReactNode; tone?: "ok" }) {
 
 /**
  * Esegue una modifica al workspace; l'esito (Salvato o errore) va nella conferma unica
- * della pagina e il workspace aggiornato finisce nello store dei workspace.
+ * della pagina e il workspace aggiornato finisce nello store dei workspace. Le modifiche dello stesso workspace
+ * girano una dopo l'altra: `op` parte quando tocca a lui e, se salva un oggetto intero, lo costruisce dal
+ * workspace nello store in quel momento (`workspacesStore.get`), non da quello del render.
  */
-export function useWorkspaceOp() {
+export function useWorkspaceOp(workspaceId: string) {
   const run = useCallback<WorkspaceRun>(
-    (op) => trackSave("salvataggio delle impostazioni del workspace", async () => workspaceUpdated(await op())),
-    [],
+    (op) =>
+      trackSave(
+        "salvataggio delle impostazioni del workspace",
+        async () => workspaceUpdated(await op()),
+        workspaceSaveKey(workspaceId),
+      ),
+    [workspaceId],
   );
   return { run };
 }

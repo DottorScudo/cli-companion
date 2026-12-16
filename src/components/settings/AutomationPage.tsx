@@ -27,7 +27,7 @@ interface Props {
  * i comandi consentiti e vietati sotto “Avanzate”.
  */
 export default function AutomationPage({ workspace }: Props) {
-  const { run } = useWorkspaceOp();
+  const { run } = useWorkspaceOp(workspace.id);
   const integrations = useStore(configStore, (s) => s.integrations);
   const profiles = useStore(configStore, (s) => s.agentProfiles);
   // L'avviso sul bypass è dell'agente che esegue i worker; modello e comandi si mostrano per l'agente scelto
