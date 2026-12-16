@@ -36,15 +36,15 @@ function TerminalGrid() {
         className="absolute inset-[3px]"
         aria-hidden={overlayShown || undefined}
         // `inert` solo come attributo (niente remount): i terminali
-        // nascosti dal Tasks Manager non restano raggiungibili con Tab.
+        // coperti da un'altra vista non restano raggiungibili con Tab.
         ref={inertRef}
       >
         {!visible && (
           <div className="absolute inset-[3px] flex flex-col items-center justify-center gap-3 rounded-[10px] border bg-pane-area p-5">
             <Logo size={40} />
-            <span className="text-[13px] font-medium">Nessun terminale aperto</span>
+            <span className="text-[13px] font-medium">Nessuna sessione aperta</span>
             <span className="text-center text-xs text-muted-foreground">
-              Apri un terminale da un workspace, o con un avvio dal menu ⋯
+              Avvia un agente o una shell con «Nuova sessione», in alto a destra.
             </span>
           </div>
         )}

@@ -1,4 +1,4 @@
-import { ArrowLeft, Plus, Sparkles } from "lucide-react";
+import { Plus, Sparkles } from "lucide-react";
 import type { RefObject } from "react";
 import { Button } from "../ui/button";
 import ManagerSearch from "./ManagerSearch";
@@ -22,26 +22,16 @@ interface Props {
   onQuery: (query: string) => void;
   searchRef: RefObject<HTMLInputElement>;
   busy: boolean;
-  onBackToTerminals: () => void;
   onMaxParallel: (n: number) => void;
   onTogglePause: () => void;
   onNewTask: () => void;
   onOpenIntake: () => void;
 }
 
-/** Barra del Tasks Manager: indietro, titolo, viste, ricerca, worker, pausa, nuovo task, Task Intake. */
+/** Barra della sezione Task: titolo, viste, ricerca, worker, pausa, nuovo task, Task Intake. */
 export default function ManagerHeader(p: Props) {
   return (
     <header className="flex flex-shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b bg-base px-4 py-2.5">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={p.onBackToTerminals}
-        className="h-8 gap-1.5 bg-transparent text-[13px] text-text-secondary"
-      >
-        <ArrowLeft className="!size-3.5" /> Terminali
-      </Button>
       <div className="flex min-w-0 flex-col">
         <h1 className="text-[15px] font-semibold leading-tight">Tasks</h1>
         <span className="truncate text-[11px] text-muted-foreground">

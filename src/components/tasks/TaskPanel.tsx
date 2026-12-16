@@ -1,13 +1,12 @@
 import { useCallback, useId, useMemo, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { AlertTriangle, ListOrdered, Loader2, MessageCircleQuestion, Sparkles, XCircle } from "lucide-react";
-import { useProjectProposals } from "../../hooks/useProject";
+import { useWorkspaceInboxCount } from "../../hooks/useInbox";
 import { useTaskAgents } from "../../hooks/useTaskAgents";
 import { api } from "../../lib/tauri";
 import type { Workspace } from "../../lib/tauri";
 import { runningTasks, taskCounts } from "../../lib/board";
 import type { BoardView, TaskAction } from "../../lib/board";
-import { needsYou } from "../../lib/needsYou";
 import { PANEL_WIDTH_CSS, TASK_TAB_ID } from "../../lib/taskPanelView";
 import type { PanelWidthMode } from "../../lib/taskPanelView";
 import { EXTRA_PANEL_TABS } from "./panelTabRegistry";
@@ -56,7 +55,10 @@ function defaultWidthOf(tabId: string): PanelWidthMode {
 
 const TAB_IDS = [TASK_TAB_ID, ...EXTRA_PANEL_TABS.map((t) => t.id)];
 
-/** Pannello del workspace a tab: Task (serve a te, in corso, in coda trascinabile, fatti) e le tab registrate. */
+/**
+ * Pannello del workspace a tab: Task (riassunto di "In attesa di te", in corso, in coda trascinabile, fatti) e le
+ * tab registrate. Le decisioni si prendono in "In attesa di te": qui c'è solo il riassunto che ci porta.
+ */
 export default function TaskPanel({
   workspace,
   board,
@@ -78,8 +80,7 @@ export default function TaskPanel({
 
   const counts = useMemo(() => taskCounts(board), [board]);
   const running = useMemo(() => (board ? runningTasks(board) : []), [board]);
-  const projectProposals = useProjectProposals(workspace);
-  const needsYouItems = useMemo(() => (board ? needsYou(board, projectProposals) : []), [board, projectProposals]);
+  const waiting = useWorkspaceInboxCount(workspaceId);
   const now = usePanelNow(!collapsed && running.length > 0);
 
   /** Esegue un comando sulla board: la risposta va ad App, un errore resta in linea. */
@@ -101,10 +102,6 @@ export default function TaskPanel({
     await run(() => api.boardSet(workspaceId, { paused: !board.paused }));
     setPausing(false);
   };
-  const retry = useCallback(
-    (taskId: string) => run(() => api.taskAction(workspaceId, taskId, "retry")),
-    [run, workspaceId],
-  );
   const move = useCallback(
     (taskId: string, beforeId: string | null) => {
       void run(() => api.taskMove(workspaceId, taskId, beforeId ?? undefined));
@@ -123,12 +120,12 @@ export default function TaskPanel({
       {
         id: TASK_TAB_ID,
         label: "Task",
-        badge: needsYouItems.length,
-        badgeLabel: `${needsYouItems.length} in attesa di te`,
+        badge: waiting,
+        badgeLabel: `${waiting} in attesa di te`,
       },
       ...EXTRA_PANEL_TABS.map((t) => ({ id: t.id, label: t.label })),
     ],
-    [needsYouItems.length],
+    [waiting],
   );
 
   if (collapsed) {
@@ -230,11 +227,9 @@ export default function TaskPanel({
             workspaceId={workspaceId}
             board={board}
             loadError={loadError}
-            needsYouItems={needsYouItems}
+            waiting={waiting}
             agents={agents}
             now={now}
-            onBoard={onBoard}
-            onRetry={retry}
             onMove={move}
             onTaskAction={taskAction}
             onOpenManager={onOpenManager}

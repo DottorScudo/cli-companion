@@ -185,7 +185,7 @@ pub async fn e2e_last_result(
 }
 
 /// Apre il report JUnit dell'ultima esecuzione E2E del task `task_id` o, senza,
-/// del repository `repo`, con l'applicazione predefinita di Windows.
+/// del repository `repo`, con l'applicazione predefinita del sistema.
 #[tauri::command]
 pub async fn e2e_open_report(
     app: AppHandle,

@@ -87,7 +87,15 @@ function openLaunchTab(ws: Workspace, chosen: Launch | BuiltinLaunch | undefined
   runtimeStore.seed(key);
   // Apertura sincrona: due tab aperti di seguito non prendono lo stesso nome.
   tabsStore.open(
-    { key, workspaceId: ws.id, launchId: chosen?.id, agentId: launchAgentId(chosen), command, startCommand },
+    {
+      key,
+      workspaceId: ws.id,
+      launchId: chosen?.id,
+      agentId: launchAgentId(chosen),
+      command,
+      startCommand,
+      openedAt: Date.now(),
+    },
     config.botSettings.names,
   );
   layoutStore.apply((l) => openTab(l, ws.id, key));
@@ -139,7 +147,7 @@ export async function spawnBotFromMenu(ws: Workspace, entry: BotLaunch): Promise
   showTerminalsOf(ws.id);
   runtimeStore.seed(key);
   // La pool è il solo nome del Bot: `open` aggiunge il suffisso sui doppioni.
-  tabsStore.open(botTabSpec(ws.id, key, entry, launch), [launch.name]);
+  tabsStore.open({ ...botTabSpec(ws.id, key, entry, launch), openedAt: Date.now() }, [launch.name]);
   layoutStore.apply((l) => openTab(l, ws.id, key));
 }
 

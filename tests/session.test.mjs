@@ -5,6 +5,7 @@ import {
   isSafeAgentSessionId,
   isSafeTabId,
   parseSession,
+  rawSessionNav,
   restoreCommand,
   serializeSession,
   unavailableAgentsNotice,
@@ -17,8 +18,6 @@ describe("sessione: serializzazione e lettura", () => {
   it("roundtrip", () => {
     const data = {
       activeWorkspaceId: "w2",
-      activeView: "global",
-      global: { order: ["c", "a"], activeTabId: "a", maximizedTabId: "c" },
       groups: [
         { workspaceId: "w1", order: ["a", "b"], activeTabId: "b", maximizedTabId: "a" },
         { workspaceId: "w2", order: ["c"], activeTabId: "c", maximizedTabId: null },
@@ -85,8 +84,6 @@ describe("sessione: serializzazione e lettura", () => {
   it("ripara gruppi incoerenti: attivo/massimizzato fuori ordine, tab orfani", () => {
     const raw = doc({
       activeWorkspaceId: "w2",
-      activeView: "global",
-      global: { order: ["c", "a"], activeTabId: "a", maximizedTabId: "c" },
       groups: [{ workspaceId: "w1", order: ["a"], activeTabId: "zzz", maximizedTabId: "qqq" }],
       tabs: [tab("a", "w1"), tab("b", "w1"), tab("c", "w2")],
     });
@@ -300,46 +297,82 @@ describe("debounceDelay", () => {
   });
 });
 
-describe("sessione: vista globale", () => {
+describe("sessione: migrazione della vista Globale (fino alla 0.31)", () => {
   const tabs = [tab("a", "w1"), tab("b", "w1"), tab("c", "w2")];
+  const groups = [
+    { workspaceId: "w1", order: ["a", "b"], activeTabId: "b", maximizedTabId: null },
+    { workspaceId: "w2", order: ["c"], activeTabId: "c", maximizedTabId: null },
+  ];
 
-  it("sessione v1 senza campi globali: vista vuota, workspace", () => {
-    const p = parseSession(doc({ tabs }), ["w1", "w2"]);
-    assert.deepEqual(p.global, { order: [], activeTabId: null, maximizedTabId: null });
-    assert.equal(p.activeView, "workspace");
-    assert.equal(p.version, 1);
-  });
-
-  it("scarta tab ignoti, duplicati e non stringa; ripara attivo/massimizzato", () => {
+  it("vista Globale mostrata con tab fissati: si scarta e si riapre l'ultimo workspace attivo", () => {
     const p = parseSession(
       doc({
         tabs,
+        groups,
+        activeWorkspaceId: "w1",
         activeView: "global",
-        global: { order: ["c", "zzz", "c", 5, "a"], activeTabId: "b", maximizedTabId: "qqq" },
+        global: { order: ["c", "a"], activeTabId: "c", maximizedTabId: "a" },
       }),
       ["w1", "w2"],
     );
-    assert.deepEqual(p.global, { order: ["c", "a"], activeTabId: "c", maximizedTabId: null });
-    assert.equal(p.activeView, "global");
-  });
-
-  it("tab di un workspace rimosso esce anche dalla vista globale", () => {
-    const p = parseSession(doc({ tabs, activeView: "global", global: { order: ["c", "a"], activeTabId: "c" } }), [
-      "w1",
-    ]);
-    assert.deepEqual(p.global.order, ["a"]);
-    assert.equal(p.global.activeTabId, "a");
-  });
-
-  it("activeView global senza tab fissati: workspace; valori strani ignorati", () => {
-    assert.equal(
-      parseSession(doc({ tabs, activeView: "global", global: { order: [] } }), ["w1", "w2"]).activeView,
-      "workspace",
+    assert.equal(p.activeWorkspaceId, "w1");
+    assert.equal("activeView" in p, false);
+    assert.equal("global" in p, false);
+    assert.deepEqual(p.groups, groups, "i tab fissati restano nei loro gruppi, senza pin");
+    assert.deepEqual(
+      p.tabs.map((t) => t.tabId),
+      ["a", "b", "c"],
     );
-    assert.equal(parseSession(doc({ tabs, activeView: "boh", global: "x" }), ["w1", "w2"]).activeView, "workspace");
-    assert.equal(parseSession(doc({ tabs, global: [1] }), ["w1", "w2"]).global.order.length, 0);
   });
 
+  it("pin senza vista Globale mostrata: si scartano, il resto resta com'era", () => {
+    const p = parseSession(
+      doc({ tabs, groups, activeWorkspaceId: "w2", activeView: "workspace", global: { order: ["a"] } }),
+      ["w1", "w2"],
+    );
+    assert.equal(p.activeWorkspaceId, "w2");
+    assert.equal("global" in p, false);
+  });
+
+  it("ultimo workspace attivo rimosso: si riapre il primo gruppo rimasto", () => {
+    const p = parseSession(
+      doc({ tabs, groups, activeWorkspaceId: "w2", activeView: "global", global: { order: ["c", "a"] } }),
+      ["w1"],
+    );
+    assert.equal(p.activeWorkspaceId, "w1");
+  });
+
+  it("la sessione salvata di nuovo non contiene più vista Globale né pin", () => {
+    const p = parseSession(doc({ tabs, groups, activeView: "global", global: { order: ["a"] } }), ["w1", "w2"]);
+    const again = JSON.parse(
+      serializeSession({ activeWorkspaceId: p.activeWorkspaceId, groups: p.groups, tabs: p.tabs }),
+    );
+    assert.equal("activeView" in again, false);
+    assert.equal("global" in again, false);
+  });
+});
+
+describe("sessione: navigazione salvata", () => {
+  it("rawSessionNav legge il campo nav anche senza tab", () => {
+    const nav = { view: "inbox", section: "tasks", codeTab: "git", workspaceId: "w1", expanded: ["w1"] };
+    assert.deepEqual(rawSessionNav(doc({ tabs: [], nav })), nav);
+    assert.equal(rawSessionNav(doc({ tabs: [] })), undefined);
+  });
+
+  it("blob illeggibile o di un'altra versione: nessuna navigazione", () => {
+    for (const raw of [null, undefined, "", "non json", JSON.stringify({ version: 2, nav: { view: "home" } })]) {
+      assert.equal(rawSessionNav(raw), undefined, String(raw));
+    }
+  });
+
+  it("la navigazione si serializza con la sessione", () => {
+    const nav = { view: "home", section: "code", codeTab: "files", workspaceId: null, expanded: [] };
+    const raw = serializeSession({ activeWorkspaceId: null, groups: [], tabs: [], nav });
+    assert.deepEqual(rawSessionNav(raw), nav);
+  });
+});
+
+describe("sessione: nome del bot", () => {
   it("legge il nome del bot, lo pulisce e ignora i valori non validi", () => {
     const p = parseSession(
       doc({

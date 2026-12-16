@@ -11,7 +11,6 @@ import {
   dragOver,
   endBusy,
   endDrag,
-  expand,
   rowView,
   setEditingName,
   setError,
@@ -90,18 +89,10 @@ describe("sidebarState: transizioni senza effetto", () => {
     assert.equal(endBusy(INITIAL_SIDEBAR), INITIAL_SIDEBAR);
     assert.equal(endDrag(INITIAL_SIDEBAR), INITIAL_SIDEBAR);
     assert.equal(setError(INITIAL_SIDEBAR, null), INITIAL_SIDEBAR);
-    const e = expand(INITIAL_SIDEBAR, "a");
-    assert.equal(expand(e, "a"), e);
   });
 });
 
 describe("sidebarState: rowView", () => {
-  it("espande una sola riga alla volta", () => {
-    const s = expand(expand(INITIAL_SIDEBAR, "a"), "b");
-    assert.equal(rowView(s, "a").expanded, false);
-    assert.equal(rowView(s, "b").expanded, true);
-  });
-
   it("i flag valgono solo per la riga interessata", () => {
     const s = beginBusy(askRemove(INITIAL_SIDEBAR, "a"), "a");
     assert.deepEqual(rowView(s, "a"), {
@@ -109,7 +100,6 @@ describe("sidebarState: rowView", () => {
       confirming: true,
       archiving: false,
       busy: true,
-      expanded: false,
       dragging: false,
       drop: null,
     });
@@ -132,12 +122,11 @@ describe("sidebarState: archivio", () => {
     const store = createSidebarStore();
     let calls = 0;
     store.subscribe(() => calls++);
-    store.expand("a");
-    store.expand("a");
-    assert.equal(calls, 1);
     store.startEdit("a", "Alfa");
+    store.startEdit("a", "Alfa");
+    assert.equal(calls, 1);
     assert.equal(store.getState().editingName, "Alfa");
     store.endDrag();
-    assert.equal(calls, 2);
+    assert.equal(calls, 1);
   });
 });

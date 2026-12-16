@@ -1,17 +1,14 @@
 import { useCallback } from "react";
 import type { BotLaunch, BuiltinLaunch, Launch, Workspace } from "../../lib/tauri";
-import type { TaskCounts } from "../../lib/board";
 import { shallowEqual } from "../../lib/store";
 import { useStore, useStores } from "../../hooks/useStore";
-import { boardsStore, taskCountsOf } from "../../stores/boards";
-import type { BoardsState } from "../../stores/boards";
 import { configStore, defaultLaunchFor } from "../../stores/config";
 import { layoutStore, viewWorkspaceId } from "../../stores/layout";
+import { navStore } from "../../stores/nav";
 import { sameSidebarTerminals, sidebarTerminals } from "../../stores/selectors";
 import type { SidebarTerminal } from "../../stores/selectors";
 import { runtimeStore } from "../../stores/tabRuntime";
 import { tabsStore } from "../../stores/tabs";
-import { uiStore } from "../../stores/ui";
 import { workspacesStore } from "../../stores/workspaces";
 import { rowView, sidebarStore } from "./sidebarState";
 import type { SidebarState } from "./sidebarState";
@@ -21,21 +18,21 @@ import type { SidebarState } from "./sidebarState";
 // per i cambiamenti delle altre.
 
 const TERMINAL_STORES = [layoutStore, tabsStore, runtimeStore, workspacesStore, configStore] as const;
-const MANAGER_STORES = [layoutStore, uiStore] as const;
+const PLACE_STORES = [layoutStore, navStore] as const;
 
-export type RowTaskCounts = Pick<TaskCounts, "running" | "queued">;
-
-const sameCounts = (a: RowTaskCounts | undefined, b: RowTaskCounts | undefined): boolean =>
-  a?.running === b?.running && a?.queued === b?.queued;
-
-/** Flag di interfaccia della riga (rinomina, conferme, espansione, trascinamento). */
+/** Flag di interfaccia della riga (rinomina, conferme, trascinamento). */
 export function useRowView(id: string) {
   const select = useCallback((s: SidebarState) => rowView(s, id), [id]);
   return useStore(sidebarStore, select, shallowEqual);
 }
 
-/** Terminali del workspace nell'ordine della griglia. */
-export function useRowTerminals(id: string): SidebarTerminal[] {
+/** Il workspace è aperto nell'albero della sidebar. */
+export function useRowExpanded(id: string): boolean {
+  return useStore(navStore, (s) => s.expanded.includes(id));
+}
+
+/** Sessioni dell'utente del workspace (senza i worker), nell'ordine della griglia. */
+export function useRowSessions(id: string): SidebarTerminal[] {
   const compute = useCallback(() => {
     const { builtinLaunches } = configStore.getState();
     return sidebarTerminals(
@@ -45,24 +42,22 @@ export function useRowTerminals(id: string): SidebarTerminal[] {
       runtimeStore.getState(),
       workspacesStore.getState().list,
       builtinLaunches,
-    );
+    ).filter((t) => !t.worker);
   }, [id]);
   return useStores(TERMINAL_STORES, compute, sameSidebarTerminals);
 }
 
-/** Task in corso / in coda del workspace (dal suo `BoardView`). */
-export function useRowTaskCounts(id: string): RowTaskCounts | undefined {
-  const select = useCallback((s: BoardsState) => taskCountsOf(s.boards)[id], [id]);
-  return useStore(boardsStore, select, sameCounts);
-}
-
-/** Il Tasks Manager di questo workspace è mostrato al posto dei terminali. */
-export function useRowManagerShown(id: string): boolean {
-  const compute = useCallback(
-    () => viewWorkspaceId(layoutStore.getState()) === id && uiStore.getState().managerOpen[id] === true,
-    [id],
-  );
-  return useStores(MANAGER_STORES, compute);
+/**
+ * Dove si trova l'utente rispetto a questo workspace: `null` se è altrove, `"sessions"` se ne guarda le
+ * sessioni, `"other"` se è sul workspace ma in un'altra sezione (Task, Codice).
+ */
+export function useRowPlace(id: string): "sessions" | "other" | null {
+  const compute = useCallback(() => {
+    const nav = navStore.getState();
+    if (nav.view !== "workspace" || viewWorkspaceId(layoutStore.getState()) !== id) return null;
+    return nav.section === "sessions" ? "sessions" : "other";
+  }, [id]);
+  return useStores(PLACE_STORES, compute);
 }
 
 /** Avvio predefinito del workspace (proprio, altrimenti globale); undefined = shell vuota. */

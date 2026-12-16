@@ -3,7 +3,6 @@ import DependencyGraph from "./DependencyGraph";
 import KanbanView from "./KanbanView";
 import ListView from "./ListView";
 import ManagerHeader from "./ManagerHeader";
-import ManagerProposals from "./ManagerProposals";
 import NewTaskDialog from "./NewTaskDialog";
 import TaskDetail from "./TaskDetail";
 import { useCommand } from "./useDetailCommand";
@@ -11,12 +10,13 @@ import { useManagerSelection } from "./useManagerSelection";
 import { useManagerNow } from "./useManagerNow";
 import { useManagerPrefs } from "./useManagerPrefs";
 import { useWorkspaceRepos } from "./useWorkspaceRepos";
+import InboxSummaryLink from "../inbox/InboxSummaryLink";
 import { GoalLinksContext } from "../project/goalLinks";
 import ProjectOverview from "../project/ProjectOverview";
 import type { GoalFocus } from "../project/ProjectRoadmap";
 import { useProjectOf } from "../../hooks/useProject";
 import { useTaskAgents } from "../../hooks/useTaskAgents";
-import { clampToBounds, deliveryLabel } from "../../lib/board";
+import { clampToBounds, deliveryLabel, pendingProposals } from "../../lib/board";
 import type { BoardView, Task } from "../../lib/board";
 import { repoOptions } from "../../lib/taskForm";
 import { goalTitle } from "../../lib/project";
@@ -41,9 +41,8 @@ export interface TasksManagerIntent {
 }
 
 /**
- * Props del Tasks Manager (ex Board): copre l'area dei pannelli del workspace
- * (App lo monta sopra la riga pannello Task + griglia, quindi i TerminalView
- * restano montati). Montato solo mentre è aperto, con `key = workspace.id`:
+ * Props del Tasks Manager (ex Board): è la sezione Task del workspace, in pagina
+ * sopra le sessioni (i TerminalView restano montati sotto). Montato solo mentre è aperto, con `key = workspace.id`:
  * lo stato locale (vista, ricerca) nasce a ogni apertura; i filtri della Lista
  * vanno ricordati per workspace in localStorage (con try/catch).
  */
@@ -55,8 +54,6 @@ export interface TasksManagerProps {
   loadError: string | null;
   /** Aggiorna la board in App con la risposta di un comando. */
   onBoard: (board: BoardView) => void;
-  /** "← Terminali": chiude il manager. */
-  onBackToTerminals: () => void;
   /** Torna ai terminali e mette a fuoco il tab del worker. */
   onOpenTerminal: (tabId: string) => void;
   /** Apre un nuovo tab Task Intake nel workspace. */
@@ -73,15 +70,14 @@ export interface TasksManagerProps {
 
 /**
  * Tasks Manager: barra, viste Kanban | Lista | Dipendenze (più Progetto, se il
- * Progetto è acceso nel workspace), proposte pendenti, dettaglio agganciato a
- * destra e dialog "Nuovo task".
+ * Progetto è acceso nel workspace), riassunto delle proposte (si decidono in
+ * "In attesa di te"), dettaglio agganciato a destra e dialog "Nuovo task".
  */
 export default function TasksManager({
   workspace,
   board,
   loadError,
   onBoard,
-  onBackToTerminals,
   onOpenTerminal,
   onOpenIntake,
   onOpenProjectManager,
@@ -172,7 +168,6 @@ export default function TasksManager({
           onQuery={setQuery}
           searchRef={searchRef}
           busy={header.busy}
-          onBackToTerminals={onBackToTerminals}
           onMaxParallel={(n) =>
             board &&
             void header.run(() =>
@@ -199,7 +194,15 @@ export default function TasksManager({
             Coda in pausa: i task in corso finiscono, nessun nuovo task parte.
           </p>
         )}
-        {board && <ManagerProposals workspaceId={workspace.id} board={board} agents={agents} onBoard={onBoard} />}
+        {board && pendingProposals(board) > 0 && (
+          <div className="flex flex-shrink-0 border-b px-4 py-2">
+            <InboxSummaryLink
+              workspaceId={workspace.id}
+              count={pendingProposals(board)}
+              text={(n) => (n === 1 ? "1 proposta da decidere" : `${n} proposte da decidere`)}
+            />
+          </div>
+        )}
 
         <div className="flex min-h-0 flex-1">
           <main className="min-h-0 min-w-0 flex-1 overflow-hidden">

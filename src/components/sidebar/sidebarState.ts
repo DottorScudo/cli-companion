@@ -1,5 +1,6 @@
 // Stato dell'interfaccia della sidebar condiviso tra le righe: rinomina,
-// conferme, operazione in corso, errore, riga espansa e trascinamento. Ogni
+// conferme, operazione in corso, errore e trascinamento (i workspace aperti
+// nell'albero stanno in `stores/nav.ts`, salvati con la sessione). Ogni
 // transizione ritorna lo stesso stato se non cambia nulla; le righe leggono
 // solo la propria fetta (`rowView`).
 
@@ -20,8 +21,6 @@ export interface SidebarState {
   busyId: string | null;
   /** Errore dell'ultima operazione, mostrato nell'intestazione della lista. */
   error: string | null;
-  /** Workspace espanso a card: segue il gruppo attivo, ma si può selezionare anche uno senza terminali. */
-  expandedId: string | null;
   /** Trascinamento per l'ordine: riga trascinata e posizione di rilascio. */
   dragId: string | null;
   dropTarget: DropTarget | null;
@@ -34,7 +33,6 @@ export const INITIAL_SIDEBAR: SidebarState = {
   archivingId: null,
   busyId: null,
   error: null,
-  expandedId: null,
   dragId: null,
   dropTarget: null,
 };
@@ -89,10 +87,6 @@ export function setError(s: SidebarState, error: string | null): SidebarState {
   return patch(s, { error });
 }
 
-export function expand(s: SidebarState, id: string): SidebarState {
-  return patch(s, { expandedId: id });
-}
-
 export function startDrag(s: SidebarState, id: string): SidebarState {
   return patch(s, { dragId: id });
 }
@@ -113,7 +107,6 @@ export interface RowView {
   confirming: boolean;
   archiving: boolean;
   busy: boolean;
-  expanded: boolean;
   dragging: boolean;
   /** Dove disegnare la barra di rilascio sulla riga (mai sulla riga trascinata). */
   drop: DropPosition | null;
@@ -125,7 +118,6 @@ export function rowView(s: SidebarState, id: string): RowView {
     confirming: s.confirmingId === id,
     archiving: s.archivingId === id,
     busy: s.busyId === id,
-    expanded: s.expandedId === id,
     dragging: s.dragId === id,
     drop: s.dragId !== null && s.dragId !== id && s.dropTarget?.id === id ? s.dropTarget.pos : null,
   };
@@ -145,7 +137,7 @@ export function createSidebarStore() {
     beginBusy: (id: string) => store.update((s) => beginBusy(s, id)),
     endBusy: () => store.update(endBusy),
     setError: (error: string | null) => store.update((s) => setError(s, error)),
-    expand: (id: string) => store.update((s) => expand(s, id)),
+
     startDrag: (id: string) => store.update((s) => startDrag(s, id)),
     dragOver: (id: string, pos: DropPosition) => store.update((s) => dragOver(s, id, pos)),
     endDrag: () => store.update(endDrag),

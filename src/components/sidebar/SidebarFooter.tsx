@@ -1,5 +1,4 @@
-import { Gauge, SlidersHorizontal } from "lucide-react";
-import { Button } from "../ui/button";
+import { Gauge, Settings } from "lucide-react";
 import UpdateDot from "../UpdateDot";
 import { useStore } from "../../hooks/useStore";
 import { useHeadroomEnabled } from "../../hooks/useView";
@@ -7,38 +6,44 @@ import { openHeadroomDashboard } from "../../app/actions/headroom";
 import { openSettings } from "../../app/actions/settings";
 import { configStore } from "../../stores/config";
 import { uiStore } from "../../stores/ui";
+import UsageMeters from "./UsageMeters";
+import { ICON_BTN } from "./styles";
 
-/** Piede della sidebar: Impostazioni (con il pallino se c'è un aggiornamento), Headroom e versione. */
+/**
+ * Piede della sidebar: limiti di utilizzo (prima stavano nella barra di stato), poi Impostazioni con il
+ * pallino dell'aggiornamento e la versione, e Headroom se è attivo.
+ */
 export default function SidebarFooter() {
   const updateAvailable = useStore(uiStore, (s) => s.updateAvailable);
   const appVersion = useStore(configStore, (s) => s.appVersion);
   const headroomEnabled = useHeadroomEnabled();
 
   return (
-    <div className="flex items-center gap-2 border-t px-3 py-2.5">
-      <Button
-        variant="ghost"
-        onClick={openSettings}
-        className="h-auto flex-1 justify-start gap-2 px-2 py-[7px] text-[13px] font-normal text-text-secondary hover:text-foreground"
-      >
-        <SlidersHorizontal className="!size-[15px]" />
-        Impostazioni
-        {updateAvailable && <UpdateDot />}
-      </Button>
-      {headroomEnabled && (
-        <Button
+    <div className="flex flex-col gap-2 border-t px-2 pb-2 pt-2.5">
+      <UsageMeters />
+      <div className="flex items-center gap-1">
+        <button
           type="button"
-          variant="ghost"
-          size="icon"
-          onClick={openHeadroomDashboard}
-          aria-label="Headroom"
-          title="Dashboard di Headroom"
-          className="h-8 w-8 flex-shrink-0 text-text-secondary hover:text-foreground"
+          onClick={openSettings}
+          className="flex h-[30px] min-w-0 flex-1 items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] text-text-secondary transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
-          <Gauge className="!size-[15px]" />
-        </Button>
-      )}
-      {appVersion && <span className="font-mono text-[11px] text-faint">v{appVersion}</span>}
+          <Settings className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+          <span className="truncate">Impostazioni</span>
+          {updateAvailable && <UpdateDot />}
+          {appVersion && <span className="ml-auto font-mono text-[11px] text-faint">v{appVersion}</span>}
+        </button>
+        {headroomEnabled && (
+          <button
+            type="button"
+            onClick={openHeadroomDashboard}
+            aria-label="Headroom"
+            title="Dashboard di Headroom"
+            className={`${ICON_BTN} h-[30px] w-[30px]`}
+          >
+            <Gauge />
+          </button>
+        )}
+      </div>
     </div>
   );
 }

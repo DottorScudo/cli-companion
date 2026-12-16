@@ -5,19 +5,30 @@
 import { api } from "../lib/tauri";
 import { report } from "../lib/errors";
 import { buildSessionJson, createSessionSaver, sameSessionDeps, sessionDeps } from "../stores/session";
-import { layoutStore } from "../stores/layout";
+import { layoutStore, viewWorkspaceId } from "../stores/layout";
+import { navStore, toSessionNav } from "../stores/nav";
 import { runtimeStore } from "../stores/tabRuntime";
 import { tabsStore } from "../stores/tabs";
+
+/** Navigazione da salvare: vista, sezione e workspace mostrato. */
+const currentNav = () => toSessionNav(navStore.getState(), viewWorkspaceId(layoutStore.getState()));
 
 /** Il salvatore dell'app: spento finché la sessione non è stata letta con successo. */
 export const sessionSaver = createSessionSaver({
   build: (withTitles) =>
-    buildSessionJson(tabsStore.getState(), runtimeStore.getState(), layoutStore.getState().layout, withTitles),
+    buildSessionJson(
+      tabsStore.getState(),
+      runtimeStore.getState(),
+      layoutStore.getState().layout,
+      withTitles,
+      currentNav(),
+    ),
   save: (json) => api.saveSession(json),
   onError: (e) => report("salvataggio della sessione", e, { notify: true }),
 });
 
-const currentDeps = () => sessionDeps(tabsStore.getState(), runtimeStore.getState(), layoutStore.getState().layout);
+const currentDeps = () =>
+  sessionDeps(tabsStore.getState(), runtimeStore.getState(), layoutStore.getState().layout, currentNav());
 
 /**
  * Avvisa il salvatore a ogni modifica rilevante. Il confronto è sulle
@@ -33,7 +44,7 @@ export function watchSessionChanges(): () => void {
     last = next;
     sessionSaver.changed();
   };
-  const offs = [tabsStore, runtimeStore, layoutStore].map((store) => store.subscribe(check));
+  const offs = [tabsStore, runtimeStore, layoutStore, navStore].map((store) => store.subscribe(check));
   sessionSaver.changed();
   return () => offs.forEach((off) => off());
 }

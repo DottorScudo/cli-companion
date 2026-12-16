@@ -28,6 +28,8 @@ export interface TabEntry {
   automated?: boolean;
   /** Cartella di lavoro del worker. */
   cwd?: string;
+  /** Quando l'utente l'ha aperto (ms, dal chiamante): assente per i ripristinati e i worker. */
+  openedAt?: number;
 }
 
 /** Nell'ordine di creazione, che è l'ordine di render dei `TerminalView` (mai riordinato). */

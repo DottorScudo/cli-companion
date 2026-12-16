@@ -1,4 +1,5 @@
-//! Aprire un percorso, o mostrarlo, in Esplora risorse. E' un comando del backend
+//! Aprire un percorso, o mostrarlo, nel file manager del sistema (Esplora risorse su Windows,
+//! `xdg-open` su Linux: vedi `workspaces::explorer`). E' un comando del backend
 //! (e non il plugin `opener` dal frontend) per non allargare i permessi della
 //! finestra: qui il percorso e' validato e risolto dentro la radice.
 
@@ -8,7 +9,7 @@ use super::root::Root;
 use super::viewable::is_openable_file;
 use crate::platform::Target;
 use crate::validate::is_absolute_like;
-use crate::workspaces::{open_in_explorer, wsl_unc_path};
+use crate::workspaces::{open_in_explorer, reveal_in_explorer, wsl_unc_path};
 
 /// Risposta a un file che non si puo' aprire.
 const NOT_OPENABLE: &str = "questo tipo di file non si apre da qui: mostralo nella cartella";
@@ -60,14 +61,13 @@ fn strip_verbatim(path: &str) -> String {
     }
 }
 
-/// Esegue la richiesta. Esplora risorse esce spesso con errore anche se riesce:
-/// conta solo che parta.
+/// Esegue la richiesta. Il file manager esce spesso con errore anche se riesce:
+/// conta solo che parta. "Mostra" seleziona il file su Windows e apre la cartella che lo
+/// contiene su Linux.
 pub fn launch(request: &OpenRequest) -> Result<(), String> {
     match request.action {
         FilesOpenAction::Open => open_in_explorer(request.path.as_ref()),
-        // `reveal_item_in_dir` seleziona l'elemento con le API della shell: nessun argomento da quotare.
-        FilesOpenAction::Reveal => tauri_plugin_opener::reveal_item_in_dir(&request.path)
-            .map_err(|e| format!("impossibile mostrare il percorso in Esplora risorse: {e}")),
+        FilesOpenAction::Reveal => reveal_in_explorer(std::path::Path::new(&request.path)),
     }
 }
 

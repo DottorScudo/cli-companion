@@ -11,17 +11,17 @@ import {
 } from "../src/stores/config.ts";
 import {
   INITIAL_UI,
-  closeManager,
   closeSettings,
   consumeIntent,
   createUiStore,
   modalOpen,
-  openManager,
   openSettings,
+  requestManager,
   setAddWorkspaceOpen,
   setLocationWorkspace,
   setNotice,
   setOutdatedPlugins,
+  setPaletteOpen,
   setSessionReady,
   setUpdateAvailable,
 } from "../src/stores/ui.ts";
@@ -107,47 +107,42 @@ describe("ui: dialoghi", () => {
   });
 });
 
-describe("ui: Tasks Manager", () => {
-  it("openManager apre il manager del workspace", () => {
-    const s = openManager(INITIAL_UI, "w1");
-    assert.equal(s.managerOpen.w1, true);
-    assert.equal(s.managerIntent, null);
-  });
-
-  it("openManager con richiesta assegna un nonce crescente", () => {
-    const first = openManager(INITIAL_UI, "w1", { taskId: "t1" });
+describe("ui: richieste alla sezione Task", () => {
+  it("una richiesta assegna un nonce crescente", () => {
+    const first = requestManager(INITIAL_UI, { taskId: "t1" });
     assert.deepEqual(first.managerIntent, { taskId: "t1", nonce: 1 });
-    const second = openManager(first, "w1", { newTask: true });
+    const second = requestManager(first, { newTask: true });
     assert.deepEqual(second.managerIntent, { newTask: true, nonce: 2 });
     assert.equal(second.intentNonce, 2);
   });
 
-  it("openManager senza richiesta azzera quella pendente ma non consuma nonce", () => {
-    const withIntent = openManager(INITIAL_UI, "w1", { taskId: "t1" });
-    const s = openManager(withIntent, "w1");
+  it("senza richiesta azzera quella pendente ma non consuma nonce; a vuoto = stesso stato", () => {
+    const withIntent = requestManager(INITIAL_UI, { taskId: "t1" });
+    const s = requestManager(withIntent);
     assert.equal(s.managerIntent, null);
     assert.equal(s.intentNonce, 1);
-  });
-
-  it("openManager su un manager già aperto, senza richiesta = stesso stato", () => {
-    const s = openManager(INITIAL_UI, "w1");
-    assert.equal(openManager(s, "w1"), s);
-    assert.notEqual(openManager(s, "w2"), s);
-  });
-
-  it("closeManager mette false solo se era aperto", () => {
-    const s = openManager(INITIAL_UI, "w1");
-    assert.equal(closeManager(s, "w1").managerOpen.w1, false);
-    assert.equal(closeManager(INITIAL_UI, "w1"), INITIAL_UI);
-    const closed = closeManager(s, "w1");
-    assert.equal(closeManager(closed, "w1"), closed);
+    assert.equal(requestManager(s), s);
   });
 
   it("consumeIntent azzera la richiesta una volta sola", () => {
-    const s = openManager(INITIAL_UI, "w1", { taskId: "t1" });
+    const s = requestManager(INITIAL_UI, { taskId: "t1" });
     const consumed = consumeIntent(s);
     assert.equal(consumed.managerIntent, null);
     assert.equal(consumeIntent(consumed), consumed);
+  });
+});
+
+describe("ui: palette dei comandi", () => {
+  it("si apre e si chiude; stesso valore = stesso stato", () => {
+    assert.equal(setPaletteOpen(INITIAL_UI, false), INITIAL_UI);
+    const open = setPaletteOpen(INITIAL_UI, true);
+    assert.equal(open.paletteOpen, true);
+    assert.equal(setPaletteOpen(open, true), open);
+  });
+
+  it("aperta conta come un dialogo: le scorciatoie globali tacciono", () => {
+    assert.equal(modalOpen(INITIAL_UI), false);
+    assert.equal(modalOpen(setPaletteOpen(INITIAL_UI, true)), true);
   });
 });
 
@@ -157,11 +152,12 @@ describe("createUiStore", () => {
     let calls = 0;
     store.subscribe(() => calls++);
     store.closeSettings();
-    store.closeManager("w1");
+    store.requestManager();
     store.consumeIntent();
     store.setNotice(null);
+    store.setPaletteOpen(false);
     assert.equal(calls, 0);
-    store.openManager("w1", { taskId: "t" });
+    store.requestManager({ taskId: "t" });
     store.consumeIntent();
     assert.equal(calls, 2);
   });

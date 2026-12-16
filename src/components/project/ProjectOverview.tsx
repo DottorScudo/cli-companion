@@ -4,7 +4,7 @@ import ProjectBacklog from "./ProjectBacklog";
 import ProjectDecisions from "./ProjectDecisions";
 import ProjectEmpty from "./ProjectEmpty";
 import ProjectHistory from "./ProjectHistory";
-import ProjectProposalCard from "./ProjectProposalCard";
+import InboxSummaryLink from "../inbox/InboxSummaryLink";
 import ProjectRoadmap from "./ProjectRoadmap";
 import type { GoalFocus } from "./ProjectRoadmap";
 import { loadProject } from "../../app/project";
@@ -84,18 +84,13 @@ export default function ProjectOverview({
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-[1500px] flex-col gap-4 p-4">
-        {view.proposals.length > 0 && (
-          <section aria-label="Proposte del progetto" className="flex flex-col gap-2">
-            <h2 className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-              Proposte del progetto <span className="font-mono">{view.proposals.length}</span>
-            </h2>
-            <div className={SECTIONS_GRID}>
-              {view.proposals.map((p) => (
-                <ProjectProposalCard key={p.id} workspaceId={workspaceId} proposal={p} />
-              ))}
-            </div>
-          </section>
-        )}
+        {/* Le proposte si decidono in "In attesa di te": qui solo il numero. */}
+        <InboxSummaryLink
+          workspaceId={workspaceId}
+          count={view.proposals.length}
+          text={(n) => (n === 1 ? "1 proposta di Piano da decidere" : `${n} proposte di Piano da decidere`)}
+          className="self-start"
+        />
         <div className={SECTIONS_GRID}>
           <ProjectRoadmap roadmap={roadmap} focus={focusGoal} onFocused={onGoalFocused} />
           <ProjectBacklog
