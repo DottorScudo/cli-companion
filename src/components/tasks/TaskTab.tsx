@@ -1,12 +1,11 @@
 import { useMemo, useRef } from "react";
 import { Plus, Sparkles } from "lucide-react";
+import InboxSummaryLink from "../inbox/InboxSummaryLink";
 import { isParallel, queuedTasks, runningTasks, taskCounts } from "../../lib/board";
 import type { BoardView, TaskAction } from "../../lib/board";
-import type { NeedsYouItem } from "../../lib/needsYou";
 import { agentBadge } from "../../lib/taskAgent";
 import type { TaskAgents } from "../../lib/taskAgent";
 import { recentDone, taskSummary } from "../../lib/taskSummary";
-import NeedsYouSection from "./NeedsYouSection";
 import PanelQueue from "./PanelQueue";
 import PanelRecent from "./PanelRecent";
 import PanelRunningCard from "./PanelRunningCard";
@@ -19,13 +18,11 @@ interface TaskTabProps {
   /** Coda corrente; null finche' `board_get` non ha risposto (o e' fallito). */
   board: BoardView | null;
   loadError?: string | null;
-  /** Voci "Serve a te" gia' calcolate dal pannello (servono anche al badge della tab). */
-  needsYouItems: readonly NeedsYouItem[];
+  /** Voci di "In attesa di te" del workspace (anche nel badge della tab): qui solo il riassunto che ci porta. */
+  waiting: number;
   agents: TaskAgents;
   /** Istante corrente per i tempi trascorsi. */
   now: number;
-  onBoard: (board: BoardView) => void;
-  onRetry: (taskId: string) => Promise<void>;
   onMove: (taskId: string, beforeId: string | null) => void;
   onTaskAction: (taskId: string, action: TaskAction) => void;
   onOpenManager: (taskId?: string) => void;
@@ -34,21 +31,21 @@ interface TaskTabProps {
   onFocusTab: (tabId: string) => void;
 }
 
+const waitingText = (n: number) => (n === 1 ? "1 cosa aspetta te" : `${n} cose aspettano te`);
+
 const FOOTER_BUTTON =
   "flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md border border-border-strong text-[13px] transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
 
 const NOTICE = "mx-2.5 mt-2.5 rounded-lg bg-status-running/10 px-2.5 py-2 text-xs text-status-running";
 
-/** Corpo della tab Task: riepilogo, serve a te, in corso, in coda trascinabile, fatti di recente e piede con "Nuovo task". */
+/** Corpo della tab Task: riepilogo, rimando a "In attesa di te", in corso, in coda trascinabile, fatti di recente e piede con "Nuovo task". */
 export default function TaskTab({
   workspaceId,
   board,
   loadError,
-  needsYouItems,
+  waiting,
   agents,
   now,
-  onBoard,
-  onRetry,
   onMove,
   onTaskAction,
   onOpenManager,
@@ -80,7 +77,7 @@ export default function TaskTab({
   };
 
   const parallel = board ? isParallel(board.delivery ?? { mode: "commit", parallel: false }) : false;
-  const hasActive = running.length + queued.length + counts.failed + counts.proposals + needsYouItems.length > 0;
+  const hasActive = running.length + queued.length + counts.failed + counts.proposals + waiting > 0;
 
   return (
     <>
@@ -100,16 +97,9 @@ export default function TaskTab({
               <TaskSummaryBar summary={summary} available={available} onJump={jumpTo} />
             )}
 
-            <NeedsYouSection
-              workspaceId={workspaceId}
-              board={board}
-              items={needsYouItems}
-              agents={agents}
-              onBoard={onBoard}
-              onRetry={onRetry}
-              onOpenManager={onOpenManager}
-              onFocusTab={onFocusTab}
-            />
+            <div data-section="proposals" className="flex flex-col empty:hidden">
+              <InboxSummaryLink workspaceId={workspaceId} count={waiting} text={waitingText} />
+            </div>
 
             {running.length > 0 && (
               <PanelSection

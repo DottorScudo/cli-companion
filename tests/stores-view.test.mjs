@@ -1,41 +1,46 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { managerShown, overlayShown } from "../src/stores/view.ts";
+import { overlayShown, shownView } from "../src/stores/view.ts";
 import { INITIAL_LAYOUT_STATE } from "../src/stores/layout.ts";
-import { INITIAL_UI } from "../src/stores/ui.ts";
+import { INITIAL_NAV } from "../src/stores/nav.ts";
 
-const layoutOf = (activeWorkspaceId, activeView = "workspace", focusedWorkspaceId = null) => ({
-  layout: { ...INITIAL_LAYOUT_STATE.layout, activeWorkspaceId, activeView },
+const layoutOf = (activeWorkspaceId, focusedWorkspaceId = null) => ({
+  layout: { ...INITIAL_LAYOUT_STATE.layout, activeWorkspaceId },
   focusedWorkspaceId,
 });
+const nav = (view, section = "sessions") => ({ ...INITIAL_NAV, view, section });
 
-describe("view: managerShown", () => {
-  const ui = { ...INITIAL_UI, managerOpen: { a: true, b: false } };
-
-  it("segue il workspace mostrato", () => {
-    assert.equal(managerShown(layoutOf("a"), ui), true);
-    assert.equal(managerShown(layoutOf("b"), ui), false);
-    assert.equal(managerShown(layoutOf("c"), ui), false);
+describe("view: shownView", () => {
+  it("Home e In attesa di te valgono sempre", () => {
+    assert.equal(shownView(layoutOf("a"), nav("home")), "home");
+    assert.equal(shownView(layoutOf(null), nav("inbox")), "inbox");
   });
 
-  it("il workspace a fuoco senza gruppo ha la precedenza", () => {
-    assert.equal(managerShown(layoutOf("b", "workspace", "a"), ui), true);
+  it("il workspace mostrato, anche senza gruppo (a fuoco)", () => {
+    assert.equal(shownView(layoutOf("a"), nav("workspace")), "workspace");
+    assert.equal(shownView(layoutOf(null, "b"), nav("workspace")), "workspace");
   });
 
-  it("mai nella vista globale", () => {
-    assert.equal(managerShown(layoutOf("a", "global"), ui), false);
-  });
-
-  it("nessun workspace: niente manager", () => {
-    assert.equal(managerShown(layoutOf(null), ui), false);
+  it("nessun workspace da mostrare: la Home", () => {
+    assert.equal(shownView(layoutOf(null), nav("workspace")), "home");
   });
 });
 
 describe("view: overlayShown", () => {
-  it("solo il Tasks Manager copre i terminali", () => {
-    const ui = { ...INITIAL_UI, managerOpen: { a: true } };
-    assert.equal(overlayShown(layoutOf("a"), ui), true);
-    assert.equal(overlayShown(layoutOf("b"), ui), false);
-    assert.equal(overlayShown(layoutOf("a", "global"), ui), false);
+  it("i terminali sono in vista solo con le Sessioni del workspace aperte", () => {
+    assert.equal(overlayShown(layoutOf("a"), nav("workspace", "sessions")), false);
+    for (const section of ["tasks", "code"]) {
+      assert.equal(overlayShown(layoutOf("a"), nav("workspace", section)), true, section);
+    }
+  });
+
+  it("Home e In attesa di te coprono i terminali", () => {
+    assert.equal(overlayShown(layoutOf("a"), nav("home")), true);
+    assert.equal(overlayShown(layoutOf("a"), nav("inbox")), true);
+  });
+
+  it("senza workspace mostrato non c'è nulla da mettere a fuoco", () => {
+    assert.equal(overlayShown(layoutOf(null), nav("workspace")), true);
+    assert.equal(overlayShown(layoutOf(null, "b"), nav("workspace")), false);
   });
 });

@@ -101,86 +101,84 @@ export function usageLimitsNotices(profiles: Pick<UsageProfileLike, "usage_limit
 }
 
 // ---------------------------------------------------------------------------
-// Barra di stato
+// Limiti in fondo alla sidebar
 // ---------------------------------------------------------------------------
 
-export interface LimitItem {
-  key: "5h" | "7d" | "expired";
-  text: string;
-  /** `muted` per il suggerimento "apri <agente>". */
+/** Un indicatore sottile per agente e finestra (5 ore / settimana), con percentuale e reset. */
+export interface UsageMeter {
+  /** Chiave stabile: coppia (agente, ambiente) e finestra. */
+  key: string;
+  /** "Claude Code · 5 ore"; con più ambienti dello stesso agente anche l'ambiente ("Claude Code WSL · settimana"). */
+  label: string;
+  /** Riempimento della barra, 0–100; `null` = nessuna barra (accesso scaduto). */
+  percent: number | null;
+  /** "45% · 14:20", oppure il suggerimento "apri <agente>". */
+  value: string;
+  /** Colore: normale, ambra da 80%, rosso da 100%; `muted` per il suggerimento. */
   severity: LimitSeverity | "muted";
   title: string;
 }
 
-function windowItem(key: "5h" | "7d", short: string, long: string, w: LimitWindow, now: Date): LimitItem {
+function windowMeter(key: string, name: string, long: string, short: string, w: LimitWindow, now: Date): UsageMeter {
   const pct = Math.round(w.used_percentage);
   const reset = formatReset(w.resets_at, now);
   const full = formatResetFull(w.resets_at);
   return {
     key,
-    text: `${short} ${pct}%${reset ? ` · ${reset}` : ""}`,
+    label: `${name} · ${short}`,
+    percent: Math.max(0, Math.min(100, w.used_percentage)),
+    value: `${pct}%${reset ? ` · ${reset}` : ""}`,
     severity: limitSeverity(w.used_percentage),
-    title: `${long}: ${oneDecimal(w.used_percentage)}% usato${full ? `\nSi azzera il ${full}` : ""}`,
+    title: `${name}, ${long}: ${oneDecimal(w.used_percentage)}% usato${full ? `\nSi azzera il ${full}` : ""}`,
   };
 }
 
-/** Voci da mostrare per la risposta di un ambiente (vuoto = nascosto). */
-export function limitItems(
-  reply: UsageLimitsReply | null | undefined,
-  agentName: string,
-  now: Date = new Date(),
-): LimitItem[] {
-  if (!reply) return [];
+/** Indicatori della risposta di una coppia (agente, ambiente); vuoto = nascosta. */
+function replyMeters(key: string, name: string, agentName: string, reply: UsageLimitsReply, now: Date): UsageMeter[] {
   if (reply.state === "expired") {
     return [
       {
-        key: "expired",
-        text: `5h: apri ${agentName}`,
+        key: `${key}:expired`,
+        label: `${name} · 5 ore`,
+        percent: null,
+        value: `apri ${agentName}`,
         severity: "muted",
         title: reply.message?.trim() || `Accesso scaduto: apri ${agentName} per rinnovarlo.`,
       },
     ];
   }
   if (reply.state !== "ok") return [];
-  const items: LimitItem[] = [];
-  if (reply.five_hour) items.push(windowItem("5h", "5h", "Limite delle 5 ore", reply.five_hour, now));
-  if (reply.seven_day) items.push(windowItem("7d", "sett.", "Limite settimanale", reply.seven_day, now));
-  return items;
+  const meters: UsageMeter[] = [];
+  if (reply.five_hour) meters.push(windowMeter(`${key}:5h`, name, "limite delle 5 ore", "5 ore", reply.five_hour, now));
+  if (reply.seven_day) {
+    meters.push(windowMeter(`${key}:7d`, name, "limite settimanale", "settimana", reply.seven_day, now));
+  }
+  return meters;
 }
 
-export interface LimitGroup {
-  /** Chiave della coppia (agente, ambiente). */
+/**
+ * Indicatori della sidebar, nell'ordine delle coppie (agente, ambiente). Il nome dell'ambiente compare solo
+ * quando lo stesso agente ha i limiti visibili in più ambienti.
+ */
+export interface UsageMeterEntry {
   key: string;
-  /** Prefisso con l'ambiente (e l'agente, se ne compaiono più d'uno), solo se i gruppi sono più d'uno. */
-  prefix: string | null;
-  items: LimitItem[];
+  agentName: string;
+  /** Ambiente (sigla del badge), mostrato solo con più ambienti dello stesso agente. */
+  label: string;
+  reply: UsageLimitsReply | null | undefined;
 }
 
-/** Gruppi per coppia (agente, ambiente); il prefisso c'è solo quando i gruppi non vuoti sono più di uno. */
-export function limitGroups(
-  entries: Array<{
-    key: string;
-    agentName: string;
-    label: string;
-    reply: UsageLimitsReply | null | undefined;
-  }>,
-  now: Date = new Date(),
-): LimitGroup[] {
-  const groups = entries
-    .map((e) => ({ ...e, items: limitItems(e.reply, e.agentName, now) }))
-    .filter((g) => g.items.length > 0);
-  const severalAgents = new Set(groups.map((g) => g.agentName)).size > 1;
-  return groups.map((g) => ({
-    key: g.key,
-    prefix: groups.length > 1 ? (severalAgents ? `${g.agentName} · ${g.label}` : g.label) : null,
-    items: g.items,
-  }));
-}
-
-/** Testo di un gruppo: `WIN 5h 45% · 14:20 │ sett. 2% · 28/10`. */
-export function limitGroupText(group: LimitGroup): string {
-  const body = group.items.map((i) => i.text).join(" │ ");
-  return group.prefix ? `${group.prefix} ${body}` : body;
+export function usageMeters(entries: UsageMeterEntry[], now: Date = new Date()): UsageMeter[] {
+  const visible: Array<UsageMeterEntry & { reply: UsageLimitsReply }> = [];
+  for (const e of entries) {
+    if (e.reply && (e.reply.state === "ok" || e.reply.state === "expired")) visible.push({ ...e, reply: e.reply });
+  }
+  const perAgent = new Map<string, number>();
+  for (const e of visible) perAgent.set(e.agentName, (perAgent.get(e.agentName) ?? 0) + 1);
+  return visible.flatMap((e) => {
+    const name = (perAgent.get(e.agentName) ?? 0) > 1 ? `${e.agentName} ${e.label}` : e.agentName;
+    return replyMeters(e.key, name, e.agentName, e.reply, now);
+  });
 }
 
 // ---------------------------------------------------------------------------

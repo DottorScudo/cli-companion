@@ -2,25 +2,20 @@ import { memo } from "react";
 import { useStore } from "../../hooks/useStore";
 import { useOverlayShown, useViewWorkspaceId } from "../../hooks/useView";
 import { openIntake } from "../../app/actions/tabs";
-import { focusTerminal, openManager, selectWorkspace } from "../../app/actions/view";
+import { focusTerminal, openManager } from "../../app/actions/view";
 import { storeBoard } from "../../app/boards";
-import { GLOBAL_ID } from "../../lib/layout";
 import { boardsStore } from "../../stores/boards";
-import { layoutStore } from "../../stores/layout";
 import { visibleWorkspaces, workspacesStore } from "../../stores/workspaces";
-import GlobalTaskPanel from "../tasks/GlobalTaskPanel";
 import TaskPanel from "../tasks/TaskPanel";
 import { useTaskPanelCollapsed } from "../tasks/useTaskPanelCollapsed";
 import { useInertRef } from "./useInertRef";
 
 /**
- * Pannello Task (a sinistra della griglia): del workspace mostrato, o della
- * vista Globale. Il contenitore resta sempre al suo posto, prima dell'area dei
- * pannelli: cambiare pannello non tocca i terminali.
+ * Pannello Task (a sinistra della griglia) del workspace mostrato; si toglie nella fase 3. Il contenitore
+ * resta sempre al suo posto, prima dell'area dei pannelli: cambiare pannello non tocca i terminali.
  */
 function TaskPanelArea() {
   const viewId = useViewWorkspaceId();
-  const globalActive = useStore(layoutStore, (s) => s.layout.activeView === "global");
   const visible = useStore(workspacesStore, visibleWorkspaces);
   const boards = useStore(boardsStore);
   const overlayShown = useOverlayShown();
@@ -35,14 +30,12 @@ function TaskPanelArea() {
     // stesso margine esterno dei pannelli (6px), e 8px di distanza dalla
     // griglia (2px qui + 6px di margine della griglia).
     <div
-      className={`flex flex-shrink-0 ${
-        panelWorkspace || globalActive ? "bg-pane-area py-[6px] pl-[6px] pr-[2px]" : ""
-      }`}
+      className={`flex flex-shrink-0 ${panelWorkspace ? "bg-pane-area py-[6px] pl-[6px] pr-[2px]" : ""}`}
       aria-hidden={overlayShown || undefined}
-      // Coperto dal Tasks Manager: non raggiungibile con Tab (solo attributo).
+      // Coperto da un'altra vista: non raggiungibile con Tab (solo attributo).
       ref={inertRef}
     >
-      {panelWorkspace ? (
+      {panelWorkspace && (
         <TaskPanel
           key={panelWorkspace.id}
           workspace={panelWorkspace}
@@ -56,16 +49,7 @@ function TaskPanelArea() {
           onNewTask={() => openManager(panelWorkspace.id, { newTask: true })}
           onFocusTab={focusTerminal}
         />
-      ) : globalActive ? (
-        <GlobalTaskPanel
-          workspaces={visible}
-          boards={boards.boards}
-          onOpenWorkspace={selectWorkspace}
-          onFocusTab={focusTerminal}
-          collapsed={taskPanel.isCollapsed(GLOBAL_ID)}
-          onToggleCollapsed={() => taskPanel.toggle(GLOBAL_ID)}
-        />
-      ) : null}
+      )}
     </div>
   );
 }

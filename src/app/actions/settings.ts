@@ -24,6 +24,11 @@ export function openLaunchSettings(ws: Workspace): void {
   uiStore.openSettings("launches", ws.id);
 }
 
+/** Impostazioni del workspace (prima pagina per-workspace). */
+export function openWorkspaceSettings(ws: Pick<Workspace, "id">): void {
+  uiStore.openSettings("launches", ws.id);
+}
+
 export function closeSettings(): void {
   uiStore.closeSettings();
 }

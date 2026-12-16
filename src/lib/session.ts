@@ -58,21 +58,25 @@ export interface SessionGroup {
   maximizedTabId: string | null;
 }
 
-/** Vista globale (tab fissati). Assente nelle sessioni scritte prima della 0.5.1. */
-export interface SessionGlobal {
-  order: string[];
-  activeTabId: string | null;
-  maximizedTabId: string | null;
+/**
+ * Navigazione salvata con la sessione: vista (Home, In attesa di te, workspace), sezione del workspace,
+ * workspace mostrato e workspace aperti nella sidebar. La valida `parseNav` (stores/nav.ts); assente
+ * nelle sessioni scritte prima della 0.32.
+ */
+export interface SessionNav {
+  view: string;
+  section: string;
+  codeTab: string;
+  workspaceId: string | null;
+  expanded: string[];
 }
 
 export interface SessionData {
   version: number;
   activeWorkspaceId: string | null;
-  /** "global" solo se la vista globale ha almeno un tab. */
-  activeView: "workspace" | "global";
   groups: SessionGroup[];
-  global: SessionGlobal;
   tabs: SessionTab[];
+  nav?: SessionNav;
 }
 
 /** Id tab ammesso (stesso insieme di `is_valid_tab_id` in ipc/wire.rs). */
@@ -124,6 +128,11 @@ function parseTab(raw: unknown, workspaceIds: Set<string>): SessionTab | null {
  * valido/duplicato o di un workspace che non esiste piu' vengono scartati; i
  * gruppi si ricostruiscono dai tab sopravvissuti (un tab fuori da ogni
  * `order` viene accodato al gruppo del suo workspace).
+ *
+ * Le sessioni fino alla 0.31 possono avere la vista Globale (`activeView: "global"`, `global` con i tab
+ * fissati): si scarta e si riapre il gruppo dell'ultimo workspace attivo, che `activeWorkspaceId`
+ * conservava anche mentre era mostrata la vista Globale. La navigazione (`nav`) si legge a parte con
+ * `parseNav`, perché vale anche senza tab.
  */
 export function parseSession(raw: string | null | undefined, workspaceIds: Iterable<string>): SessionData | null {
   if (typeof raw !== "string" || raw.trim() === "") return null;
@@ -188,26 +197,19 @@ export function parseSession(raw: string | null | undefined, workspaceIds: Itera
       ? doc.activeWorkspaceId
       : groups[0].workspaceId;
 
-  // Vista globale (campi opzionali: le sessioni v1 precedenti non li hanno,
-  // quindi la versione resta 1). Si tengono solo i tab sopravvissuti.
-  const rawGlobal = isObj(doc.global) ? doc.global : {};
-  const pinned: string[] = [];
-  for (const id of Array.isArray(rawGlobal.order) ? rawGlobal.order : []) {
-    if (typeof id === "string" && byId.has(id) && !pinned.includes(id)) pinned.push(id);
+  // `activeView` e `global` (vista Globale fino alla 0.31) non si leggono: restano i gruppi.
+  return { version: SESSION_VERSION, activeWorkspaceId: active, groups, tabs };
+}
+
+/** Il campo `nav` grezzo del blob salvato (anche senza tab); `undefined` se il blob non è leggibile. */
+export function rawSessionNav(raw: string | null | undefined): unknown {
+  if (typeof raw !== "string" || raw.trim() === "") return undefined;
+  try {
+    const doc: unknown = JSON.parse(raw);
+    return isObj(doc) && doc.version === SESSION_VERSION ? doc.nav : undefined;
+  } catch {
+    return undefined;
   }
-  const global: SessionGlobal = {
-    order: pinned,
-    activeTabId:
-      typeof rawGlobal.activeTabId === "string" && pinned.includes(rawGlobal.activeTabId)
-        ? rawGlobal.activeTabId
-        : (pinned[0] ?? null),
-    maximizedTabId:
-      typeof rawGlobal.maximizedTabId === "string" && pinned.includes(rawGlobal.maximizedTabId)
-        ? rawGlobal.maximizedTabId
-        : null,
-  };
-  const activeView = doc.activeView === "global" && pinned.length > 0 ? "global" : "workspace";
-  return { version: SESSION_VERSION, activeWorkspaceId: active, activeView, groups, global, tabs };
 }
 
 /** Avviso per i tab riaperti come shell perché la loro integrazione non è più abilitata. */

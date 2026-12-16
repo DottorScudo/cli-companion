@@ -12,7 +12,7 @@ import {
   restoreCommand,
   serializeSession,
 } from "../lib/session.ts";
-import type { RestoreProfileLike, SessionData, SessionTab } from "../lib/session.ts";
+import type { RestoreProfileLike, SessionData, SessionNav, SessionTab } from "../lib/session.ts";
 import type { RuntimeState, TabRuntime } from "./tabRuntime.ts";
 import type { TabEntry, TabsState } from "./tabs.ts";
 
@@ -35,20 +35,20 @@ export function toSessionTab(tab: TabEntry, rt: TabRuntime | undefined, withTitl
 /**
  * JSON della sessione. Senza titoli è la chiave di confronto del salvataggio
  * (i titoli cambiano di continuo con lo spinner degli agenti); con i titoli è
- * ciò che si scrive su disco.
+ * ciò che si scrive su disco. `nav` è la navigazione della shell (vista, sezione, workspace mostrato).
  */
 export function buildSessionJson(
   tabs: TabsState,
   runtime: RuntimeState,
   layout: LayoutState,
   withTitles: boolean,
+  nav?: SessionNav,
 ): string {
   return serializeSession({
     activeWorkspaceId: layout.activeWorkspaceId,
-    activeView: layout.activeView,
     groups: layout.groups,
-    global: layout.global,
     tabs: persistable(tabs).map((t) => toSessionTab(t, runtime[t.key], withTitles)),
+    ...(nav ? { nav } : {}),
   });
 }
 
@@ -58,17 +58,24 @@ export interface SessionDeps {
   layout: LayoutState;
   /** Per ogni tab salvabile "chiave:agente:sessione", unite: id che arrivano dagli eventi dell'agente. */
   agents: string;
+  /** Navigazione serializzata (piccola: si confronta come testo). */
+  nav: string;
 }
 
-export function sessionDeps(tabs: TabsState, runtime: RuntimeState, layout: LayoutState): SessionDeps {
+export function sessionDeps(
+  tabs: TabsState,
+  runtime: RuntimeState,
+  layout: LayoutState,
+  nav?: SessionNav,
+): SessionDeps {
   const agents = persistable(tabs)
     .map((t) => `${t.key}:${runtime[t.key]?.agent?.agentId ?? ""}:${runtime[t.key]?.agent?.agentSessionId ?? ""}`)
     .join("\n");
-  return { tabs, layout, agents };
+  return { tabs, layout, agents, nav: nav ? JSON.stringify(nav) : "" };
 }
 
 export function sameSessionDeps(a: SessionDeps, b: SessionDeps): boolean {
-  return Object.is(a.tabs, b.tabs) && Object.is(a.layout, b.layout) && a.agents === b.agents;
+  return Object.is(a.tabs, b.tabs) && Object.is(a.layout, b.layout) && a.agents === b.agents && a.nav === b.nav;
 }
 
 /** Stato volatile di un tab ripristinato: titolo salvato e, se c'era una sessione dell'agente, quella da riprendere. */

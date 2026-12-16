@@ -10,7 +10,6 @@ import {
   paneDragStart,
   paneDrop,
   toggleMaximizePane,
-  togglePinPane,
 } from "../../app/actions/panes";
 import { choosePaneView } from "../../app/actions/chat";
 import { closeTab, handleExit, handleInput, handleStatus, handleTitle } from "../../app/actions/tabs";
@@ -18,7 +17,6 @@ import { registerFlush } from "../../app/lifecycle";
 import { resolveInputOverride, tabAgentId, tabStatus } from "../../lib/agents";
 import { awaitsTerminalAnswer, chatAvailable } from "../../lib/chat";
 import { automationTooltip, isIntakeLaunch } from "../../lib/automation";
-import { GLOBAL_ID } from "../../lib/layout";
 import { usageText, usageTooltip } from "../../lib/usage";
 import { configStore } from "../../stores/config";
 import { layoutStore, samePaneLayout, shownPaneLayouts } from "../../stores/layout";
@@ -95,7 +93,6 @@ function TerminalPane({ tabId }: Props) {
       active={pane?.visible ?? false}
       focused={(pane?.focused ?? false) && !overlayShown}
       label={label}
-      labelPrefix={pane?.groupWorkspaceId === GLOBAL_ID ? workspace?.name : undefined}
       status={status}
       cwd={tab.cwd}
       intake={isIntakeLaunch(tab.launchId, bots)}
@@ -107,12 +104,10 @@ function TerminalPane({ tabId }: Props) {
       onPaneViewChange={choosePaneView}
       automation={automationInfo}
       maximized={pane?.maximized ?? false}
-      pinned={pane?.pinned ?? false}
       dropTarget={dropTarget}
       onActivate={activatePane}
       onClose={closeTab}
       onToggleMaximize={toggleMaximizePane}
-      onTogglePin={togglePinPane}
       onPaneDragStart={paneDragStart}
       onPaneDragOver={paneDragOver}
       onPaneDragLeave={paneDragLeave}

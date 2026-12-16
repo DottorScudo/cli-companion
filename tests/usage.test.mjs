@@ -4,9 +4,7 @@ import {
   formatTokens,
   limitSeverity,
   formatReset,
-  limitItems,
-  limitGroups,
-  limitGroupText,
+  usageMeters,
   usageLimitsNotices,
   usageTargets,
   usageText,
@@ -116,96 +114,68 @@ describe("usage: integrazioni con i limiti", () => {
   });
 });
 
-describe("usage: barra di stato", () => {
+describe("usage: limiti nella sidebar", () => {
   const ok = {
     state: "ok",
     five_hour: { used_percentage: 45, resets_at: iso(2026, 10, 21, 14, 20) },
     seven_day: { used_percentage: 2, resets_at: iso(2026, 10, 28, 9, 0) },
     message: null,
   };
+  const hidden = { state: "unavailable", five_hour: null, seven_day: null, message: "x" };
 
-  it("testo di un ambiente", () => {
-    const [g] = limitGroups([{ key: "a::windows", agentName: "Agente", label: "WIN", reply: ok }], now);
-    assert.equal(g.key, "a::windows");
-    assert.equal(g.prefix, null);
-    assert.equal(limitGroupText(g), "5h 45% · 14:20 │ sett. 2% · 28/10");
+  it("un indicatore per finestra, con percentuale e reset", () => {
+    const meters = usageMeters([{ key: "a::windows", agentName: "Agente", label: "WIN", reply: ok }], now);
     assert.deepEqual(
-      g.items.map((i) => i.severity),
-      ["normal", "normal"],
-    );
-  });
-
-  it("prefisso solo con piu' ambienti visibili", () => {
-    const hidden = { state: "unavailable", five_hour: null, seven_day: null, message: "x" };
-    const two = limitGroups(
+      meters.map((m) => [m.key, m.label, m.value, m.percent, m.severity]),
       [
-        { key: "a::windows", agentName: "Agente", label: "WIN", reply: ok },
-        { key: "a::Ubuntu", agentName: "Agente", label: "Ubuntu", reply: ok },
-        { key: "a::Debian", agentName: "Agente", label: "Debian", reply: hidden },
+        ["a::windows:5h", "Agente · 5 ore", "45% · 14:20", 45, "normal"],
+        ["a::windows:7d", "Agente · settimana", "2% · 28/10", 2, "normal"],
       ],
-      now,
     );
-    assert.deepEqual(
-      two.map((g) => g.prefix),
-      ["WIN", "Ubuntu"],
-    );
-    assert.ok(limitGroupText(two[1]).startsWith("Ubuntu 5h 45%"));
+    assert.match(meters[0].title, /Si azzera il 21\/10\/2026 14:20/);
   });
 
-  it("prefisso con più agenti: nome dell'agente e ambiente", () => {
-    const hidden = { state: "unavailable", five_hour: null, seven_day: null, message: "x" };
-    const groups = limitGroups(
+  it("ambra da 80%, rosso da 100%; la barra non supera il pieno", () => {
+    const reply = {
+      ...ok,
+      five_hour: { used_percentage: 82, resets_at: null },
+      seven_day: { used_percentage: 130, resets_at: null },
+    };
+    const [five, week] = usageMeters([{ key: "a", agentName: "Alfa", label: "WIN", reply }], now);
+    assert.deepEqual([five.severity, five.value], ["warning", "82%"]);
+    assert.deepEqual([week.severity, week.percent], ["critical", 100]);
+  });
+
+  it("l'ambiente compare solo con più ambienti dello stesso agente", () => {
+    const meters = usageMeters(
       [
         { key: "a::windows", agentName: "Alfa", label: "WIN", reply: ok },
-        { key: "b::windows", agentName: "Beta", label: "WIN", reply: ok },
+        { key: "a::Ubuntu", agentName: "Alfa", label: "Ubuntu", reply: { ...ok, seven_day: null } },
+        { key: "b::windows", agentName: "Beta", label: "WIN", reply: { ...ok, seven_day: null } },
         { key: "c::windows", agentName: "Gamma", label: "WIN", reply: hidden },
       ],
       now,
     );
     assert.deepEqual(
-      groups.map((g) => [g.key, g.prefix]),
-      [
-        ["a::windows", "Alfa · WIN"],
-        ["b::windows", "Beta · WIN"],
-      ],
+      meters.map((m) => m.label),
+      ["Alfa WIN · 5 ore", "Alfa WIN · settimana", "Alfa Ubuntu · 5 ore", "Beta · 5 ore"],
     );
-    assert.ok(limitGroupText(groups[0]).startsWith("Alfa · WIN 5h 45%"));
   });
 
-  it("un solo agente visibile: niente nome nel prefisso", () => {
-    const hidden = { state: "unavailable", five_hour: null, seven_day: null, message: "x" };
-    const groups = limitGroups(
-      [
-        { key: "a::windows", agentName: "Alfa", label: "WIN", reply: ok },
-        { key: "a::Ubuntu", agentName: "Alfa", label: "Ubuntu", reply: ok },
-        { key: "b::windows", agentName: "Beta", label: "WIN", reply: hidden },
-      ],
+  it("scaduto: suggerimento muto senza barra; altri stati nascosti", () => {
+    const expired = { state: "expired", five_hour: null, seven_day: null, message: "login" };
+    const [meter] = usageMeters([{ key: "a", agentName: "Alfa", label: "WIN", reply: expired }], now);
+    assert.deepEqual([meter.value, meter.severity, meter.percent, meter.title], ["apri Alfa", "muted", null, "login"]);
+    const [noMessage] = usageMeters(
+      [{ key: "a", agentName: "Alfa", label: "WIN", reply: { ...expired, message: null } }],
       now,
     );
-    assert.deepEqual(
-      groups.map((g) => g.prefix),
-      ["WIN", "Ubuntu"],
-    );
-  });
-
-  it("scaduto: suggerimento muto con il nome dell'agente; altri stati nascosti", () => {
-    const expired = { state: "expired", five_hour: null, seven_day: null, message: "login" };
-    const [item] = limitItems(expired, "Alfa", now);
-    assert.equal(item.text, "5h: apri Alfa");
-    assert.equal(item.severity, "muted");
-    assert.equal(item.title, "login");
-    const noMessage = limitItems({ ...expired, message: null }, "Alfa", now);
-    assert.equal(noMessage[0].title, "Accesso scaduto: apri Alfa per rinnovarlo.");
+    assert.equal(noMessage.title, "Accesso scaduto: apri Alfa per rinnovarlo.");
     for (const state of ["unavailable", "disabled", "unsupported"]) {
-      assert.deepEqual(limitItems({ state, five_hour: null, seven_day: null, message: null }, "Alfa", now), []);
+      const reply = { state, five_hour: null, seven_day: null, message: null };
+      assert.deepEqual(usageMeters([{ key: "a", agentName: "Alfa", label: "WIN", reply }], now), []);
     }
-    assert.deepEqual(limitItems(null, "Alfa", now), []);
-  });
-
-  it("gravita sulla finestra", () => {
-    const items = limitItems({ ...ok, five_hour: { used_percentage: 100, resets_at: null } }, "Alfa", now);
-    assert.equal(items[0].text, "5h 100%");
-    assert.equal(items[0].severity, "critical");
+    assert.deepEqual(usageMeters([{ key: "a", agentName: "Alfa", label: "WIN", reply: null }], now), []);
   });
 });
 

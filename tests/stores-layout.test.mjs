@@ -2,19 +2,15 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   EMPTY_LAYOUT,
-  GLOBAL_ID,
   activePaneId,
   closeTabIn,
   computePaneLayouts,
   focusTab,
   openTab,
   openTabBackground,
-  pinTab,
-  selectGlobal,
   selectGroup,
   setActivePane,
   toggleMaximize,
-  unpinTab,
 } from "../src/lib/layout.ts";
 import {
   INITIAL_LAYOUT_STATE,
@@ -54,14 +50,6 @@ describe("layout store: applyLayout", () => {
     assert.equal(next.focusedWorkspaceId, null);
   });
 
-  it("il focus decade anche se cambia la vista (globale)", () => {
-    const pinned = pinTab(layout(), "c");
-    const s = stateWith(pinned, "w9");
-    const next = applyLayout(s, selectGlobal);
-    assert.equal(next.layout.activeView, "global");
-    assert.equal(next.focusedWorkspaceId, null);
-  });
-
   it("un cambio che non tocca la selezione lascia il focus", () => {
     const s = stateWith(layout(), "w9");
     const next = applyLayout(s, (l) => toggleMaximize(l, "c"));
@@ -92,13 +80,6 @@ describe("layout store: applyLayout", () => {
     const other = applyLayout(stateWith(layout(), "w9"), (l) => openTabBackground(l, "w3", "d"));
     assert.equal(other.focusedWorkspaceId, "w9");
   });
-
-  it("la vista globale rimasta vuota non fa decadere il focus", () => {
-    const s = stateWith(selectGlobal(pinTab(layout(), "c")), "w9");
-    const next = applyLayout(s, (l) => unpinTab(l, "c"));
-    assert.equal(next.layout.activeView, "workspace");
-    assert.equal(next.focusedWorkspaceId, "w9");
-  });
 });
 
 describe("layout store: layout mostrato", () => {
@@ -116,12 +97,6 @@ describe("layout store: layout mostrato", () => {
     assert.ok(Object.values(panes).every((p) => !p.visible && !p.focused));
     assert.equal(shownLayout(s).activeWorkspaceId, "w9");
     assert.equal(activePaneId(shownLayout(s)), null);
-  });
-
-  it("focus senza gruppo vince anche sulla vista globale", () => {
-    const s = stateWith(selectGlobal(pinTab(layout(), "c")), "w9");
-    assert.equal(shownLayout(s).activeView, "workspace");
-    assert.ok(Object.values(shownPaneLayouts(s)).every((p) => !p.visible));
   });
 
   it("gruppo nato in secondo piano nel workspace a fuoco: si vedono i suoi pannelli", () => {
@@ -162,12 +137,10 @@ describe("layout store: focus e vista mostrata", () => {
     assert.equal(focusWorkspace(focused, "w1"), focused);
   });
 
-  it("viewWorkspaceId: il focus vince, poi il gruppo attivo, null con la vista globale", () => {
-    const l = pinTab(layout(), "c");
+  it("viewWorkspaceId: il focus vince, poi il gruppo attivo", () => {
+    const l = layout();
     assert.equal(viewWorkspaceId(stateWith(l)), "w2");
     assert.equal(viewWorkspaceId(stateWith(l, "w9")), "w9");
-    assert.equal(viewWorkspaceId(stateWith(selectGlobal(l))), null);
-    assert.equal(viewWorkspaceId(stateWith(selectGlobal(l), "w9")), "w9");
     assert.equal(viewWorkspaceId(INITIAL_LAYOUT_STATE), null);
   });
 
@@ -222,8 +195,8 @@ describe("samePaneLayout", () => {
       { visible: !a.visible },
       { focused: !a.focused },
       { maximized: !a.maximized },
-      { pinned: !a.pinned },
-      { groupWorkspaceId: GLOBAL_ID },
+      { groupWorkspaceId: "w9" },
+
       { rect: null },
       { rect: { ...a.rect, left: a.rect.left + 1 } },
       { rect: { ...a.rect, top: a.rect.top + 1 } },

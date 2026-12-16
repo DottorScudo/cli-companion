@@ -44,8 +44,6 @@ interface Props {
   labelPrefix?: string;
   status: TabStatus;
   maximized: boolean;
-  /** Fissato nella vista globale. */
-  pinned: boolean;
   /** Evidenzia il pannello come bersaglio di un trascinamento. */
   dropTarget: boolean;
   // Callback stabili (funzioni di modulo, le stesse per tutti i tab): ricevono il
@@ -53,7 +51,6 @@ interface Props {
   onActivate: (tabId: string) => void;
   onClose: (tabId: string) => void;
   onToggleMaximize: (tabId: string) => void;
-  onTogglePin: (tabId: string) => void;
   onPaneDragStart: (tabId: string) => void;
   onPaneDragOver: (tabId: string) => void;
   onPaneDragLeave: (tabId: string) => void;
@@ -106,12 +103,10 @@ function TerminalView({
   labelPrefix,
   status: paneStatus,
   maximized,
-  pinned,
   dropTarget,
   onActivate,
   onClose,
   onToggleMaximize,
-  onTogglePin,
   onPaneDragStart,
   onPaneDragOver,
   onPaneDragLeave,
@@ -552,8 +547,6 @@ function TerminalView({
           branch={branch}
           view={switcher}
           maximized={maximized}
-          pinned={pinned}
-          onTogglePin={() => onTogglePin(tabId)}
           onToggleMaximize={() => onToggleMaximize(tabId)}
           onClose={() => onClose(tabId)}
           onDragStart={(e) => {

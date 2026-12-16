@@ -16,7 +16,7 @@ function useCaptureShortcut(handler: (e: KeyboardEvent) => void): void {
   }, [handler]);
 }
 
-/** Ctrl+Maiusc+B: apre/chiude il Tasks Manager del workspace attivo (non nella vista Globale). */
+/** Ctrl+Maiusc+B: apre la sezione Task del workspace mostrato, o torna alle sue Sessioni. */
 function onToggleManagerKey(e: KeyboardEvent): void {
   if (!isChord(e, "b")) return;
   // Con un dialogo aperto la scorciatoia non fa nulla.
@@ -35,7 +35,7 @@ function onToggleMaximizeKey(e: KeyboardEvent): void {
   toggleMaximizeActivePane();
 }
 
-/** Scorciatoie globali: Ctrl+Maiusc+B (Tasks Manager) e +M (massimizza). */
+/** Scorciatoie globali di sempre: Ctrl+Maiusc+B (sezione Task) e +M (massimizza). */
 export function useShortcuts(): void {
   useCaptureShortcut(onToggleManagerKey);
   useCaptureShortcut(onToggleMaximizeKey);

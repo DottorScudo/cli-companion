@@ -60,7 +60,9 @@ describe("buildSessionJson", () => {
     const doc = parse(buildSessionJson(tabs, runtime, layout, true));
     assert.equal(doc.version, 1);
     assert.equal(doc.activeWorkspaceId, layout.activeWorkspaceId);
-    assert.equal(doc.activeView, "workspace");
+    assert.equal("activeView" in doc, false, "niente vista Globale");
+    assert.equal("global" in doc, false, "niente pin");
+    assert.equal("nav" in doc, false, "senza navigazione non si scrive");
     assert.deepEqual(doc.groups, layout.groups);
     assert.deepEqual(doc.tabs[0], {
       tabId: "a",
@@ -158,6 +160,22 @@ describe("sessionDeps / sameSessionDeps", () => {
     assert.ok(!sameSessionDeps(base, sessionDeps([...tabs], runtime, layout)));
     assert.ok(!sameSessionDeps(base, sessionDeps(tabs, runtime, { ...layout })));
   });
+
+  it("cambiano con la navigazione, non con una sua copia uguale", () => {
+    const nav = { view: "workspace", section: "sessions", codeTab: "git", workspaceId: "w1", expanded: ["w1"] };
+    const base = sessionDeps(tabs, runtime, layout, nav);
+    assert.ok(sameSessionDeps(base, sessionDeps(tabs, runtime, layout, { ...nav, expanded: ["w1"] })));
+    assert.ok(!sameSessionDeps(base, sessionDeps(tabs, runtime, layout, { ...nav, view: "home" })));
+    assert.ok(!sameSessionDeps(base, sessionDeps(tabs, runtime, layout)));
+  });
+});
+
+describe("buildSessionJson: navigazione", () => {
+  it("scrive la navigazione data", () => {
+    const nav = { view: "inbox", section: "code", codeTab: "files", workspaceId: "w2", expanded: ["w1", "w2"] };
+    const doc = JSON.parse(buildSessionJson([], {}, EMPTY_LAYOUT, true, nav));
+    assert.deepEqual(doc.nav, nav);
+  });
 });
 
 describe("restoredTabs", () => {
@@ -167,11 +185,9 @@ describe("restoredTabs", () => {
   const dataOf = (tabs, groups) => ({
     version: 1,
     activeWorkspaceId: "w1",
-    activeView: "workspace",
     groups: groups ?? [
       { workspaceId: "w1", order: tabs.map((t) => t.tabId), activeTabId: tabs[0].tabId, maximizedTabId: null },
     ],
-    global: { order: [], activeTabId: null, maximizedTabId: null },
     tabs,
   });
 
@@ -299,7 +315,6 @@ describe("mergeRestoredLayout", () => {
     assert.deepEqual(w1.order, ["t1", "t2", "wk"]);
     assert.equal(w1.activeTabId, "t1", "la selezione ripristinata non cambia");
     assert.equal(merged.activeWorkspaceId, restored().activeWorkspaceId);
-    assert.equal(merged.activeView, "workspace");
   });
 
   it("un worker di un workspace senza gruppo ripristinato ne crea uno in coda, senza prendere la selezione", () => {
@@ -313,7 +328,7 @@ describe("mergeRestoredLayout", () => {
     assert.equal(merged.activeWorkspaceId, r.activeWorkspaceId);
   });
 
-  it("un tab già nel layout ripristinato non si duplica e non si tocca la vista globale", () => {
+  it("un tab già nel layout ripristinato non si duplica", () => {
     const r = restored();
     const merged = mergeRestoredLayout(r, openTab(EMPTY_LAYOUT, "w1", "t1"));
     assert.equal(merged, r);

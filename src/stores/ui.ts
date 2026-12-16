@@ -1,5 +1,5 @@
-// Stato dell'interfaccia: dialoghi, Tasks Manager, avviso della sidebar e
-// flag di avvio. Ogni transizione ritorna lo stesso stato se non cambia nulla.
+// Stato dell'interfaccia: dialoghi (palette dei comandi compresa), richieste
+// alla sezione Task, avviso della sidebar e flag di avvio. Ogni transizione ritorna lo stesso stato se non cambia nulla.
 
 import { createStore } from "../lib/store.ts";
 import type { OutdatedPlugin } from "../lib/tauri.ts";
@@ -18,9 +18,9 @@ export interface UiState {
   /** Workspace di cui si sta cambiando la cartella (dialogo "Cambia cartella"); `null` = chiuso. */
   locationWorkspaceId: string | null;
   settings: SettingsState;
-  /** Modalità per workspace: true = si mostra il Tasks Manager al posto dei terminali. */
-  managerOpen: Readonly<Record<string, boolean>>;
-  /** Richiesta di apertura dal pannello Task (dettaglio di un task / "Nuovo task"). */
+  /** Palette dei comandi aperta. */
+  paletteOpen: boolean;
+  /** Richiesta alla sezione Task (dettaglio di un task / "Nuovo task"). */
   managerIntent: TasksManagerIntent | null;
   /** Ultimo `nonce` assegnato a una richiesta. */
   intentNonce: number;
@@ -38,7 +38,7 @@ export const INITIAL_UI: UiState = {
   addWorkspaceOpen: false,
   locationWorkspaceId: null,
   settings: { open: false, tab: DEFAULT_SETTINGS_TAB },
-  managerOpen: {},
+  paletteOpen: false,
   managerIntent: null,
   intentNonce: 0,
   notice: null,
@@ -49,7 +49,7 @@ export const INITIAL_UI: UiState = {
 
 /** Un dialogo è aperto: le scorciatoie globali non fanno nulla. */
 export function modalOpen(s: UiState): boolean {
-  return s.settings.open || s.addWorkspaceOpen || s.locationWorkspaceId !== null;
+  return s.settings.open || s.addWorkspaceOpen || s.locationWorkspaceId !== null || s.paletteOpen;
 }
 
 export function setAddWorkspaceOpen(s: UiState, open: boolean): UiState {
@@ -74,23 +74,17 @@ export function closeSettings(s: UiState): UiState {
 }
 
 /**
- * Apre il Tasks Manager di un workspace, con un'eventuale richiesta (nuovo
- * `nonce`: serve a riarmare l'effetto del manager). Senza richiesta azzera quella pendente.
+ * Richiesta alla sezione Task (dettaglio di un task, "Nuovo task"), con un nuovo `nonce`: serve a
+ * riarmare l'effetto della sezione anche se è già aperta. Senza richiesta azzera quella pendente.
  */
-export function openManager(s: UiState, id: string, intent?: Omit<TasksManagerIntent, "nonce">): UiState {
-  if (s.managerOpen[id] === true && !intent && s.managerIntent === null) return s;
-  const nonce = intent ? s.intentNonce + 1 : s.intentNonce;
-  return {
-    ...s,
-    managerOpen: { ...s.managerOpen, [id]: true },
-    managerIntent: intent ? { ...intent, nonce } : null,
-    intentNonce: nonce,
-  };
+export function requestManager(s: UiState, intent?: Omit<TasksManagerIntent, "nonce">): UiState {
+  if (!intent) return s.managerIntent === null ? s : { ...s, managerIntent: null };
+  const nonce = s.intentNonce + 1;
+  return { ...s, managerIntent: { ...intent, nonce }, intentNonce: nonce };
 }
 
-/** Chiude il Tasks Manager di un workspace (torna ai suoi terminali). */
-export function closeManager(s: UiState, id: string): UiState {
-  return s.managerOpen[id] ? { ...s, managerOpen: { ...s.managerOpen, [id]: false } } : s;
+export function setPaletteOpen(s: UiState, open: boolean): UiState {
+  return s.paletteOpen === open ? s : { ...s, paletteOpen: open };
 }
 
 /** La richiesta di apertura vale una volta: il manager l'ha letta, poi si azzera. */
@@ -122,9 +116,8 @@ export function createUiStore() {
     setLocationWorkspace: (id: string | null) => store.update((s) => setLocationWorkspace(s, id)),
     openSettings: (tab: SettingsTab, workspaceId?: string) => store.update((s) => openSettings(s, tab, workspaceId)),
     closeSettings: () => store.update(closeSettings),
-    openManager: (id: string, intent?: Omit<TasksManagerIntent, "nonce">) =>
-      store.update((s) => openManager(s, id, intent)),
-    closeManager: (id: string) => store.update((s) => closeManager(s, id)),
+    requestManager: (intent?: Omit<TasksManagerIntent, "nonce">) => store.update((s) => requestManager(s, intent)),
+    setPaletteOpen: (open: boolean) => store.update((s) => setPaletteOpen(s, open)),
     consumeIntent: () => store.update(consumeIntent),
     setNotice: (text: string | null) => store.update((s) => setNotice(s, text)),
     setUpdateAvailable: (available: boolean) => store.update((s) => setUpdateAvailable(s, available)),

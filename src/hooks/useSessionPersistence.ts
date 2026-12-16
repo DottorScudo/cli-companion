@@ -4,12 +4,14 @@ import { appWindow } from "../lib/appWindow";
 import { report } from "../lib/errors";
 import { startSubscription } from "../lib/subscription";
 import { noticeStore } from "../lib/notices";
-import { parseSession, unavailableAgentsNotice } from "../lib/session";
+import { parseSession, rawSessionNav, unavailableAgentsNotice } from "../lib/session";
+import { selectWorkspace } from "../app/actions/view";
 import { stageBotRestoreEnvs, stageBuiltinRestoreEnvs } from "../app/botRestore";
 import { flushBeforeExit } from "../app/lifecycle";
 import { sessionSaver, watchSessionChanges } from "../app/sessionSaver";
 import { configStore } from "../stores/config";
 import { layoutStore } from "../stores/layout";
+import { navStore, parseNav } from "../stores/nav";
 import { mergeRestoredLayout, restoredTabs } from "../stores/session";
 import { runtimeStore } from "../stores/tabRuntime";
 import { tabsStore } from "../stores/tabs";
@@ -59,14 +61,14 @@ async function restoreSession(): Promise<void> {
       noticeStore.push({ key: "session:headroom", level: "warning", text: headroomWarning });
     }
     tabsStore.merge(restored.tabs);
-    const restoredLayout = {
-      groups: data.groups,
-      activeWorkspaceId: data.activeWorkspaceId,
-      global: data.global,
-      activeView: data.activeView,
-    };
+    const restoredLayout = { groups: data.groups, activeWorkspaceId: data.activeWorkspaceId };
     layoutStore.apply((current) => mergeRestoredLayout(restoredLayout, current));
   }
+  // Navigazione (vista, sezione, workspace mostrato e aperti nella sidebar): vale anche senza tab.
+  const restoredNav = parseNav(rawSessionNav(raw), workspaceIds);
+  navStore.set(restoredNav.nav);
+  if (restoredNav.workspaceId !== null) selectWorkspace(restoredNav.workspaceId);
+
   // Via lo scrollback dei tab che non esistono più (solo se la lettura è riuscita).
   if (loaded) {
     void api

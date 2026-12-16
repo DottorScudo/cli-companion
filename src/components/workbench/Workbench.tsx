@@ -1,10 +1,9 @@
 import { useEffect } from "react";
 import { useOverlayShown } from "../../hooks/useView";
-import ManagerOverlay from "./ManagerOverlay";
 import TaskPanelArea from "./TaskPanelArea";
 import TerminalGrid from "./TerminalGrid";
 
-/** Il Tasks Manager copre i terminali: nessuno deve tenere il focus della tastiera. */
+/** Un'altra vista copre i terminali: nessuno deve tenere il focus della tastiera. */
 function useBlurTerminalsUnder(overlayShown: boolean): void {
   useEffect(() => {
     if (!overlayShown) return;
@@ -13,15 +12,17 @@ function useBlurTerminalsUnder(overlayShown: boolean): void {
   }, [overlayShown]);
 }
 
-/** Area di lavoro: pannello Task a sinistra, area dei pannelli e, sopra, il Tasks Manager. */
+/**
+ * Sezione Sessioni: pannello Task a sinistra e area dei pannelli. Resta sempre montata (i terminali non si
+ * smontano mai): le altre viste la coprono senza toccarla.
+ */
 export default function Workbench() {
   useBlurTerminalsUnder(useOverlayShown());
 
   return (
-    <div className="relative flex min-w-0 flex-1">
+    <div className="relative flex min-h-0 min-w-0 flex-1">
       <TaskPanelArea />
       <TerminalGrid />
-      <ManagerOverlay />
     </div>
   );
 }
