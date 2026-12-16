@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { ArrowUpToLine, ExternalLink } from "lucide-react";
 import { ACTION_LABELS } from "../../lib/board";
 import { globalHoldLabel } from "../../lib/globalQueue";
+import { QUEUE_SHIFT_SHORTCUTS } from "../../lib/globalQueueKeys";
 import type { GlobalQueueEntry } from "../../lib/globalQueue";
 import type { Workspace } from "../../lib/tauri";
 import { cn } from "@/lib/utils";
@@ -21,8 +22,8 @@ const QUICK_BUTTON =
   "flex h-6 w-6 items-center justify-center rounded text-text-secondary hover:bg-border hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
 
 /**
- * Contenuto di una riga della coda globale (maniglia e drag stanno in `GlobalQueue`): numero, progetto, titolo
- * con cosa aspetta e, al passaggio del mouse o col focus, le azioni rapide in cima / apri.
+ * Contenuto di una riga della coda globale (maniglia, drag e tastiera stanno in `GlobalQueue`): numero,
+ * progetto, titolo con cosa aspetta e, al passaggio del mouse o col focus, le azioni rapide in cima / apri.
  */
 export default function GlobalQueueRow({ entry, index, canMoveToTop, onOpen, onToTop }: GlobalQueueRowProps) {
   const { task, workspace } = entry;
@@ -44,6 +45,7 @@ export default function GlobalQueueRow({ entry, index, canMoveToTop, onOpen, onT
       <button
         type="button"
         onClick={onOpen}
+        aria-keyshortcuts={standby ? undefined : QUEUE_SHIFT_SHORTCUTS}
         title={[task.title, workspace.name, hold].filter(Boolean).join("\n")}
         className="flex min-w-0 flex-1 flex-col gap-0.5 rounded text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       >

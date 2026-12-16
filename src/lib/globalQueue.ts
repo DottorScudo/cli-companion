@@ -1,10 +1,11 @@
 // Coda globale (docs/BOARD.MD, "Coda globale"): con la modalità Globale i task
 // in coda e in stand-by di tutti i progetti formano una lista sola, ordinata per
-// rango (`rank`), che l'utente riordina trascinando. Funzioni pure a zero
+// rango (`rank`), che l'utente riordina trascinando o con Alt+↑/↓. Funzioni pure a zero
 // dipendenze di UI, importabili anche dai test `node --test`.
 
 import { queueHoldLabel } from "./board.ts";
 import type { BoardView, Task } from "./board.ts";
+import type { ShiftStep } from "./layout.ts";
 
 /** Un task fuori dalla sua board: gli id dei task sono unici solo dentro una board. */
 export interface TaskRef {
@@ -74,6 +75,37 @@ export function globalMoveBefore<W extends { id: string }>(
   const current = nextQueued(from + 1);
   if (target === current) return undefined;
   return target ? refOf(target) : null;
+}
+
+/**
+ * Il `before` per spostare `key` di un posto fra i task in coda (-1 su, 1 giù), con le regole del drag
+ * (`globalMoveBefore`): gli stand-by si saltano. `undefined` = nessuno spostamento (estremo, riga sconosciuta
+ * o non in coda).
+ */
+export function globalShiftBefore<W extends { id: string }>(
+  entries: readonly GlobalQueueEntry<W>[],
+  key: string,
+  step: ShiftStep,
+): TaskRef | null | undefined {
+  const from = entries.findIndex((e) => entryKey(e) === key);
+  if (from < 0) return undefined;
+  let other = from + step;
+  while (entries[other] && entries[other].task.status !== "queued") other += step;
+  if (!entries[other]) return undefined;
+  // Su: nello slot del vicino. Giù: nello slot subito dopo il vicino.
+  return globalMoveBefore(entries, key, step < 0 ? other : other + 1);
+}
+
+/** Posizione (da 1) che `key` avrà nella coda globale una volta messo prima di `before` (null = in fondo). */
+export function globalPositionBefore<W extends { id: string }>(
+  entries: readonly GlobalQueueEntry<W>[],
+  key: string,
+  before: TaskRef | null,
+): number {
+  const others = entries.filter((e) => entryKey(e) !== key);
+  if (before === null) return others.length + 1;
+  const beforeKey = entryKey({ workspace: { id: before.workspaceId }, task: { id: before.taskId } });
+  return others.findIndex((e) => entryKey(e) === beforeKey) + 1;
 }
 
 /** Il task è il primo in coda (i task in stand-by davanti non contano): "In cima" non serve. */

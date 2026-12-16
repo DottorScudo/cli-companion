@@ -3,6 +3,7 @@
 
 import type { KeyboardEvent } from "react";
 import type { ShiftStep } from "./layout.ts";
+import { altShiftStep } from "./shiftKeys.ts";
 
 const SHIFT_KEYS: Readonly<Record<string, ShiftStep>> = { ArrowLeft: -1, ArrowRight: 1 };
 
@@ -13,8 +14,8 @@ export function titleTabKeyProps(id: string, onShift: (id: string, step: ShiftSt
   return {
     "aria-keyshortcuts": "Alt+ArrowLeft Alt+ArrowRight",
     onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
-      const step = SHIFT_KEYS[e.key];
-      if (!step || !e.altKey || e.ctrlKey || e.shiftKey || e.metaKey) return;
+      const step = altShiftStep(e, SHIFT_KEYS);
+      if (!step) return;
       // Anche agli estremi: nella webview Alt+← / Alt+→ navigano la cronologia.
       e.preventDefault();
       onShift(id, step);

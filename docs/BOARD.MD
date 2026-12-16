@@ -1646,8 +1646,10 @@ Testi in italiano.
   globale. Ogni riga: numero, titolo, progetto (`EnvChip` e nome) e cosa aspetta (stand-by, "attende X"/"bloccato da
   X", agente non pronto, progetto in pausa, fuori fascia oraria); al passaggio del mouse o col fuoco "in cima" e
   "apri" (il task nel Tasks Manager del suo workspace). Si trascinano solo i task in coda, come nella coda di un
-  progetto (`queue_move`); rilasciati sopra uno stand-by vanno davanti al task in coda che segue. Con la coda per
-  progetto la vista resta com'è.
+  progetto (`queue_move`); rilasciati sopra uno stand-by vanno davanti al task in coda che segue. Da tastiera, col
+  focus su una riga in coda, **Alt+↑** / **Alt+↓** la spostano di una posizione (stesso comando e stesse regole: gli
+  stand-by si saltano, agli estremi non succede nulla); il focus la segue e una regione `aria-live` annuncia la nuova
+  posizione. Con la coda per progetto la vista resta com'è.
 
 ### Sidebar
 

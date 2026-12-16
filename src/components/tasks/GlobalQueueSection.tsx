@@ -22,14 +22,16 @@ interface GlobalQueueSectionProps {
 export default function GlobalQueueSection({ entries, running, limit, onBoard, onOpenTask }: GlobalQueueSectionProps) {
   const [error, setError] = useState<string | null>(null);
 
-  /** Esegue un comando sulla board: la risposta va allo store, un errore resta in linea. */
+  /** Esegue un comando sulla board: la risposta va allo store, un errore resta in linea (e ritorna false). */
   const run = useCallback(
     async (command: () => Promise<BoardView>) => {
       setError(null);
       try {
         onBoard(await command());
+        return true;
       } catch (e) {
         setError(String(e));
+        return false;
       }
     },
     [onBoard],
@@ -55,7 +57,7 @@ export default function GlobalQueueSection({ entries, running, limit, onBoard, o
         <GlobalQueue
           entries={entries}
           onOpen={onOpenTask}
-          onMove={(task, before) => void run(() => api.queueMove(task.workspaceId, task.taskId, before))}
+          onMove={(task, before) => run(() => api.queueMove(task.workspaceId, task.taskId, before))}
           onToTop={(task) => void run(() => api.taskAction(task.workspaceId, task.taskId, "to_top"))}
         />
       )}

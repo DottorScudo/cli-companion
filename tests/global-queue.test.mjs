@@ -1,6 +1,16 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { entryKey, globalHoldLabel, globalMoveBefore, globalQueue, isFirstQueued } from "../src/lib/globalQueue.ts";
+import {
+  entryKey,
+  globalHoldLabel,
+  globalMoveBefore,
+  globalPositionBefore,
+  globalQueue,
+  globalShiftBefore,
+  isFirstQueued,
+} from "../src/lib/globalQueue.ts";
+import { QUEUE_SHIFT_KEYS, queueShiftAnnouncement } from "../src/lib/globalQueueKeys.ts";
+import { altShiftStep } from "../src/lib/shiftKeys.ts";
 
 const task = (id, status, rank, extra = {}) => ({
   id,
@@ -69,6 +79,64 @@ describe("globalMoveBefore", () => {
     assert.equal(globalMoveBefore(q, key("c/c2"), 5), undefined);
     assert.equal(globalMoveBefore(q, key("a/a2"), 0), undefined);
     assert.equal(globalMoveBefore(q, "z\u0000x", 0), undefined);
+  });
+});
+
+describe("globalShiftBefore", () => {
+  const q = globalQueue([ws("a"), ws("b"), ws("c")], three());
+  const key = (n) => entryKey(q.find((e) => `${e.workspace.id}/${e.task.id}` === n));
+  // Ordine: 0 a/a1, 1 b/b1, 2 c/c1, 3 a/a2 (stand-by), 4 c/c2.
+
+  it("su di uno: davanti al task in coda precedente, anche di un altro progetto", () => {
+    assert.deepEqual(globalShiftBefore(q, key("b/b1"), -1), { workspaceId: "a", taskId: "a1" });
+    assert.deepEqual(globalShiftBefore(q, key("c/c1"), -1), { workspaceId: "b", taskId: "b1" });
+  });
+  it("giù di uno: davanti al secondo task in coda che segue, o in fondo", () => {
+    assert.deepEqual(globalShiftBefore(q, key("a/a1"), 1), { workspaceId: "c", taskId: "c1" });
+    assert.deepEqual(globalShiftBefore(q, key("b/b1"), 1), { workspaceId: "c", taskId: "c2" });
+    assert.equal(globalShiftBefore(q, key("c/c1"), 1), null);
+  });
+  it("uno stand-by in mezzo si salta", () => {
+    assert.deepEqual(globalShiftBefore(q, key("c/c2"), -1), { workspaceId: "c", taskId: "c1" });
+  });
+  it("niente agli estremi, sugli stand-by e sulle righe sconosciute", () => {
+    assert.equal(globalShiftBefore(q, key("a/a1"), -1), undefined);
+    assert.equal(globalShiftBefore(q, key("c/c2"), 1), undefined);
+    assert.equal(globalShiftBefore(q, key("a/a2"), -1), undefined);
+    assert.equal(globalShiftBefore(q, key("a/a2"), 1), undefined);
+    assert.equal(globalShiftBefore(q, "z\u0000x", 1), undefined);
+  });
+  it("gli stand-by ai bordi non fanno da vicino", () => {
+    const boards = { a: board([task("s1", "standby", 1), task("q", "queued", 2), task("s2", "standby", 3)]) };
+    const only = globalQueue([ws("a")], boards);
+    assert.equal(globalShiftBefore(only, entryKey(only[1]), -1), undefined);
+    assert.equal(globalShiftBefore(only, entryKey(only[1]), 1), undefined);
+  });
+  it("la posizione dopo lo spostamento, da 1", () => {
+    const position = (n, step) => globalPositionBefore(q, key(n), globalShiftBefore(q, key(n), step));
+    assert.equal(position("b/b1", -1), 1);
+    assert.equal(position("a/a1", 1), 2);
+    assert.equal(position("c/c2", -1), 3);
+    assert.equal(position("c/c1", 1), 5);
+    // Davanti a c/c2, quindi dopo lo stand-by.
+    assert.equal(position("b/b1", 1), 4);
+  });
+});
+
+describe("tastiera della coda globale", () => {
+  const press = (key, extra = {}) =>
+    altShiftStep({ key, altKey: true, ctrlKey: false, shiftKey: false, metaKey: false, ...extra }, QUEUE_SHIFT_KEYS);
+
+  it("solo Alt+↑ / Alt+↓", () => {
+    assert.equal(press("ArrowUp"), -1);
+    assert.equal(press("ArrowDown"), 1);
+    assert.equal(press("ArrowLeft"), undefined);
+    for (const extra of [{ altKey: false }, { ctrlKey: true }, { shiftKey: true }, { metaKey: true }]) {
+      assert.equal(press("ArrowUp", extra), undefined);
+    }
+  });
+  it("annuncia titolo, progetto e posizione", () => {
+    assert.equal(queueShiftAnnouncement("Fix", "Web", 2, 5), "Task Fix (Web) spostato in posizione 2 di 5");
   });
 });
 

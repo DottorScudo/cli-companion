@@ -355,8 +355,8 @@ in fondo alla coda riusando worktree e branch). Al riavvio dell'app i task in co
 
 **Coda per progetto o globale.** Di default ogni progetto esegue la sua coda. In **Impostazioni → Generale → Fasce
 orarie e coda → Modalità coda** puoi scegliere **Globale**: i task in coda di tutti i progetti formano un'unica coda,
-eseguita nell'ordine che scegli trascinandoli nel pannello Task della vista Globale (con "in cima" e, per ogni task,
-il progetto e cosa sta aspettando), con un limite di task in corso per tutta l'app (da 1 a 16, di default 1). Un
+eseguita nell'ordine che scegli trascinandoli (o, col focus su una riga, con **Alt+↑** / **Alt+↓**) nel pannello
+Task della vista Globale (con "in cima" e, per ogni task, il progetto e cosa sta aspettando), con un limite di task in corso per tutta l'app (da 1 a 16, di default 1). Un
 progetto in pausa, fuori fascia, con il repository occupato o l'agente non pronto non ferma gli altri; i task già in
 corso non si interrompono quando cambi modalità o limite. Dettagli in [docs/BOARD.MD](docs/BOARD.MD), "Coda globale".
 
