@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { appWindow } from "../lib/appWindow";
 import type { AppWindow } from "../lib/appWindow";
 import { report } from "../lib/errors";
@@ -9,6 +9,8 @@ import HubTitlePath from "./HubTitlePath";
 import StatusIcon from "./StatusIcon";
 import { titleTabDragProps } from "../lib/titleTabDragProps";
 import type { TitleTabDragHandlers } from "../lib/titleTabDragProps";
+import { TAB_SHIFT_HINT, titleTabKeyProps } from "../lib/titleTabKeys";
+import type { ShiftStep } from "../lib/layout";
 import type { TitleTab } from "../stores/selectors";
 import type { TitleTabDragState } from "../stores/titleTabDrag";
 import type { World } from "../stores/ui";
@@ -29,6 +31,10 @@ interface Props {
   /** Trascinamento in corso delle tab dei progetti (la vista globale resta fissa). */
   tabDrag: TitleTabDragState;
   tabDragHandlers: TitleTabDragHandlers;
+  /** Sposta da tastiera la tab di un progetto. */
+  onShiftGroup: (id: string, step: ShiftStep) => void;
+  /** Ultimo spostamento da tastiera, letto dallo screen reader. */
+  shiftAnnouncement: string;
 }
 
 /** Esegue un'azione sulla finestra; fuori da Tauri (anteprima nel browser) non fa nulla. */
@@ -46,6 +52,8 @@ function Tab({
   global,
   onClick,
   dragProps,
+  keyProps,
+  position,
   dragging,
   drop,
 }: {
@@ -55,17 +63,29 @@ function Tab({
   onClick: () => void;
   /** Assente sulla tab che non si riordina (vista globale). */
   dragProps?: ReturnType<typeof titleTabDragProps>;
+  keyProps?: ReturnType<typeof titleTabKeyProps>;
+  /** Indice tra le tab dei progetti: cambia quando la tab viene spostata. */
+  position?: number;
   dragging?: boolean;
   /** Lato su cui disegnare la barra di rilascio. */
   drop?: DropPosition | null;
 }) {
   const attention = tab.status?.icon === "alert";
+  const ref = useRef<HTMLButtonElement>(null);
+
+  // Una tab spostata da tastiera tiene il focus: resta anche in vista se la barra scorre.
+  useLayoutEffect(() => {
+    if (ref.current === document.activeElement) ref.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [position]);
+
   return (
     <button
+      ref={ref}
       type="button"
       {...dragProps}
+      {...keyProps}
       onClick={onClick}
-      title={global ? "Vista globale: terminali fissati di tutti i workspace" : tab.name}
+      title={global ? "Vista globale: terminali fissati di tutti i workspace" : `${tab.name} (${TAB_SHIFT_HINT})`}
       aria-label={global ? `Vista globale: ${tab.count} terminali` : `${tab.name}: ${tab.count} terminali`}
       aria-current={active ? "page" : undefined}
       className={cn(
@@ -115,6 +135,8 @@ function TitleBar({
   onSelectGroup,
   tabDrag,
   tabDragHandlers,
+  onShiftGroup,
+  shiftAnnouncement,
 }: Props) {
   const [maximized, setMaximized] = useState(false);
 
@@ -168,13 +190,15 @@ function TitleBar({
           className="flex min-w-0 flex-1 items-end gap-0.5 overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {globalTab && <Tab tab={globalTab} global active={globalActive} onClick={onSelectGlobal} />}
-          {groups.map((g) => (
+          {groups.map((g, index) => (
             <Tab
               key={g.id}
               tab={g}
               active={!globalActive && g.id === activeWorkspaceId}
               onClick={() => onSelectGroup(g.id)}
               dragProps={titleTabDragProps(g.id, tabDragHandlers)}
+              keyProps={titleTabKeyProps(g.id, onShiftGroup)}
+              position={index}
               dragging={tabDrag.dragId === g.id}
               drop={tabDrag.dropTarget?.id === g.id ? tabDrag.dropTarget.pos : null}
             />
@@ -183,6 +207,11 @@ function TitleBar({
           <div data-tauri-drag-region className="h-full min-w-4 flex-1" />
         </div>
       )}
+
+      {/* Sempre montata: uno screen reader annuncia solo le modifiche di una regione già presente. */}
+      <span role="status" aria-live="polite" className="sr-only">
+        {shiftAnnouncement}
+      </span>
 
       <div className="flex items-stretch">
         <button

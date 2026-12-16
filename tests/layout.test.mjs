@@ -17,6 +17,7 @@ import {
   togglePin,
   unpinTab,
   reorderGroups,
+  shiftGroup,
   reorderIds,
   reorderTabs,
   selectGroup,
@@ -410,6 +411,22 @@ describe("ordine delle tab dei progetti", () => {
     assert.equal(next.activeWorkspaceId, "w2");
     assert.equal(next.activeView, "global");
     assert.equal(next.global, s.global);
+  });
+
+  it("sposta di una posizione a sinistra o a destra", () => {
+    const s = three();
+    assert.deepEqual(ids(shiftGroup(s, "w2", -1)), ["w2", "w1", "w3"]);
+    assert.deepEqual(ids(shiftGroup(s, "w2", 1)), ["w1", "w3", "w2"]);
+  });
+
+  it("agli estremi, con la Globale o un id sconosciuto non sposta nulla", () => {
+    const s = pinTab(three(), "a");
+    assert.equal(shiftGroup(s, "w1", -1), s, "la prima non scavalca la Globale");
+    assert.equal(shiftGroup(s, "w3", 1), s);
+    assert.equal(shiftGroup(s, GLOBAL_ID, 1), s);
+    assert.equal(shiftGroup(s, "zzz", 1), s);
+    assert.equal(shiftGroup(s, "zzz", -1), s);
+    assert.equal(shiftGroup(EMPTY_LAYOUT, "w1", 1), EMPTY_LAYOUT);
   });
 
   it("id sconosciuto o nessun cambiamento: stessa istanza", () => {

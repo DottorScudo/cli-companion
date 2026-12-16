@@ -308,6 +308,18 @@ export function reorderGroups(
   return { ...state, groups: next.map((id) => state.groups[ids.indexOf(id)]) };
 }
 
+/** Verso di uno spostamento di una posizione: -1 a sinistra, 1 a destra. */
+export type ShiftStep = -1 | 1;
+
+/**
+ * Sposta il gruppo di `workspaceId` di una posizione nella barra del titolo.
+ * Agli estremi o senza un gruppo: stessa istanza.
+ */
+export function shiftGroup(state: LayoutState, workspaceId: string, step: ShiftStep): LayoutState {
+  const neighbor = state.groups[state.groups.findIndex((g) => g.workspaceId === workspaceId) + step];
+  return neighbor ? reorderGroups(state, workspaceId, neighbor.workspaceId, step < 0 ? "before" : "after") : state;
+}
+
 /** Mostra la vista globale (solo se contiene almeno un pannello). */
 export function selectGlobal(state: LayoutState): LayoutState {
   if (state.global.order.length === 0 || state.activeView === "global") return state;

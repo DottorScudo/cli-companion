@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useStore, useStores } from "../hooks/useStore";
 import { useActiveWorld, useWorldRailShown } from "../hooks/useView";
 import {
@@ -7,8 +7,11 @@ import {
   titleTabDragOver,
   titleTabDragStart,
   titleTabDrop,
+  titleTabShift,
 } from "../app/actions/titleTabs";
 import { selectGlobal, selectWorkspace } from "../app/actions/view";
+import type { ShiftStep } from "../lib/layout";
+import { tabShiftAnnouncement } from "../lib/titleTabKeys";
 import { layoutStore, shownLayout } from "../stores/layout";
 import { sameTitleTabs, titleBarTabs } from "../stores/selectors";
 import { runtimeStore } from "../stores/tabRuntime";
@@ -49,6 +52,18 @@ export default function AppTitleBar() {
   const tabDrag = useStore(titleTabDragStore);
   useEffect(() => titleTabDragStore.retain(groups.map((g) => g.id)), [groups]);
 
+  const [shiftAnnouncement, setShiftAnnouncement] = useState("");
+  const shiftGroupTab = useCallback(
+    (id: string, step: ShiftStep) => {
+      const position = titleTabShift(id, step);
+      const name = groups.find((g) => g.id === id)?.name;
+      if (position !== null && name !== undefined) {
+        setShiftAnnouncement(tabShiftAnnouncement(name, position, groups.length));
+      }
+    },
+    [groups],
+  );
+
   const world = useActiveWorld();
   const railShown = useWorldRailShown();
 
@@ -64,6 +79,8 @@ export default function AppTitleBar() {
       onSelectGroup={selectWorkspace}
       tabDrag={tabDrag}
       tabDragHandlers={TAB_DRAG_HANDLERS}
+      onShiftGroup={shiftGroupTab}
+      shiftAnnouncement={shiftAnnouncement}
     />
   );
 }
