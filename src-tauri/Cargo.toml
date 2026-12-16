@@ -1,6 +1,6 @@
 [package]
 name = "cli-companion"
-version = "0.31.1"
+version = "0.31.2"
 description = "CLI companion con terminali integrati Windows + WSL"
 authors = ["necos98"]
 edition = "2021"
@@ -49,6 +49,9 @@ rustls = { version = "0.23", default-features = false, features = ["ring"] }
 # Markdown dei testi verso Telegram (CommonMark piu' barrato, tabelle e task list di GFM),
 # reso nell'HTML ridotto della Bot API da un renderer proprio: niente renderer HTML della libreria.
 pulldown-cmark = { version = "0.13", default-features = false }
+# Profilo di Codex modificato sul posto: Codex vi salva modello, trust e approvazioni,
+# si aggiornano solo le nostre chiavi conservando il resto (gia' nel grafo, via tauri).
+toml_edit = "0.25"
 
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "0.8"
