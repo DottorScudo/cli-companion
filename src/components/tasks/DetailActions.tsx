@@ -46,7 +46,7 @@ function dependentTitles(ids: string[], board: BoardView): string[] {
   return ids.map((id) => titles.get(id) ?? id);
 }
 
-/** Stati in cui ha senso aprire il tab del worker (in corso, o fallito con il tab ancora aperto). */
+/** Stati in cui ha senso aprire la sessione del worker (in corso, o fallito con il tab ancora aperto). */
 const TERMINAL_STATUSES: Task["status"][] = ["running", "failed"];
 
 const btn = "h-[30px] gap-1.5 px-3 text-[13px]";
@@ -137,7 +137,7 @@ export default function DetailActions({
           onClick={onOpenTerminal}
           className={terminalVariant === "outline" ? ghost : btn}
         >
-          <SquareTerminal /> Apri terminale
+          <SquareTerminal /> Apri la sessione
         </Button>
       )}
       {canDo(task, "stop") && (

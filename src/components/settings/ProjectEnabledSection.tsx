@@ -22,8 +22,8 @@ export default function ProjectEnabledSection({ workspace }: Props) {
         Progetto
       </label>
       <p className="text-[11px] text-muted-foreground">
-        Facoltativo. Aggiunge al Tasks Manager la vista Progetto: roadmap con milestone e obiettivi, backlog, decisioni
-        e storia, gestiti insieme al Project Manager (un Bot) con proposte che approvi tu. Non cambia come lavorano la
+        Facoltativo. Aggiunge alla sezione Task la scheda Piano: roadmap con milestone e obiettivi, backlog, decisioni e
+        storia, gestiti insieme al Project Manager (un Bot) con proposte che approvi tu. Non cambia come lavorano la
         coda e i worker. Spento, non compare nulla; i dati già salvati restano e si ritrovano riaccendendolo.
       </p>
       {error && <p className="text-[11px] text-destructive">{error}</p>}

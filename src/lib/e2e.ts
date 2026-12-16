@@ -47,7 +47,8 @@ export const E2E_OPTION_LABEL = "Richiede E2E";
 export const E2E_OPTION_HELP = "Il task si completa solo se gli E2E del repository passano sul codice consegnato.";
 export const E2E_UNAVAILABLE_HELP =
   "Gli E2E non sono configurati per questo repository: impostali in Impostazioni → Repository.";
-export const E2E_SECTION_TITLE = "Test E2E (verificati dall'app)";
+export const E2E_SECTION_TITLE = "Verifiche";
+export const E2E_WAITING_TEXT = "In attesa: gli E2E partono dopo il lavoro, prima della consegna.";
 
 export interface E2eBadge {
   label: string;

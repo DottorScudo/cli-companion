@@ -4,7 +4,7 @@
 import { createStore } from "../lib/store.ts";
 import type { OutdatedPlugin } from "../lib/tauri.ts";
 import type { SettingsTab } from "../components/SettingsDialog.tsx";
-import type { TasksManagerIntent } from "../components/tasks/TasksManager.tsx";
+import type { TasksManagerIntent } from "../lib/taskViews.ts";
 
 export interface SettingsState {
   open: boolean;

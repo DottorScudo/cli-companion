@@ -5,7 +5,7 @@ import type { Task } from "../../lib/board";
 
 const BADGE_BASE = "inline-flex flex-shrink-0 items-center gap-1 rounded border px-1.5 py-px font-medium";
 
-/** Badge "Review": distingue i task (e le specifiche) di revisione da quelli di lavoro. */
+/** Badge "Revisione": distingue i task (e le specifiche) di revisione da quelli di lavoro. */
 export function ReviewBadge({ className }: { className?: string }) {
   return (
     <span className={cn(BADGE_BASE, "border-primary/40 text-primary", className)}>

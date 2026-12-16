@@ -11,7 +11,8 @@ import DetailQuestion from "./DetailQuestion";
 import DetailResult from "./DetailResult";
 import DetailSection from "./DetailSection";
 import Markdown from "./Markdown";
-import { FixOriginBadge, ReviewBadge, VerdictBadge } from "./ReviewBadges";
+import KindBadge from "./KindBadge";
+import { FixOriginBadge, VerdictBadge } from "./ReviewBadges";
 import { TaskE2eBadge } from "./E2eBadges";
 import TaskEditForm from "./TaskEditForm";
 import { useCommand } from "./useDetailCommand";
@@ -24,9 +25,6 @@ import {
   statusTextClass,
 } from "../../lib/board";
 import type { BoardView, Task, TaskAction } from "../../lib/board";
-import { isReview } from "../../lib/review";
-import { isPlan } from "../../lib/plan";
-import { PlanBadge } from "./PlanBadge";
 import GoalChip from "../project/GoalChip";
 import { agentBadge } from "../../lib/taskAgent";
 import type { TaskAgents } from "../../lib/taskAgent";
@@ -39,10 +37,10 @@ import { cn } from "../../lib/utils";
 const NO_REPOS: string[] = [];
 
 /**
- * Props del dettaglio di un task (pannello laterale destro agganciato nel Tasks
- * Manager, uguale per Kanban / Lista / Dipendenze). Stato, azioni per stato,
- * esito, specifica in markdown, dipendenze e modifica (solo Da fare / Fallito)
- * vivono qui; chiama `api` e passa a `onBoard` la board restituita.
+ * Props del dettaglio di un task (pannello a destra della sezione Task, uguale per
+ * Coda, Bacheca e Piano). Stato, tipo, azioni per stato, esito, verifiche, specifica in
+ * markdown, fase, dipendenze e modifica (solo Da fare / Fallito) vivono qui; chiama
+ * `api` e passa a `onBoard` la board restituita.
  */
 export interface TaskDetailProps {
   workspaceId: string;
@@ -51,9 +49,9 @@ export interface TaskDetailProps {
   board: BoardView;
   onBoard: (board: BoardView) => void;
   onClose: () => void;
-  /** Torna ai terminali e mette a fuoco il tab del worker (`task.session`). */
+  /** Porta alla sessione del worker (`task.session`). */
   onOpenTerminal: (tabId: string) => void;
-  /** Click su una dipendenza: il manager seleziona quel task. */
+  /** Click su una dipendenza: la sezione seleziona quel task. */
   onSelectTask: (taskId: string) => void;
   /** Repository rilevati del workspace (più quelli dei task); assente = solo quelli dei task. */
   repos?: string[];
@@ -63,7 +61,7 @@ export interface TaskDetailProps {
   agents: TaskAgents;
   /** Il tab del worker esiste ancora? Assente = si assume di sì. */
   isTabOpen?: (tabId: string) => boolean;
-  /** Orologio condiviso del manager (durata di un task in corso). */
+  /** Orologio condiviso della sezione (durata di un task in corso). */
   now?: number;
 }
 
@@ -120,8 +118,7 @@ export default function TaskDetail({
             <span className={cn("h-1.5 w-1.5 rounded-full", statusDotClass(status))} aria-hidden="true" />
             {statusLabel(status)}
           </span>
-          {isReview(task) && <ReviewBadge className="text-xs" />}
-          {isPlan(task) && <PlanBadge className="text-xs" />}
+          <KindBadge task={task} className="text-xs" />
           <FixOriginBadge task={task} tasks={board.tasks} className="text-xs" />
           <VerdictBadge task={task} className="text-xs" />
           <TaskE2eBadge task={task} className="text-xs" />

@@ -8,16 +8,23 @@ import { composerPlaceholder, sessionMode } from "../../lib/chatComposer";
 import { hasAnswerablePermission } from "../../lib/chatFormat";
 import type { ChatControls } from "../../lib/tauri";
 import type { PermissionMode } from "../../bindings/PermissionMode";
+import { useStore } from "../../hooks/useStore";
+import { cn } from "../../lib/utils";
+import { queueStore } from "../../stores/queue";
 import { Button } from "../ui/button";
 import ChatComposer from "./ChatComposer";
 import ChatMessageList from "./ChatMessageList";
 import ChatWorking from "./ChatWorking";
+import QueueOverlay from "./QueueOverlay";
+import { useQueueOverlay } from "./useQueueOverlay";
 import { useComposerDraft } from "./useComposerDraft";
 
 /** Cosa sa la chat della sua sessione, oltre alla conversazione (da `TerminalPane`). */
 export interface ChatPaneInfo {
   agentName: string;
   workspaceName: string;
+  /** Workspace della sessione: l'overlay mostra la sua coda. */
+  workspaceId: string | null;
   /** L'agente sta lavorando. */
   working: boolean;
   /** Titolo del task, per la chat di un worker; null per una sessione normale. */
@@ -81,6 +88,8 @@ export default function ChatView({ tabId, agentId, focused, active, awaitingAnsw
   const dragDepth = useRef(0);
   const retries = useRef(0);
 
+  const queue = useQueueOverlay(info?.workspaceId);
+  const overlayOpen = useStore(queueStore, (s) => s.overlayOpen);
   const agentName = info?.agentName ?? "l'agente";
   const working = info?.working === true;
   const since = useWorkingSince(working);
@@ -188,69 +197,78 @@ export default function ChatView({ tabId, agentId, focused, active, awaitingAnsw
   const empty = blocks.length === 0;
 
   return (
-    <div
-      className="relative flex h-full min-h-0 flex-col bg-base"
-      onDragEnter={onDragEnter}
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
-    >
-      {dragging && (
-        <div className="pointer-events-none absolute inset-2.5 z-10 grid place-items-center rounded-[18px] border-2 border-dashed border-faint bg-base/90 text-center text-text-secondary">
-          <div>
-            <ImagePlus className="mx-auto h-5 w-5" aria-hidden="true" />
-            <b className="mt-2 block text-[15px] font-medium text-foreground">Rilascia per allegare</b>
-            Immagini, PDF, log, qualsiasi file
-          </div>
-        </div>
+    <div className="@container relative h-full min-h-0 bg-base">
+      {queue.board && queue.model && info?.workspaceId && (
+        <QueueOverlay workspaceId={info.workspaceId} tabId={tabId} board={queue.board} model={queue.model} />
       )}
-      {empty ? (
-        <div className="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto px-6 pb-[12vh] pt-6 max-sm:px-3">
-          <h2 className="mb-[22px] text-balance text-center text-2xl font-medium tracking-[-0.02em]">
-            {status === "loading"
-              ? "Apertura della chat…"
-              : `Cosa facciamo in ${info?.workspaceName ?? "questo progetto"}?`}
-          </h2>
-          <div className="mx-auto w-full max-w-[760px]">{composer}</div>
-          <div className="mt-3.5 flex flex-wrap justify-center gap-2">
-            {SUGGESTIONS.map(([label, text]) => (
-              <Button key={label} variant="ghost" size="sm" onClick={() => draft.setText(text)}>
-                {label}
-              </Button>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <>
-          <ChatMessageList
-            tabId={tabId}
-            blocks={blocks}
-            features={features}
-            footer={since !== null ? <ChatWorking since={since} /> : undefined}
-            onShowChanges={onShowChanges}
-            onOpenTerminal={openTerminal}
-          />
-          {(chat.closed || awaitingTerminal) && (
-            <div className="mx-auto w-full max-w-[760px] px-6 pb-2 max-sm:px-3">
-              {chat.closed ? (
-                <p className="m-0 text-xs text-status-attention">
-                  La sessione è terminata{chat.closedReason ? `: ${chat.closedReason}` : "."}
-                </p>
-              ) : (
-                <div role="status" className="flex items-center gap-3 text-xs text-status-attention">
-                  <p className="m-0 flex-1">L'agente aspetta una risposta nel terminale (permesso o domanda).</p>
-                  <Button variant="outline" size="sm" onClick={openTerminal}>
-                    Apri il terminale
-                  </Button>
-                </div>
-              )}
+      <div
+        className={cn(
+          "relative flex h-full min-h-0 flex-col bg-base",
+          // Con l'overlay aperto la conversazione lascia posto alla coda, se la chat è abbastanza larga.
+          queue.model && overlayOpen && "@[900px]:pl-[300px]",
+        )}
+        onDragEnter={onDragEnter}
+        onDragOver={onDragOver}
+        onDragLeave={onDragLeave}
+        onDrop={onDrop}
+      >
+        {dragging && (
+          <div className="pointer-events-none absolute inset-2.5 z-10 grid place-items-center rounded-[18px] border-2 border-dashed border-faint bg-base/90 text-center text-text-secondary">
+            <div>
+              <ImagePlus className="mx-auto h-5 w-5" aria-hidden="true" />
+              <b className="mt-2 block text-[15px] font-medium text-foreground">Rilascia per allegare</b>
+              Immagini, PDF, log, qualsiasi file
             </div>
-          )}
-          <div className="flex-none px-6 pb-4 max-sm:px-3">
-            <div className="mx-auto max-w-[760px]">{composer}</div>
           </div>
-        </>
-      )}
+        )}
+        {empty ? (
+          <div className="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto px-6 pb-[12vh] pt-6 max-sm:px-3">
+            <h2 className="mb-[22px] text-balance text-center text-2xl font-medium tracking-[-0.02em]">
+              {status === "loading"
+                ? "Apertura della chat…"
+                : `Cosa facciamo in ${info?.workspaceName ?? "questo progetto"}?`}
+            </h2>
+            <div className="mx-auto w-full max-w-[760px]">{composer}</div>
+            <div className="mt-3.5 flex flex-wrap justify-center gap-2">
+              {SUGGESTIONS.map(([label, text]) => (
+                <Button key={label} variant="ghost" size="sm" onClick={() => draft.setText(text)}>
+                  {label}
+                </Button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <>
+            <ChatMessageList
+              tabId={tabId}
+              blocks={blocks}
+              features={features}
+              footer={since !== null ? <ChatWorking since={since} /> : undefined}
+              onShowChanges={onShowChanges}
+              onOpenTerminal={openTerminal}
+            />
+            {(chat.closed || awaitingTerminal) && (
+              <div className="mx-auto w-full max-w-[760px] px-6 pb-2 max-sm:px-3">
+                {chat.closed ? (
+                  <p className="m-0 text-xs text-status-attention">
+                    La sessione è terminata{chat.closedReason ? `: ${chat.closedReason}` : "."}
+                  </p>
+                ) : (
+                  <div role="status" className="flex items-center gap-3 text-xs text-status-attention">
+                    <p className="m-0 flex-1">L'agente aspetta una risposta nel terminale (permesso o domanda).</p>
+                    <Button variant="outline" size="sm" onClick={openTerminal}>
+                      Apri il terminale
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="flex-none px-6 pb-4 max-sm:px-3">
+              <div className="mx-auto max-w-[760px]">{composer}</div>
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }

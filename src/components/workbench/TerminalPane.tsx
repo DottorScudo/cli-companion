@@ -105,12 +105,13 @@ function TerminalPane({ tabId }: Props) {
     () => ({
       agentName: agentName ?? "l'agente",
       workspaceName: workspace?.name ?? "questo progetto",
+      workspaceId: tab?.workspaceId ?? null,
       working,
       workerTitle: automation?.title ?? null,
       workerPermission: automation ? (workspace?.worker_permission ?? null) : null,
       onShowChanges: showChanges,
     }),
-    [agentName, workspace?.name, working, automation, workspace?.worker_permission, showChanges],
+    [agentName, workspace?.name, tab?.workspaceId, working, automation, workspace?.worker_permission, showChanges],
   );
 
   // Tab chiuso nel frattempo: la griglia lo toglie al prossimo render.

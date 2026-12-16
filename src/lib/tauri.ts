@@ -425,6 +425,13 @@ export const api = {
   /** Task manuale (senza proposta); l'id lo genera il backend dal titolo. */
   taskCreate: (workspaceId: string, spec: NewTaskSpec) => invoke<BoardView>("task_create", { workspaceId, spec }),
 
+  /**
+   * Task di pianificazione creato a mano: entra in coda (`PlanRequest`). Legge titolo, richiesta (`task`) e, se
+   * presenti, `model`, `repo` e `bot`; dipendenze e E2E non servono a un piano.
+   */
+  planTaskCreate: (workspaceId: string, spec: Pick<NewTaskSpec, "title" | "task" | "model" | "repo" | "bot">) =>
+    invoke<BoardView>("plan_task_create", { workspaceId, spec }),
+
   /** Solo i task Da fare / Falliti; `repo` e `model` a null tornano al valore predefinito. */
   taskUpdate: (workspaceId: string, taskId: string, patch: TaskPatch) =>
     invoke<BoardView>("task_update", { workspaceId, taskId, patch }),

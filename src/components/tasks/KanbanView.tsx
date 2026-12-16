@@ -15,15 +15,14 @@ interface Props {
   board: BoardView;
   /** Agenti del workspace: badge e motivo di un agente non pronto sulle card. */
   agents: TaskAgents;
-  query: string;
+  /** I task da mostrare (la coda dopo i filtri); il riordino conta sempre la coda intera. */
+  visible: Task[];
   selectedId: string | null;
   onSelect: (id: string) => void;
   onBoard: (board: BoardView) => void;
   /** Workspace con più repository: le card mostrano il repo. */
   showRepo: boolean;
   now: number;
-  /** "Vedi tutti i fatti nella Lista →". */
-  onShowAllDone: () => void;
 }
 
 interface Drag {
@@ -42,7 +41,7 @@ interface Hover {
 const EMPTY_TEXT = "Nessun task";
 
 /**
- * Kanban: Da fare (ordine di partenza), In corso, Fatto (ultimi 7 giorni),
+ * Bacheca: Da fare (ordine di partenza), In corso, Fatto (ultimi 7 giorni),
  * Fallito (solo se non vuota). Drag & drop HTML5: riordino dentro Da fare
  * (`task_move`) e Fallito → Da fare = Riprova.
  */
@@ -50,18 +49,16 @@ export default function KanbanView({
   workspaceId,
   board,
   agents,
-  query,
+  visible,
   selectedId,
   onSelect,
   onBoard,
   showRepo,
   now,
-  onShowAllDone,
 }: Props) {
-  const cols = useMemo(() => kanbanColumns(board.tasks, query, now), [board.tasks, query, now]);
+  const cols = useMemo(() => kanbanColumns(visible, now), [visible, now]);
   const queueIds = useMemo(() => board.tasks.filter((t) => t.status === "queued").map((t) => t.id), [board.tasks]);
   const runningTotal = useMemo(() => board.tasks.filter((t) => t.status === "running").length, [board.tasks]);
-  const hasDone = useMemo(() => board.tasks.some((t) => t.status === "done"), [board.tasks]);
 
   const { run, error, clearError } = useCommand(onBoard);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -191,14 +188,12 @@ export default function KanbanView({
           hint="ultimi 7 giorni"
           {...columnProps("done")}
           footer={
-            hasDone && (
-              <button
-                type="button"
-                onClick={onShowAllDone}
-                className="self-start rounded px-1 py-1.5 text-left text-xs text-primary hover:text-primary/80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                Vedi tutti i fatti nella Lista →
-              </button>
+            cols.doneOlder > 0 && (
+              <p className="px-1 py-1.5 text-xs text-muted-foreground">
+                {cols.doneOlder === 1
+                  ? "1 fatto più vecchio non si mostra"
+                  : `${cols.doneOlder} fatti più vecchi non si mostrano`}
+              </p>
             )
           }
         >

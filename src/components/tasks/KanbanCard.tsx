@@ -42,7 +42,7 @@ const EDGE_SHADOW: Record<"before" | "after", string> = {
   after: "shadow-[0_4px_0_0_var(--primary)]",
 };
 
-/** Card di un task nel Kanban: titolo (2 righe), meta, "attende X", "Richiede attenzione". */
+/** Card di un task nel Kanban: titolo (2 righe), meta, "attende X", "Aspetta te". */
 function KanbanCard({
   task,
   tasks,
@@ -88,7 +88,7 @@ function KanbanCard({
         {attention && (
           <span className="flex items-center gap-1 font-medium text-status-attention">
             <TriangleAlert className="h-3 w-3" aria-hidden="true" />
-            Richiede attenzione
+            Aspetta te
           </span>
         )}
         {isReview(task) && <ReviewBadge />}

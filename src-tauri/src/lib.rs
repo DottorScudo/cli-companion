@@ -181,6 +181,7 @@ pub fn run() {
             automation::board_get,
             automation::board_set,
             automation::task_create,
+            automation::plan_task_create,
             automation::task_update,
             automation::task_action,
             automation::task_move,

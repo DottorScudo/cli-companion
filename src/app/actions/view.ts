@@ -8,7 +8,7 @@ import { navStore, sessionsInView } from "../../stores/nav";
 import type { CodeTab, WorkspaceSection } from "../../stores/nav";
 import { tabsStore } from "../../stores/tabs";
 import { uiStore } from "../../stores/ui";
-import type { TasksManagerIntent } from "../../components/tasks/TasksManager";
+import type { TasksManagerIntent } from "../../lib/taskViews";
 import { loadBoard } from "../boards";
 
 /** Durata dell'avviso temporaneo nella sidebar. */
