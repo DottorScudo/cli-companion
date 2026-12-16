@@ -38,6 +38,9 @@ keyring = { version = "4.2", default-features = false, features = ["v1"] }
 # Profilo di Codex modificato sul posto: Codex vi salva modello, trust e approvazioni,
 # si aggiornano solo le nostre chiavi conservando il resto (gia' nel grafo, via tauri).
 toml_edit = "0.25"
+# Impronta del contenuto dei file aperti nell'editor (tab File): il salvataggio la confronta
+# per non sovrascrivere le modifiche di un agente (gia' nel grafo, via tauri).
+sha2 = "0.10"
 
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "0.8"

@@ -17,6 +17,7 @@ import type { FilesGitStatus } from "../bindings/FilesGitStatus.ts";
 import type { FilesListing } from "../bindings/FilesListing.ts";
 import type { FilesOpenAction } from "../bindings/FilesOpenAction.ts";
 import type { FilesRoot } from "../bindings/FilesRoot.ts";
+import type { FilesWriteOutcome } from "../bindings/FilesWriteOutcome.ts";
 import type { GitBranchList } from "../bindings/GitBranchList.ts";
 import type { GitCommit } from "../bindings/GitCommit.ts";
 import type { GitCommitDetail } from "../bindings/GitCommitDetail.ts";
@@ -427,6 +428,24 @@ export const api = {
   deleteScrollback: (tabId: string) => invoke<void>("delete_scrollback", { tabId }),
 
   pruneScrollback: (keep: string[]) => invoke<void>("prune_scrollback", { keep }),
+
+  // backend fasi 3, 5, 6
+  // Salvataggio dell'editor (tab File): `expectedHash` e' `FilesContent.hash` letto all'apertura (null per un file
+  // nuovo, con `create`). Un file cambiato nel frattempo risponde `{ result: "conflict", current }`, non un errore.
+  filesWrite: (
+    workspaceId: string,
+    root: FilesRoot,
+    relPath: string,
+    text: string,
+    expectedHash: string | null,
+    create: boolean = false,
+  ) => invoke<FilesWriteOutcome>("files_write", { workspaceId, root, relPath, text, expectedHash, create }),
+  // "Apri in": VS Code sulla cartella del workspace (con `path`, relativo con "/", anche sul file) e il terminale.
+  openInEditor: (workspaceId: string, path: string | null = null) =>
+    invoke<void>("open_in_editor", { workspaceId, path }),
+  openInTerminal: (workspaceId: string) => invoke<void>("open_in_terminal", { workspaceId }),
+  // Shell del workspace dopo la creazione (null o vuota = predefinita); vale per i terminali aperti da ora.
+  setWorkspaceShell: (id: string, shell: string | null) => invoke<Workspace>("set_workspace_shell", { id, shell }),
 };
 
 /** Eventi emessi dal backend con il tipo del loro payload (usati da `useTauriEvent`). */

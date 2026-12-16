@@ -1,9 +1,13 @@
-//! `FileSystem` del disco locale (workspace Windows) con `std::fs`.
+//! `FileSystem` del disco locale (workspace Windows, o host Linux) con `std::fs`.
 
+use super::content::MAX_READ_BYTES;
 use super::dto::FilesEntryKind;
-use super::fs::{FileSystem, RawBody, RawEntry, RawFile, RawListing};
+use super::fs::{FileSystem, RawBody, RawEntry, RawFile, RawListing, WriteDone, WriteMode};
+use super::text::content_hash;
+use crate::store::write_atomic_bytes;
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{ErrorKind, Read};
+use std::path::Path;
 
 pub struct LocalFileSystem;
 
@@ -55,6 +59,40 @@ impl FileSystem for LocalFileSystem {
         File::open(path).map_err(io)?.take(max_bytes).read_to_end(&mut bytes).map_err(io)?;
         Ok(RawFile { size, body: RawBody::Bytes(bytes) })
     }
+
+    fn exists(&self, path: &str) -> Result<bool, String> {
+        match fs::symlink_metadata(path) {
+            Ok(_) => Ok(true),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(format!("{path}: {e}")),
+        }
+    }
+
+    fn write(&self, path: &str, bytes: &[u8], mode: WriteMode) -> Result<WriteDone, String> {
+        let io = |e: std::io::Error| format!("{path}: {e}");
+        let unchanged = match mode {
+            WriteMode::Create => !self.exists(path)?,
+            WriteMode::Replace { expected_hash } => current_hash(path).map_err(io)?.as_deref() == Some(expected_hash),
+        };
+        if !unchanged {
+            return Ok(WriteDone::Changed);
+        }
+        write_atomic_bytes(Path::new(path), bytes).map_err(io)?;
+        Ok(WriteDone::Written)
+    }
+}
+
+/// Impronta del file (`None` se non c'e' piu'). Si legge al piu' un byte oltre il tetto:
+/// un file cresciuto oltre non puo' avere l'impronta di uno che ci stava.
+fn current_hash(path: &str) -> std::io::Result<Option<String>> {
+    let file = match File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let mut bytes = Vec::new();
+    file.take(MAX_READ_BYTES + 1).read_to_end(&mut bytes)?;
+    Ok(Some(content_hash(&bytes)))
 }
 
 #[cfg(test)]
@@ -109,6 +147,46 @@ mod tests {
         let dir = TempDir::new("local-read-bad");
         assert!(LocalFileSystem.read(&path(&dir, ""), 10).is_err());
         assert!(LocalFileSystem.read(&path(&dir, "nope"), 10).is_err());
+    }
+
+    #[test]
+    fn replace_writes_only_over_the_expected_content() {
+        let dir = TempDir::new("local-write");
+        dir.write("a.txt", b"one");
+        let file = path(&dir, "a.txt");
+        let (old, one) = (content_hash(b"old"), content_hash(b"one"));
+        let stale = WriteMode::Replace { expected_hash: &old };
+        assert_eq!(LocalFileSystem.write(&file, b"two", stale).unwrap(), WriteDone::Changed);
+        assert_eq!(fs::read(&file).unwrap(), b"one", "nulla scritto");
+        let fresh = WriteMode::Replace { expected_hash: &one };
+        assert_eq!(LocalFileSystem.write(&file, b"two", fresh).unwrap(), WriteDone::Written);
+        assert_eq!(fs::read(&file).unwrap(), b"two");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1, "nessun temporaneo rimasto");
+        let gone = path(&dir, "gone.txt");
+        assert_eq!(LocalFileSystem.write(&gone, b"x", fresh).unwrap(), WriteDone::Changed, "cancellato");
+        assert!(!LocalFileSystem.exists(&gone).unwrap());
+    }
+
+    #[test]
+    fn create_never_overwrites() {
+        let dir = TempDir::new("local-create");
+        dir.write("a.txt", b"one");
+        let new = path(&dir, "b.txt");
+        assert_eq!(LocalFileSystem.write(&new, b"new", WriteMode::Create).unwrap(), WriteDone::Written);
+        assert_eq!(fs::read(&new).unwrap(), b"new");
+        let taken = path(&dir, "a.txt");
+        assert_eq!(LocalFileSystem.write(&taken, b"x", WriteMode::Create).unwrap(), WriteDone::Changed);
+        assert_eq!(fs::read(&taken).unwrap(), b"one");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_link_exists_and_is_never_created_over() {
+        let dir = TempDir::new("local-dangling");
+        let link = path(&dir, "lnk");
+        std::os::unix::fs::symlink("/nonexistent/target", &link).unwrap();
+        assert!(LocalFileSystem.exists(&link).unwrap());
+        assert_eq!(LocalFileSystem.write(&link, b"x", WriteMode::Create).unwrap(), WriteDone::Changed);
     }
 
     #[test]

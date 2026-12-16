@@ -23,6 +23,9 @@ pub enum WorkerStatus {
     /// Ha fatto una domanda con `ask_user` e aspetta la risposta dell'utente: non
     /// e' un abbandono ne' un permesso.
     AwaitingAnswer,
+    /// Il lavoro e' verificato e il worker consegna (commit, push, PR, merge)
+    /// prima di `complete_task`. E' una fase del worker, non uno stato del task.
+    Delivering,
     Completed,
     Failed,
     Closed,
@@ -39,6 +42,7 @@ impl WorkerStatus {
             WorkerStatus::NeedsInput => Some(WorkerActivity::NeedsInput),
             WorkerStatus::Idle => Some(WorkerActivity::Idle),
             WorkerStatus::AwaitingAnswer => Some(WorkerActivity::AwaitingAnswer),
+            WorkerStatus::Delivering => Some(WorkerActivity::Delivering),
             WorkerStatus::Completed | WorkerStatus::Failed | WorkerStatus::Closed => None,
         }
     }
@@ -58,6 +62,8 @@ pub enum WorkerActivity {
     Idle,
     /// Ha fatto una domanda con `ask_user` e aspetta la risposta dell'utente.
     AwaitingAnswer,
+    /// Consegna il lavoro verificato (vedi `WorkerSignal::DeliveryStarted`).
+    Delivering,
 }
 
 impl WorkerActivity {
@@ -77,6 +83,7 @@ impl From<WorkerActivity> for WorkerStatus {
             WorkerActivity::NeedsInput => WorkerStatus::NeedsInput,
             WorkerActivity::Idle => WorkerStatus::Idle,
             WorkerActivity::AwaitingAnswer => WorkerStatus::AwaitingAnswer,
+            WorkerActivity::Delivering => WorkerStatus::Delivering,
         }
     }
 }
@@ -120,6 +127,13 @@ pub enum WorkerSignal {
     UserInput,
     /// Il worker ha chiamato `get_task`.
     TaskRead,
+    /// Il lavoro e' verificato e il worker passa alla consegna: oggi lo dice
+    /// un'esecuzione E2E passata di un task marcato E2E (i passi di consegna
+    /// mettono gli E2E subito prima di commit, push, PR e merge).
+    DeliveryStarted,
+    /// La consegna si interrompe: il worker torna a lavorare (per esempio
+    /// rilancia gli E2E dopo un rebase).
+    DeliveryEnded,
 }
 
 /// Esito di un segnale: il nuovo stato (se cambia) e se lo Stop hook va
@@ -157,7 +171,18 @@ impl WorkerActivity {
                 go(WorkerActivity::Running)
             }
             WorkerSignal::TaskRead if self == WorkerActivity::Starting => go(WorkerActivity::Running),
-            WorkerSignal::UserInput | WorkerSignal::TaskRead => stay,
+            // Si consegna solo da un worker al lavoro: chi aspetta l'utente resta in
+            // attesa (la fase del task la ricava comunque `Task::phase`).
+            WorkerSignal::DeliveryStarted
+                if matches!(self, WorkerActivity::Starting | WorkerActivity::Running | WorkerActivity::Background) =>
+            {
+                go(WorkerActivity::Delivering)
+            }
+            WorkerSignal::DeliveryEnded if self == WorkerActivity::Delivering => go(WorkerActivity::Running),
+            WorkerSignal::UserInput
+            | WorkerSignal::TaskRead
+            | WorkerSignal::DeliveryStarted
+            | WorkerSignal::DeliveryEnded => stay,
         }
     }
 }

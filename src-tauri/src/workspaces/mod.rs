@@ -6,6 +6,7 @@
 //! - `validate`: validazione dei valori (errori tipizzati, vedi `crate::validate`);
 //! - `store`, `migrations`: stato in memoria e persistenza su `workspaces.json`;
 //! - `commands`, `launches`, `explorer`: comandi Tauri;
+//! - `open_with`: "Apri in" VS Code e nel terminale (Windows, WSL, Linux);
 //! - `location`: posizione del workspace (verifica, duplicati, cambio di cartella);
 //! - `settings_patch`: modifiche proposte dagli agenti;
 //! - `target`: dove girano i comandi del workspace.
@@ -18,6 +19,7 @@ mod launches;
 mod location;
 mod migrations;
 mod model;
+mod open_with;
 mod repo_config;
 mod settings_patch;
 mod store;
@@ -35,6 +37,7 @@ pub(crate) use migrations::take_legacy_worker_fields;
 #[cfg(test)]
 pub(crate) use model::Launch;
 pub use model::Workspace;
+pub use open_with::{open_in_editor, open_in_terminal};
 pub use repo_config::RepoConfig;
 pub(crate) use settings_patch::de_double_option;
 pub use settings_patch::{apply_settings_patch, SettingsPatch, MAX_PATCH_AGENTS, MAX_PATCH_LAUNCHES, MAX_PATCH_REPOS};

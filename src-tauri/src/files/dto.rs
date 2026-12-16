@@ -1,4 +1,4 @@
-//! DTO dei comandi della tab File (esplora risorse di sola lettura), verso e dal frontend.
+//! DTO dei comandi della tab File (esplora risorse ed editor), verso e dal frontend.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -46,13 +46,15 @@ pub struct FilesListing {
     pub truncated: bool,
 }
 
-/// Contenuto di un file, gia' classificato per la visualizzazione.
+/// Contenuto di un file, gia' classificato per la visualizzazione e con cio' che
+/// serve all'editor per salvarlo (`files_write`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct FilesContent {
     /// Dimensione reale in byte.
     pub size: u64,
-    /// `None` se il file e' binario o troppo grande.
+    /// `None` se il file e' binario o troppo grande. Senza BOM (vedi `bom`): le fini
+    /// riga sono quelle del file.
     pub text: Option<String>,
     /// Contiene NUL nei primi byte.
     pub binary: bool,
@@ -60,6 +62,41 @@ pub struct FilesContent {
     pub too_large: bool,
     /// Il tipo di file si puo' aprire con l'applicazione predefinita (`files_open`).
     pub openable: bool,
+    /// SHA-256 (esadecimale minuscolo) dei byte su disco, BOM compreso: il salvataggio
+    /// lo rimanda come `expected_hash`. `None` se il file e' troppo grande.
+    pub hash: Option<String>,
+    /// Fine riga del file; il salvataggio la conserva.
+    pub eol: FilesEol,
+    /// Il file inizia con il BOM UTF-8; il salvataggio lo conserva.
+    pub bom: bool,
+    /// Il testo non e' UTF-8 valido: i byte non validi sono U+FFFD e il file non si salva.
+    pub lossy: bool,
+}
+
+/// Fine riga di un file di testo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum FilesEol {
+    /// Nessun a capo (o file non letto).
+    None,
+    Lf,
+    Crlf,
+    /// LF e CRLF insieme: il salvataggio usa la piu' frequente (LF a parita').
+    Mixed,
+}
+
+/// Esito di `files_write`. Un conflitto non e' un errore del comando: e' una risposta
+/// che l'editor gestisce (ricarica o sovrascrive dopo una conferma).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "result", rename_all = "snake_case")]
+#[ts(export)]
+pub enum FilesWriteOutcome {
+    /// Salvato: lo stato del file scritto, con l'impronta da usare per il prossimo salvataggio.
+    Saved { file: FilesContent },
+    /// Il file e' cambiato dopo l'apertura (un agente lo ha modificato, creato o cancellato):
+    /// nulla e' stato scritto. `current` e' lo stato attuale, `None` se il file non esiste piu'.
+    Conflict { current: Option<FilesContent> },
 }
 
 /// Come git vede un percorso.

@@ -9,7 +9,8 @@ use super::model::Workspace;
 use super::repo_config::RepoConfig;
 use super::store::{change, edit, now_millis, WorkspaceStore, WORKSPACE_ID_PREFIX, WORKSPACE_NOT_FOUND};
 use super::validate::{
-    normalize_agent_worker, normalize_rules, normalize_workspace_agent, parse_worker_permission, repo_config_key,
+    normalize_agent_worker, normalize_rules, normalize_shell, normalize_workspace_agent, parse_worker_permission,
+    repo_config_key,
 };
 use super::worker_settings::AgentWorkerSettings;
 use crate::automation::{AutomationState, TauriHost};
@@ -38,6 +39,7 @@ pub async fn add_workspace(
     shell: Option<String>,
 ) -> Result<Workspace, String> {
     crate::blocking(move || {
+        let shell = normalize_shell(shell)?;
         let location = Location::resolve(TargetKind::parse(&kind)?, path, distro)?;
         let dir = data_dir(&app)?;
         let store = app.state::<WorkspaceStore>();
@@ -47,13 +49,39 @@ pub async fn add_workspace(
             let name = if name.trim().is_empty() { default_name_for(&path) } else { name.trim().to_string() };
             let mut ws = Workspace::new(store.next_id(WORKSPACE_ID_PREFIX), name, kind, path);
             ws.distro = distro;
-            ws.shell = shell.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+            ws.shell = shell;
             ws.created_at = now_millis();
             list.push(ws.clone());
             Ok(ws)
         })
     })
     .await
+}
+
+/// Cambia la shell del workspace dopo la creazione, con le regole della creazione
+/// (`normalize_shell`; vuota o assente = la predefinita). Vale per i terminali aperti da
+/// ora in poi: quelli gia' aperti tengono la loro shell.
+#[tauri::command]
+pub async fn set_workspace_shell(app: AppHandle, id: String, shell: Option<String>) -> Result<Workspace, String> {
+    crate::blocking(move || {
+        let dir = data_dir(&app)?;
+        set_shell(&app.state::<WorkspaceStore>(), &dir, &id, shell)
+    })
+    .await
+}
+
+/// Valida `shell` e la salva nel workspace `id` di `store` (in `workspaces.json` sotto `dir`).
+pub(super) fn set_shell(
+    store: &WorkspaceStore,
+    dir: &std::path::Path,
+    id: &str,
+    shell: Option<String>,
+) -> Result<Workspace, String> {
+    let shell = normalize_shell(shell)?;
+    store.modify(dir, id, |ws| {
+        ws.shell = shell;
+        Ok(())
+    })
 }
 
 /// Nome predefinito: l'ultimo componente del percorso.
