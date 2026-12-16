@@ -109,6 +109,15 @@ pub trait ChatBridge: Sync {
     fn interactive_mode(&self) -> Option<PermissionMode> {
         None
     }
+
+    /// Il frame (prodotto da `hook_frame`) annuncia dove la chat del tab trova
+    /// la sua sorgente, per esempio il canale che un plugin apre dentro
+    /// l'agente. L'hub ricorda l'ultimo annuncio di ogni tab anche a chat
+    /// chiusa e lo consegna a `ChatSession::on_frame` subito dopo `open`, prima
+    /// di `snapshot`. Pura. Di base nessun frame e' un annuncio.
+    fn is_announcement(&self, _frame: &Value) -> bool {
+        false
+    }
 }
 
 /// Una chat aperta. Chi la tiene e' l'hub, che chiama i metodi fuori dal main
