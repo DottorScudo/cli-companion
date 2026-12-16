@@ -61,8 +61,9 @@ impl TabServer {
     pub fn start(ctx: &LaunchContext) -> Result<(Arc<Self>, String), String> {
         let port = free_port()?;
         let password = new_password()?;
-        let mut child =
-            serve_command(ctx, port, &password).spawn().map_err(|e| format!("avvio del server non riuscito: {e}"))?;
+        // Legato alla vita dell'app: se crasha o viene uccisa il server non resta orfano.
+        let mut child = crate::platform::spawn_tied_to_app(serve_command(ctx, port, &password))
+            .map_err(|e| format!("avvio del server non riuscito: {e}"))?;
         let stderr_tail = Arc::new(Mutex::new(String::new()));
         if let Some(stderr) = child.stderr.take() {
             drain_stderr(stderr, Arc::clone(&stderr_tail));
@@ -148,17 +149,25 @@ impl TabServer {
     /// La sessione condivisa: quella chiesta (la ripresa di un tab), altrimenti
     /// quella gia' scelta, altrimenti una nuova. Un id chiesto non si verifica:
     /// se il server non lo conosce lo crea il TUI, come con un TUI normale.
+    ///
+    /// La sessione nuova si crea senza tenere il lock (la richiesta puo' durare
+    /// fino al timeout e `stop` non deve restare bloccato). Se nel frattempo
+    /// un altro l'ha scelta vince la scelta gia' fatta, cosi' TUI e chat non
+    /// finiscono su sessioni diverse; quella creata di troppo resta vuota nel server.
     pub fn resolve_session(&self, requested: Option<&str>) -> Result<String, String> {
+        {
+            let mut session = lock(&self.session);
+            if let Some(id) = requested {
+                *session = Some(id.to_string());
+            }
+            if let Some(id) = session.as_ref() {
+                self.session_changed.notify_all();
+                return Ok(id.clone());
+            }
+        }
+        let created = self.api.create_session()?;
         let mut session = lock(&self.session);
-        if let Some(id) = requested {
-            *session = Some(id.to_string());
-        }
-        if let Some(id) = session.as_ref() {
-            self.session_changed.notify_all();
-            return Ok(id.clone());
-        }
-        let id = self.api.create_session()?;
-        *session = Some(id.clone());
+        let id = session.get_or_insert(created).clone();
         self.session_changed.notify_all();
         Ok(id)
     }

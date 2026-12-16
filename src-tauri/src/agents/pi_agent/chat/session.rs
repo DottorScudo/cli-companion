@@ -7,7 +7,7 @@
 use super::frame::PiFrame;
 use super::link::{read_events, Link};
 use super::mapping::Mirror;
-use super::protocol::{abort_line, send_line, LinkFrame, SEND_TEXT_MAX};
+use super::protocol::{abort_line, send_line, LinkFrame, COMMAND_LINE_MAX, SEND_TEXT_MAX};
 use crate::agents::{ChatSession, ChatSink};
 use crate::chat::{ChatCommand, ChatEvent, ChatItem, NoticeLevel};
 use serde_json::Value;
@@ -156,7 +156,12 @@ impl PiChat {
         if text.len() > SEND_TEXT_MAX {
             return Err(format!("Il messaggio e' troppo lungo (massimo {} KiB)", SEND_TEXT_MAX / 1024));
         }
-        self.shared.link()?.send(&send_line(text))
+        let line = send_line(text);
+        // Il ponte scarta in silenzio le righe oltre il tetto: l'errore deve arrivare all'utente.
+        if line.len() > COMMAND_LINE_MAX {
+            return Err("Il messaggio e' troppo lungo una volta codificato: accorcialo".to_string());
+        }
+        self.shared.link()?.send(&line)
     }
 }
 

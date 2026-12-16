@@ -44,7 +44,14 @@ sha2 = "0.10"
 
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "0.8"
-windows-sys = { version = "0.59", features = ["Win32_System_Power"] }
+# Job Object che lega i server di chat alla vita dell'app (`platform::lifetime`).
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_JobObjects",
+    "Win32_System_Power",
+    "Win32_System_Threading",
+] }
 
 [profile.release]
 # LTO "thin" e codegen-units di default (16): build molto piu' veloce

@@ -26,6 +26,10 @@ pub enum Reply {
     EventsThenHold(Vec<String>),
     /// Una risposta JSON a blocchi (`Transfer-Encoding: chunked`).
     ChunkedJson(Vec<String>),
+    /// Byte scritti cosi' come sono, poi il server chiude (per risposte troncate o malformate).
+    Raw(String),
+    /// Nessuna risposta: il server legge la richiesta e tace finche' il client non chiude.
+    Silent,
 }
 
 pub struct FakeServer {
@@ -83,6 +87,13 @@ fn serve(mut stream: TcpStream, handler: &Handler, seen: &Mutex<Vec<Recorded>>) 
         }
         Reply::Events(pieces) => {
             write_chunked(&mut stream, "text/event-stream", &pieces);
+        }
+        Reply::Raw(text) => {
+            let _ = stream.write_all(text.as_bytes());
+        }
+        Reply::Silent => {
+            let mut buf = [0u8; 64];
+            while stream.read(&mut buf).is_ok_and(|n| n > 0) {}
         }
         Reply::EventsThenHold(pieces) => {
             let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n";

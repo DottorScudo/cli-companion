@@ -181,3 +181,60 @@ fn interrupt_and_permission_replies_reach_the_server() {
     assert!(foreign.is_err());
     chat.close();
 }
+
+/// Le rotte di `routes`, ma la storia si legge bene solo la prima volta; poi non e' piu' JSON.
+fn history_that_breaks(
+    stream: impl Fn(usize) -> Reply + Send + Sync + 'static,
+) -> impl Fn(&Recorded) -> Reply + Send + Sync {
+    let base = routes(stream);
+    let reads = AtomicUsize::new(0);
+    move |request| {
+        if request.path == "/api/session/ses_1/message" && reads.fetch_add(1, Ordering::SeqCst) > 0 {
+            return Reply::Json(200, "<html>non e' json</html>".to_string());
+        }
+        base(request)
+    }
+}
+
+#[test]
+fn an_unreadable_history_on_reconnection_does_not_wipe_the_conversation_and_does_not_retry_forever() {
+    let fake = FakeServer::start(history_that_breaks(|_| Reply::Events(vec![delta("uno")])));
+    let (chat, events, _server) = start(&fake);
+    assert_eq!(kinds(&chat.snapshot().unwrap()), ["user", "assistant"]);
+
+    let seen = wait_until(&events, |seen| seen.iter().any(|event| matches!(event, ChatEvent::Closed { .. })));
+    assert!(
+        matches!(seen.last(), Some(ChatEvent::Closed { reason: Some(r) }) if r.contains("ricollegarsi")),
+        "{seen:?}"
+    );
+    assert!(!seen.iter().any(|event| matches!(event, ChatEvent::Snapshot { .. })), "la storia non si azzera: {seen:?}");
+    assert_eq!(kinds(&chat.snapshot().unwrap()).first(), Some(&"user"), "la conversazione resta");
+    let reads = fake.requests_to("GET", "/api/session/ses_1/message").len();
+    thread::sleep(Duration::from_millis(300));
+    assert_eq!(fake.requests_to("GET", "/api/session/ses_1/message").len(), reads, "poi non riprova");
+}
+
+#[test]
+fn a_permission_asked_before_the_chat_connected_is_shown() {
+    let base = routes(|_| Reply::EventsThenHold(vec![]));
+    let fake = FakeServer::start(move |request| {
+        if request.path == "/api/session/ses_1/permission" {
+            let open = r#"[{"id":"per_7","sessionID":"ses_1","action":"shell","resources":["echo hi"]}]"#;
+            return Reply::Json(200, open.to_string());
+        }
+        base(request)
+    });
+    let (chat, _events, _server) = start(&fake);
+    let items = chat.snapshot().unwrap();
+    assert_eq!(kinds(&items), ["user", "assistant", "permission"]);
+    assert!(matches!(&items[2], ChatItem::Permission { id, .. } if id == "permission:per_7"), "{items:?}");
+    chat.close();
+}
+
+#[test]
+fn a_chat_still_works_when_the_permission_list_cannot_be_read() {
+    let fake = FakeServer::start(routes(|_| Reply::EventsThenHold(vec![])));
+    let (chat, _events, _server) = start(&fake);
+    assert_eq!(kinds(&chat.snapshot().unwrap()), ["user", "assistant"]);
+    chat.close();
+}

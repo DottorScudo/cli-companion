@@ -98,6 +98,24 @@ impl TabServer {
         Arc::new(Self::new(endpoint, ProcessSlot::External))
     }
 
+    /// Un server esterno che ancora "sta partendo" (come un lancio lento): per i test.
+    #[cfg(test)]
+    pub fn starting(endpoint: Endpoint) -> Arc<Self> {
+        Arc::new(Self::new(endpoint, ProcessSlot::Starting))
+    }
+
+    /// Il server che "stava partendo" e' pronto a ricevere (nei test).
+    #[cfg(test)]
+    pub fn finish_starting(&self) {
+        *lock(&self.process) = ProcessSlot::External;
+    }
+
+    /// Cio' che il server ha scritto su stderr (nei test).
+    #[cfg(test)]
+    pub fn set_stderr_tail(&self, text: &str) {
+        *lock(&self.stderr_tail) = text.to_string();
+    }
+
     /// Versione, override e processo. Gira nel thread di avvio.
     fn launch(&self, ctx: &LaunchContext, token_digest: &str) {
         let spawned = self.spawn(ctx, token_digest);
@@ -118,9 +136,10 @@ impl TabServer {
     fn spawn(&self, ctx: &LaunchContext, token_digest: &str) -> Result<Child, String> {
         version::check()?;
         let overrides = server_overrides(&ctx.dir)?;
-        let mut child = serve_command(ctx, self.endpoint.port(), token_digest, &overrides)
-            .spawn()
-            .map_err(|e| format!("avvio del server non riuscito: {e}"))?;
+        // Legato alla vita dell'app: se crasha o viene uccisa il server non resta orfano.
+        let mut child =
+            crate::platform::spawn_tied_to_app(serve_command(ctx, self.endpoint.port(), token_digest, &overrides))
+                .map_err(|e| format!("avvio del server non riuscito: {e}"))?;
         if let Some(stderr) = child.stderr.take() {
             drain_stderr(stderr, Arc::clone(&self.stderr_tail));
         }
@@ -200,6 +219,18 @@ impl TabServer {
             ProcessSlot::Starting => None,
             #[cfg(test)]
             ProcessSlot::External => None,
+        }
+    }
+
+    /// `reason` con in coda cio' che il server ha scritto su stderr (se serve a
+    /// spiegare e non c'e' gia'): un server che non risponde di solito dice perche'.
+    pub fn explain(&self, reason: String) -> String {
+        let hint = self.stderr_hint();
+        let tail = hint.trim_start_matches(": ");
+        if tail.is_empty() || reason.contains(tail) {
+            reason
+        } else {
+            format!("{reason}{hint}")
         }
     }
 
@@ -505,6 +536,17 @@ mod tests {
         server.stop();
         assert_eq!(server.exit_reason().as_deref(), Some("il server e' stato fermato"));
         assert!(server.wait_ready(Duration::from_secs(1)).is_err());
+    }
+
+    #[test]
+    fn the_stderr_tail_explains_a_failure_once() {
+        let server = TabServer::new(Endpoint::new(1, "tok"), ProcessSlot::Stopped);
+        assert_eq!(server.explain("non risponde".to_string()), "non risponde");
+        server.set_stderr_tail("error: porta occupata\n");
+        assert_eq!(server.explain("non risponde".to_string()), "non risponde: error: porta occupata");
+        // Se il motivo la contiene gia' (l'uscita del processo la riporta) non si ripete.
+        let already = "il server si e' fermato: error: porta occupata".to_string();
+        assert_eq!(server.explain(already.clone()), already);
     }
 
     #[test]

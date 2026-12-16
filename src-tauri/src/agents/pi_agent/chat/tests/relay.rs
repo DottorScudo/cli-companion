@@ -5,15 +5,15 @@
 use super::wait_until;
 use crate::agents::pi_agent::chat::link::{read_events, Link};
 use crate::agents::pi_agent::chat::protocol::{abort_line, send_line, LinkFrame, ATTACH, DETACH};
-use crate::agents::pi_agent::chat::relay::serve;
+use crate::agents::pi_agent::chat::relay::{serve, DeadlineRead};
 use crate::agents::ChatUplink;
 use serde_json::Value;
 use std::io::{BufReader, PipeWriter, Write};
-use std::net::TcpStream;
+use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Il canale verso l'app: ricorda gli `hello`.
 #[derive(Default)]
@@ -197,4 +197,28 @@ fn the_bridge_ends_with_its_stdin_even_while_attached() {
     wait_until("attach", || bridge.out.count(ATTACH) == 1);
     bridge.finish();
     assert_eq!(events.recv_timeout(WAIT).unwrap(), None, "l'app deve vedere la fine del ponte");
+}
+
+#[test]
+fn the_handshake_has_one_deadline_for_the_whole_line_not_one_per_read() {
+    use crate::agents::pi_agent::chat::protocol::{read_line, AUTH_LINE_MAX};
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    // Un client che manda un byte ogni 30 ms senza mai finire la riga: ogni singola read e' puntuale.
+    let dripper = std::thread::spawn(move || {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        for _ in 0..100 {
+            if stream.write_all(b"a").is_err() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(30));
+        }
+    });
+    let (server_side, _) = listener.accept().unwrap();
+    let mut reader = BufReader::new(DeadlineRead::new(server_side, Duration::from_millis(300)));
+    let started = Instant::now();
+    assert!(read_line(&mut reader, AUTH_LINE_MAX).is_err(), "la scadenza complessiva doveva scattare");
+    assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
+    drop(reader);
+    dripper.join().unwrap();
 }

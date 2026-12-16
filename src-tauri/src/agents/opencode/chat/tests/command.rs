@@ -1,4 +1,4 @@
-use super::super::command::{requested_session, rewrite};
+use super::super::command::{incompatible_option, requested_session, rewrite};
 
 const NAMES: [&str; 3] = ["opencode", "opencode.exe", "opencode.cmd"];
 const URL: &str = "http://127.0.0.1:4711";
@@ -35,7 +35,7 @@ fn the_other_options_survive_in_order_and_a_quoted_prompt_stays_one_token() {
 #[test]
 fn options_that_choose_another_session_are_dropped() {
     assert_eq!(
-        rewritten("opencode.cmd -s ses_1 --continue --fork --standalone").as_deref(),
+        rewritten("opencode.cmd -s ses_1 --standalone").as_deref(),
         Some("opencode.cmd --server http://127.0.0.1:4711 --session ses_new")
     );
     assert_eq!(requested_session("opencode --session=ses_2").as_deref(), Some("ses_2"));
@@ -70,4 +70,17 @@ fn an_unsafe_session_id_is_not_requested() {
         assert_eq!(requested_session(line), None, "{line}");
     }
     assert_eq!(requested_session("opencode --standalone"), None);
+}
+
+#[test]
+fn continue_and_fork_leave_the_line_untouched_because_rewriting_them_would_change_their_meaning() {
+    for option in ["--continue", "-c", "--fork"] {
+        let line = format!("opencode --standalone {option}");
+        assert_eq!(rewritten(&line), None, "{line}");
+        assert_eq!(incompatible_option(&line, &NAMES), Some(option), "{line}");
+    }
+    assert_eq!(incompatible_option("opencode --standalone --session ses_1", &NAMES), None);
+    assert_eq!(incompatible_option("opencode -s -c", &NAMES), None, "il valore di --session non e' un'opzione");
+    assert_eq!(incompatible_option("claude --continue", &NAMES), None);
+    assert_eq!(incompatible_option("", &NAMES), None);
 }

@@ -116,6 +116,38 @@ fn without_windows_terminal_the_shell_opens_in_a_new_console() {
 }
 
 #[test]
+fn a_shell_with_arguments_is_split_into_program_and_arguments() {
+    let split = |program: &str, args: &[&str]| {
+        (program.to_string(), args.iter().map(|arg| arg.to_string()).collect::<Vec<String>>())
+    };
+    assert_eq!(split_shell("pwsh"), split("pwsh", &[]));
+    assert_eq!(split_shell("  pwsh -NoLogo  -NoProfile "), split("pwsh", &["-NoLogo", "-NoProfile"]));
+    let pwsh = r"C:\Program Files\PowerShell\7\pwsh.exe";
+    assert_eq!(split_shell(&format!("\"{pwsh}\" -NoLogo")), split(pwsh, &["-NoLogo"]));
+    assert_eq!(split_shell(r#"pwsh -Command "echo a b""#), split("pwsh", &["-Command", "echo a b"]));
+    // Un percorso Windows con spazi, senza virgolette, arriva fino all'estensione eseguibile.
+    assert_eq!(split_shell(&format!("{pwsh} -NoLogo")), split(pwsh, &["-NoLogo"]));
+    let bash = r"C:\Program Files\Git\bin\bash";
+    assert_eq!(split_shell(bash), split(bash, &[]));
+    assert_eq!(split_shell("/bin/zsh -l"), split("/bin/zsh", &["-l"]));
+}
+
+#[test]
+fn the_shell_arguments_reach_every_terminal_as_separate_elements() {
+    with_env(Host::Windows, &[], None, |env| {
+        let launch = terminal_launch(&windows_ws(Some("pwsh -NoLogo")), env).unwrap();
+        assert_eq!((launch.program.as_str(), args(&launch)), ("pwsh", vec!["-NoLogo"]));
+        assert!(launch.new_console);
+    });
+    with_env(Host::Windows, &[("wt", WT)], None, |env| {
+        let launch = terminal_launch(&windows_ws(Some("pwsh -NoLogo")), env).unwrap();
+        assert_eq!(args(&launch), ["-d", r"C:\proj", "pwsh", "-NoLogo"]);
+        let wsl = terminal_launch(&wsl_ws(Some("zsh -l")), env).unwrap();
+        assert_eq!(args(&wsl)[5..], ["-e", "zsh", "-l"]);
+    });
+}
+
+#[test]
 fn a_wsl_terminal_runs_wsl_exe_in_the_distro_folder() {
     with_env(Host::Windows, &[("wt", WT)], None, |env| {
         let launch = terminal_launch(&wsl_ws(None), env).unwrap();

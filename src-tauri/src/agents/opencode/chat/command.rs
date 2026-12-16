@@ -54,10 +54,37 @@ pub(super) fn requested_session(line: &str) -> Option<String> {
     None
 }
 
+/// Le opzioni che scelgono la sessione in un modo che la chat non sa seguire:
+/// `--continue` riprende "l'ultima" e `--fork` ne copia una. Cambiarle in
+/// `--session <id>` ne altererebbe il senso, quindi con queste la riga non si riscrive.
+const SESSION_MODES: [&str; 3] = ["--continue", "-c", "--fork"];
+
+/// La prima opzione della riga (che lancia `opencode`) che la chat non sa
+/// seguire (`SESSION_MODES`); `None` se non ce n'e' o la riga non e' di `opencode`.
+pub(super) fn incompatible_option(line: &str, names: &[&str]) -> Option<&'static str> {
+    let tokens = tokens(line);
+    if !is_program(tokens.first()?, names) {
+        return None;
+    }
+    let mut at = 1;
+    while at < tokens.len() {
+        let token = tokens[at];
+        at += 1;
+        if matches!(token, "--session" | "-s") {
+            // Il valore di `--session` non e' un'opzione.
+            at += 1;
+        } else if let Some(option) = SESSION_MODES.iter().copied().find(|option| *option == token) {
+            return Some(option);
+        }
+    }
+    None
+}
+
 /// `opencode --server <url> --session <id> <resto>`: toglie `--standalone` (il
-/// server e' gia' stato avviato dall'app) e le opzioni che sceglierebbero un'altra
-/// sessione (`--session`, `--continue`, `--fork`); il resto (come `--prompt "..."`)
-/// resta com'e'. `None` se la riga non lancia `opencode` o sceglie gia' un server.
+/// server e' gia' stato avviato dall'app) e `--session` (la sessione e' quella
+/// data); il resto (come `--prompt "..."`) resta com'e'. `None` se la riga non
+/// lancia `opencode`, sceglie gia' un server o usa `--continue`/`--fork`
+/// (`incompatible_option`): in questi casi la riga resta invariata.
 pub(super) fn rewrite(line: &str, names: &[&str], url: &str, session: &str) -> Option<String> {
     let tokens = tokens(line);
     let program = *tokens.first()?;
@@ -70,7 +97,8 @@ pub(super) fn rewrite(line: &str, names: &[&str], url: &str, session: &str) -> O
         let token = tokens[at];
         at += 1;
         match token {
-            "--standalone" | "--continue" | "-c" | "--fork" => {}
+            "--standalone" => {}
+            _ if SESSION_MODES.contains(&token) => return None,
             "--session" | "-s" => at += 1,
             _ if token.starts_with("--session=") => {}
             _ if token == "--server" || token.starts_with("--server=") => return None,

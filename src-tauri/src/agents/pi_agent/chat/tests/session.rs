@@ -3,7 +3,7 @@
 
 use super::relay::Bridge;
 use super::wait_until;
-use crate::agents::pi_agent::chat::protocol::{abort_line, send_line, ATTACH, DETACH, SEND_TEXT_MAX};
+use crate::agents::pi_agent::chat::protocol::{abort_line, send_line, ATTACH, COMMAND_LINE_MAX, DETACH, SEND_TEXT_MAX};
 use crate::agents::pi_agent::chat::session::PiChat;
 use crate::agents::{ChatSession, ChatSink};
 use crate::chat::outgoing::{OutgoingAttachment, ATTACHMENTS_HEADER};
@@ -109,6 +109,21 @@ fn commands_before_the_link_or_with_bad_content_are_refused_with_a_reason() {
     assert!(too_long.contains("troppo lungo"), "{too_long}");
     let permission = chat.send(ChatCommand::ReplyPermission { id: "p".into(), decision: PermissionDecision::Once });
     assert!(permission.unwrap_err().contains("permessi"));
+}
+
+#[test]
+fn the_largest_message_full_of_escapes_still_reaches_the_extension() {
+    let mut bridge = Bridge::start();
+    let (chat, _events) = chat();
+    link(&bridge, &chat);
+    // Ogni carattere di controllo diventa 6 byte in JSON: la riga supera di molto i vecchi 64 KiB.
+    let heavy = "\x01".repeat(SEND_TEXT_MAX);
+    let line = send_line(&heavy);
+    assert!(line.len() > 64 * 1024 && line.len() <= COMMAND_LINE_MAX, "{}", line.len());
+    send(&chat, &heavy).unwrap();
+    wait_until("messaggio pesante", || bridge.out.count(&line) == 1);
+    chat.close();
+    bridge.finish();
 }
 
 #[test]

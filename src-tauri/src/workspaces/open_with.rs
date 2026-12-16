@@ -120,7 +120,9 @@ pub fn terminal_launch(ws: &Workspace, env: &LaunchEnv) -> Result<Launch, String
         (Target::Wsl { distro }, Host::Windows) => {
             let mut wsl = vec!["-d".to_string(), distro, "--cd".to_string(), ws.path.clone()];
             if let Some(shell) = shell {
-                wsl.extend(["-e".to_string(), shell.to_string()]);
+                let (program, shell_args) = split_shell(shell);
+                wsl.extend(["-e".to_string(), program]);
+                wsl.extend(shell_args);
             }
             Ok(match (env.find)("wt") {
                 Some(wt) => {
@@ -134,17 +136,79 @@ pub fn terminal_launch(ws: &Workspace, env: &LaunchEnv) -> Result<Launch, String
         (Target::Windows, Host::Windows) => Ok(match (env.find)("wt") {
             Some(wt) => {
                 let mut args = vec!["-d".to_string(), wt_escape(&ws.path)];
-                args.extend(shell.map(wt_escape));
+                if let Some(shell) = shell {
+                    let (program, shell_args) = split_shell(shell);
+                    args.extend(std::iter::once(program).chain(shell_args).map(|a| wt_escape(&a)));
+                }
                 Launch::new(wt, args)
             }
-            None => Launch {
-                dir: Some(ws.path.clone()),
-                new_console: true,
-                ..Launch::new(shell.unwrap_or(DEFAULT_WINDOWS_SHELL), Vec::new())
-            },
+            None => {
+                let (program, args) = match shell {
+                    Some(shell) => split_shell(shell),
+                    None => (DEFAULT_WINDOWS_SHELL.to_string(), Vec::new()),
+                };
+                Launch { dir: Some(ws.path.clone()), new_console: true, ..Launch::new(program, args) }
+            }
         }),
         (Target::Windows, Host::Linux) => linux_terminal(&ws.path, env),
     }
+}
+
+/// Estensioni dei programmi che Windows lancia direttamente (per trovare dove finisce un percorso con spazi).
+const EXECUTABLE_EXTENSIONS: [&str; 4] = [".exe", ".cmd", ".bat", ".com"];
+
+/// Separa la shell del workspace in programma e argomenti (`pwsh -NoLogo`): ognuno
+/// va al sistema come elemento a se', mai come un'unica stringa. Il programma puo'
+/// stare fra virgolette; un percorso Windows con spazi e senza virgolette
+/// (`C:\Program Files\PowerShell\7\pwsh.exe -NoLogo`) arriva fino all'estensione eseguibile.
+fn split_shell(shell: &str) -> (String, Vec<String>) {
+    let shell = shell.trim();
+    let bytes = shell.as_bytes();
+    let windows_path = bytes.len() > 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'\\';
+    if windows_path {
+        let lower = shell.to_ascii_lowercase();
+        let end = EXECUTABLE_EXTENSIONS
+            .iter()
+            .flat_map(|ext| lower.match_indices(ext).map(move |(at, _)| at + ext.len()))
+            .filter(|end| shell[*end..].chars().next().is_none_or(char::is_whitespace))
+            .min();
+        return match end {
+            Some(end) => (shell[..end].to_string(), split_words(&shell[end..])),
+            None => (shell.to_string(), Vec::new()),
+        };
+    }
+    let mut words = split_words(shell).into_iter();
+    match words.next() {
+        Some(program) => (program, words.collect()),
+        None => (shell.to_string(), Vec::new()),
+    }
+}
+
+/// Le parole di `text` separate da spazi; fra virgolette doppie gli spazi restano nella parola.
+fn split_words(text: &str) -> Vec<String> {
+    let (mut words, mut word, mut quoted, mut started) = (Vec::new(), String::new(), false, false);
+    for c in text.chars() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                started = true;
+            }
+            c if c.is_whitespace() && !quoted => {
+                if started {
+                    words.push(std::mem::take(&mut word));
+                    started = false;
+                }
+            }
+            c => {
+                word.push(c);
+                started = true;
+            }
+        }
+    }
+    if started {
+        words.push(word);
+    }
+    words
 }
 
 /// Windows Terminal separa i comandi con `;` anche dentro un argomento: si scrive `\;`.
@@ -245,8 +309,24 @@ fn spawn(launch: &Launch) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     let _ = launch.new_console; // una console propria esiste solo su Windows
-    cmd.spawn().map(drop).map_err(|e| format!("impossibile avviare {}: {e}", launch.program))
+    let child = cmd.spawn().map_err(|e| format!("impossibile avviare {}: {e}", launch.program))?;
+    reap(child);
+    Ok(())
 }
+
+/// Su Linux un figlio mai atteso resta "zombie" finche' l'app non esce: lo si raccoglie
+/// a parte, come fa `explorer`. Su Windows basta lasciar cadere l'handle.
+#[cfg(not(windows))]
+fn reap(mut child: std::process::Child) {
+    std::thread::spawn(move || {
+        if let Err(e) = child.wait() {
+            log::warn!("attesa del programma lanciato fallita: {e}");
+        }
+    });
+}
+
+#[cfg(windows)]
+fn reap(_child: std::process::Child) {}
 
 fn workspace(app: &AppHandle, id: &str) -> Result<Workspace, String> {
     app.state::<WorkspaceStore>().find(id).ok_or_else(|| WORKSPACE_NOT_FOUND.to_string())

@@ -24,7 +24,7 @@ use crate::agents::LaunchContext;
 use crate::workspaces::WorkspaceStore;
 use env::env_vars;
 use io::{spawn_reader, spawn_writer};
-use registry::{PtySession, Reservation, SharedRegistry};
+use registry::{PtySession, Reservation, ReserveError, SharedRegistry};
 use spawn::{check_start_dir, open_pty, pty_size, session_command, start_dir};
 use staged_env::StagedEnv;
 
@@ -78,21 +78,39 @@ pub async fn pty_spawn(
 /// prenotazione si libera da sola (drop).
 fn open_session(app: &AppHandle, request: &SpawnRequest, on_event: Channel<PtyEvent>) -> Result<u32, String> {
     let registry = &app.state::<PtyState>().registry;
-    let ws = app.state::<WorkspaceStore>().find(&request.workspace_id).ok_or("workspace non trovato")?;
-    let target = ws.target()?;
-    let reservation = Reservation::new(registry, &request.tab_id, &request.workspace_id).map_err(|e| e.to_string())?;
+    // Un'apertura che fallisce prima di preparare l'agente non consuma il lancio
+    // annunciato: lo si scarta, o resterebbe per il prossimo tab con lo stesso id.
+    let discard_staged = |error: String| {
+        crate::chat::discard_staged_launch(app, &request.tab_id);
+        error
+    };
+    let ws = app
+        .state::<WorkspaceStore>()
+        .find(&request.workspace_id)
+        .ok_or_else(|| discard_staged("workspace non trovato".to_string()))?;
+    let target = ws.target().map_err(discard_staged)?;
+    let reservation = Reservation::new(registry, &request.tab_id, &request.workspace_id).map_err(|e| {
+        // Con un tab gia' aperto la richiesta e' di chi lo sta aprendo: non si tocca.
+        if e == ReserveError::DuplicateTab {
+            e.to_string()
+        } else {
+            discard_staged(e.to_string())
+        }
+    })?;
 
     let dir = start_dir(request.cwd.as_deref(), &ws.path);
-    check_start_dir(&target, &dir)?;
+    check_start_dir(&target, &dir).map_err(discard_staged)?;
     // Il segreto si emette solo a prenotazione riuscita: se un passo seguente
     // fallisce, il drop della credenziale lo revoca.
-    let credential = app.state::<crate::automation::AutomationState>().issue_credential(&request.tab_id)?;
+    let credential =
+        app.state::<crate::automation::AutomationState>().issue_credential(&request.tab_id).map_err(discard_staged)?;
     // Solo il backend prepara queste variabili (per un tab che ha creato lui):
     // la richiesta del frontend non le porta e non le influenza.
     let mut staged = app.state::<PtyState>().staged_env.take(&request.tab_id);
     // L'agente del tab puo' preparare un processo di supporto (con l'ambiente di
     // questo terminale) e chiedere variabili per la shell: la chat lo usa.
-    let support = crate::chat::prepare_launch(app, &request.tab_id, || LaunchContext {
+    let session_id = reservation.id();
+    let support = crate::chat::prepare_launch(app, &request.tab_id, session_id, || LaunchContext {
         tab_id: request.tab_id.clone(),
         target: target.clone(),
         dir: dir.clone(),
@@ -101,9 +119,8 @@ fn open_session(app: &AppHandle, request: &SpawnRequest, on_event: Channel<PtyEv
     staged.extend(support);
     let cmd = session_command(&target, &dir, ws.shell.as_deref(), &request.tab_id, credential.secret(), &staged);
     let opened = open_pty(cmd, pty_size(request.cols, request.rows))
-        .inspect_err(|_| crate::chat::release_launch(app, &request.tab_id))?;
+        .inspect_err(|_| crate::chat::release_launch(app, &request.tab_id, session_id))?;
 
-    let session_id = reservation.id();
     reservation
         .commit(PtySession {
             master: Arc::new(Mutex::new(opened.master)),
@@ -111,7 +128,7 @@ fn open_session(app: &AppHandle, request: &SpawnRequest, on_event: Channel<PtyEv
             writer: spawn_writer(opened.writer),
             child: Mutex::new(opened.child),
         })
-        .inspect_err(|_| crate::chat::release_launch(app, &request.tab_id))?;
+        .inspect_err(|_| crate::chat::release_launch(app, &request.tab_id, session_id))?;
 
     let registry = registry.clone();
     let app = app.clone();
@@ -121,8 +138,11 @@ fn open_session(app: &AppHandle, request: &SpawnRequest, on_event: Channel<PtyEv
     // shell e' viva, i suoi figli possono autenticarsi con quel segreto.
     spawn_reader(opened.reader, on_event, move || {
         reap(&registry, session_id);
-        // La chat di un tab non sopravvive al suo terminale.
-        crate::chat::close_tab(&app, &tab_id);
+        // La chat di un tab non sopravvive al suo terminale, a meno che il tab non sia gia'
+        // stato riaperto: `pty_close` toglie la sessione prima che questo flusso finisca, e
+        // la chiusura del vecchio terminale non deve toccare la chat e il server del nuovo.
+        let reopened = registry.lock().unwrap().session_of_tab(&tab_id).is_some_and(|id| id != session_id);
+        crate::chat::close_tab(&app, &tab_id, session_id, reopened);
         drop(credential);
     });
     Ok(session_id)

@@ -1458,7 +1458,7 @@ conoscenza dei nomi sta in `wire.rs` (più nomi per campo, mai un errore).
 - L'API è «Experimental» (v0.0.1) e i **nomi dei campi di eventi e risposte sono dedotti** dall'esperimento 7.1 e dal
   plugin, non registrati: le fixture dei test (`chat/tests/fixtures/*.sse`) sono scritte a mano su quegli eventi. Per
   sostituirle con flussi veri, avviare l'app con `CLI_COMPANION_OPENCODE_SSE_LOG=<file>` e usare la chat: ogni evento
-  del server si accoda al file (una riga JSON; contiene il contenuto della conversazione, solo per prove locali).
+  del server si accoda al file (una riga JSON; contiene il contenuto della conversazione, solo per prove locali, e solo nelle build di sviluppo).
 - Il corpo di `prompt` ha tre forme provate in ordine (`{"text"}`, `{"prompt":{"text"}}`, `{"parts":[...]}`): si passa
   alla successiva solo se il server risponde 400/422, e quella che funziona si ricorda (`api.rs`).
 - Una sessione chiesta con `--session` non si verifica: se il server non la conosce la crea il TUI, come sempre, e la
@@ -1809,13 +1809,16 @@ Codex CLI ha il suo pacchetto (profilo `cli-companion` con MCP e hook, skill), i
 di Codex, o `model/list` del server di un tab). Questa sezione descrive il contratto che li usa tutti insieme nel
 modo più ricco: la **chat** (task T-Codex, analisi: `docs/analisi/codex-chat.md`). Codice: `agents/codex/chat/`.
 
-### Versioni: solo la 0.178.x
+### Versioni: dalla 0.178 in poi
 
-`codex app-server` si dichiara `[experimental]` e il suo protocollo cambia fra una versione minore e l'altra. La chat
-si apre solo con le minor provate (`version.rs`, oggi `0.178`); con un'altra il tab funziona come sempre, solo con il
-terminale, e `open` riporta «La chat funziona solo con Codex 0.178.x (versione trovata: ...)». Provare una nuova minor
-= registrare i flussi (vedi sotto), rigenerare gli schemi (`codex app-server generate-json-schema --out <cartella>`),
-aggiornare `SUPPORTED` e le fixture.
+`codex app-server` si dichiara `[experimental]` e il suo protocollo può cambiare fra una versione e l'altra. La chat
+si apre con ogni `0.x` da `0.178` in poi (`version.rs`: `MAJOR` e `MIN_MINOR`); con una versione precedente, un'altra
+major o una versione illeggibile il tab funziona come sempre, solo con il terminale, e `open` riporta «La chat richiede
+Codex 0.178 o successivo (versione trovata: ...)». Il formato dei messaggi si legge con tolleranza: se una versione più
+nuova cambia il protocollo davvero, a decidere sono `initialize` e l'apertura/ripresa del thread, che se falliscono
+lasciano il tab con il solo terminale e il motivo. Provare una nuova minor = registrare i flussi (vedi sotto),
+rigenerare gli schemi (`codex app-server generate-json-schema --out <cartella>`), aggiornare le fixture; se il
+protocollo si rompe, si adatta l'adattatore (`wire`, `items`, `mapping`).
 
 ### 16. Chat: `ChatBridge`
 
@@ -1926,7 +1929,7 @@ identico non si ripete. **Le notifiche e i campi che non si conoscono si ignoran
 **Fixture.** `agents/codex/chat/tests/fixtures/*.jsonl` sono flussi veri di Codex 0.178.0 registrati con un provider
 finto locale (`codex app-server` con `model_provider` su `127.0.0.1`, `CODEX_HOME` temporaneo): un turno di solo testo,
 comandi con approvazione accettata e rifiutata, `apply_patch` per file nuovo, modificato e tolto, un turno fallito dopo
-cinque tentativi. Per registrarne di nuovi dall'app: avviarla con `CLI_COMPANION_CODEX_RPC_LOG=<file>` e usare la
+cinque tentativi. Per registrarne di nuovi dall'app: avviare una build di debug (nella release la variabile è ignorata) con `CLI_COMPANION_CODEX_RPC_LOG=<file>` e usare la
 chat: ogni messaggio del server si accoda al file (una riga JSON; contiene il contenuto della conversazione, solo per
 prove locali). Il server finto dei test (`tests/fake_server.rs`) parla WebSocket su `127.0.0.1`, con il token.
 
@@ -1942,7 +1945,7 @@ prove locali). Il server finto dei test (`tests/fake_server.rs`) parla WebSocket
 | `models`, `effort` | Sì | `model/list` del server di un tab, o `models_cache.json` |
 | `interactive-launch` | Sì | con `--model` e `-c model_reasoning_effort=...` |
 | Proxy Headroom, consumi, profilo di input | No | — |
-| Chat | Sì, server condiviso `app-server` su WebSocket | solo 0.178.x, solo Windows e Linux nativi |
+| Chat | Sì, server condiviso `app-server` su WebSocket | Codex 0.178 o successivo, solo Windows e Linux nativi |
 
 ### Cosa è stato verificato e cosa no
 

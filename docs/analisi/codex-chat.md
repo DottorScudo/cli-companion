@@ -51,7 +51,7 @@ Codex»; DESIGN: «Chat di un tab»). Il codice è stato scritto **senza poterlo
   `thread/settings/update` per modello/ragionamento/modalità (la modalità «accetta modifiche» su Windows solo con il
   sandbox configurato), immagini come `localImage` se il modello le accetta, elenco modelli da `model/list`
   (`catalog.rs`, ripiego sulla cache).
-- **Variabile `CLI_COMPANION_CODEX_RPC_LOG=<file>`**: registra ogni messaggio ricevuto dal server (una riga JSON).
+- **Variabile `CLI_COMPANION_CODEX_RPC_LOG=<file>`**: registra ogni messaggio ricevuto dal server (una riga JSON); solo nelle build di debug.
 - **Test** (Rust): 126 test in `agents/codex/chat/`, di cui 104 in `tests/` (client WebSocket, JSON-RPC, riga
   riscritta, override, mappatura su flussi veri, storia, sessione contro un server finto con WebSocket) e il resto in
   linea in `launch.rs`, `server.rs`, `version.rs`, `trust.rs`, `sha1.rs`. Fixture in `tests/fixtures/` (flussi veri di
@@ -608,7 +608,7 @@ raccomandazione è partire con gli hook in `-c`.
 
 | Rischio | Impatto | Mitigazione |
 | --- | --- | --- |
-| `app-server` `[experimental]`, versione 0.x: metodi ed eventi possono cambiare in qualunque minor | Alto | Adattatore isolato e tollerante (campi e notifiche sconosciuti ignorati), controllo della versione (`0.178`: elenco di minor supportati; altre → solo Terminale con motivo), fixture dei flussi per versione, `generate-json-schema` come controllo manuale a ogni salto |
+| `app-server` `[experimental]`, versione 0.x: metodi ed eventi possono cambiare in qualunque minor | Alto | Adattatore isolato e tollerante (campi e notifiche sconosciuti ignorati), controllo della versione (accettata ogni `0.x` da `0.178` in poi; versioni precedenti o altra major → solo Terminale con motivo; se `initialize` o l'apertura del thread falliscono davvero, il tab resta solo Terminale con il motivo), fixture dei flussi per versione, `generate-json-schema` come controllo manuale a ogni salto |
 | `-c` "Deprecated" per dare MCP e hook al server | Alto | Come sopra; ripiego: se `-c` non funziona il server non parte e il tab resta Terminale. Valutare `config/value/write` solo se non scrive nel `config.toml` dell'utente (non provato: **non** usarlo) |
 | Trust degli hook in `-c` (hash da `hooks/list`) | Medio | Sonda con cache per exe e versione; se non regge, gli hook si tolgono per i tab con chat e gli stati vengono dal server (T-Codex, fase 0) |
 | Nessun client WebSocket nel grafo (`Cargo.lock`: nessun `tungstenite`; c'è `httparse`) | Medio | Aggiungere `tungstenite` (sincrono, nessun runtime asincrono) con le sole funzioni necessarie e motivarlo, oppure un client minimo (handshake, maschera, frame di testo/ping/chiusura, ~250 righe) sulla scia di `opencode/chat/http.rs`. Il solo `sha2` è nel grafo (serve SHA-1 per verificare `Sec-WebSocket-Accept`: o `sha1` o si omette il controllo) |

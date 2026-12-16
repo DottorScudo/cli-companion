@@ -12,9 +12,12 @@
 //! con la riga originale.
 //!
 //! Il comando di Codex su Windows passa da `cmd /c` (gli shim npm): ogni
-//! valore e' scritto con stringhe letterali TOML (apici singoli) e contiene
-//! almeno uno spazio, cosi' viene sempre messo fra virgolette; il percorso
-//! dell'app non puo' avere i caratteri che `cmd` interpreta (`exe_is_safe`).
+//! valore e' una stringa letterale TOML (apici singoli, o tripli se il
+//! percorso ha un apostrofo) e contiene almeno uno spazio, cosi' viene sempre
+//! messo fra virgolette. Nel valore degli hook il percorso e' a sua volta fra
+//! virgolette, che `cmd` (e lo shim, con `%*`) legge come interruzioni di
+//! quotatura: lì i caratteri `& | < > ^ %` non si possono passare in modo
+//! affidabile, e il percorso che li contiene e' rifiutato dicendo quale (`exe_problem`).
 
 use super::super::package::{HOOKS, SERVER};
 use super::super::ID;
@@ -31,20 +34,54 @@ pub(super) struct HookTrust {
     pub hash: String,
 }
 
-/// Il percorso dell'app puo' stare in un override: niente caratteri che `cmd`,
-/// le virgolette o TOML interpreterebbero, ne' backslash (si usano gli slash).
-pub(super) fn exe_is_safe(exe: &str) -> bool {
-    !exe.is_empty()
-        && !exe.chars().any(|c| {
-            c.is_control() || matches!(c, '"' | '\'' | '`' | '$' | '%' | '!' | '&' | '|' | '<' | '>' | '^' | '\\')
-        })
+/// Perche' il percorso dell'app non puo' stare in un override, con il carattere
+/// e il percorso nel messaggio; `None` se va bene. L'apostrofo si codifica
+/// (`toml_literal`); restano fuori i caratteri che la shell di Codex (`$`,
+/// backtick, `%`, `!`: gli stessi del profilo, `is_shell_safe_path`) o `cmd` su
+/// Windows (`& | < > ^`) leggerebbero, le virgolette e il backslash (si usano gli slash).
+pub(super) fn exe_problem(exe: &str) -> Option<String> {
+    if exe.is_empty() {
+        return Some("Il percorso dell'app e' vuoto".to_string());
+    }
+    let unsafe_char = |c: char| {
+        c.is_control()
+            || matches!(c, '"' | '$' | '`' | '%' | '!' | '\\')
+            || (cfg!(windows) && matches!(c, '&' | '|' | '<' | '>' | '^'))
+    };
+    if let Some(found) = exe.chars().find(|c| unsafe_char(*c)) {
+        let which = if found.is_control() {
+            "un carattere di controllo".to_string()
+        } else {
+            format!("il carattere «{found}»")
+        };
+        return Some(format!(
+            "Il percorso dell'app contiene {which}, che non si puo' passare in sicurezza agli hook di Codex: {exe}"
+        ));
+    }
+    if exe.contains("'''") || exe.ends_with('\'') {
+        return Some(format!(
+            "Il percorso dell'app ha una sequenza di apostrofi che non si puo' codificare per Codex: {exe}"
+        ));
+    }
+    None
+}
+
+/// Il testo come stringa letterale TOML: fra apici singoli, o tripli se contiene
+/// un apostrofo (il chiamante ha gia' escluso tre apostrofi di fila e uno finale).
+fn toml_literal(text: &str) -> String {
+    if text.contains('\'') {
+        format!("'''{text}'''")
+    } else {
+        format!("'{text}'")
+    }
 }
 
 /// Il server MCP di cli-companion, come lo dichiara il profilo.
 pub(super) fn mcp_override(exe: &str) -> String {
     let vars: Vec<String> = MCP_ENV_VARS.iter().map(|name| format!("'{name}'")).collect();
     format!(
-        "mcp_servers.{SERVER} = {{ command = '{exe}', args = ['--mcp'], env_vars = [{}], required = true }}",
+        "mcp_servers.{SERVER} = {{ command = {}, args = ['--mcp'], env_vars = [{}], required = true }}",
+        toml_literal(exe),
         vars.join(", ")
     )
 }
@@ -57,8 +94,9 @@ pub(super) fn hook_overrides(exe: &str) -> Vec<String> {
         .map(|(event, kind)| {
             let line = format!(r#""{exe}" --notify {kind} {ID}"#);
             format!(
-                "hooks.{event} = [{{ hooks = [{{ type = 'command', command = '{line}', \
-                 commandWindows = 'cmd.exe /d /c call {line}' }}] }}]"
+                "hooks.{event} = [{{ hooks = [{{ type = 'command', command = {}, commandWindows = {} }}] }}]",
+                toml_literal(&line),
+                toml_literal(&format!("cmd.exe /d /c call {line}"))
             )
         })
         .collect()
@@ -95,8 +133,8 @@ pub(super) fn parse_hooks_list(reply: &Value) -> Vec<HookTrust> {
 
 /// Gli override senza l'approvazione degli hook: servono alla sonda che la ricava.
 pub(super) fn base_overrides(exe: &str) -> Result<Vec<String>, String> {
-    if !exe_is_safe(exe) {
-        return Err("Il percorso dell'app non e' adatto agli hook di Codex".to_string());
+    if let Some(problem) = exe_problem(exe) {
+        return Err(problem);
     }
     let mut all = vec![mcp_override(exe)];
     all.extend(hook_overrides(exe));

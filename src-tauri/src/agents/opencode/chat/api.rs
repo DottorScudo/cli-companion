@@ -46,8 +46,10 @@ fn is_success(response: &Response) -> bool {
     (200..300).contains(&response.status)
 }
 
-fn json_of(response: &Response) -> Value {
-    serde_json::from_slice(&response.body).unwrap_or(Value::Null)
+/// Il corpo come JSON. Un corpo che non lo e' e' un errore, non un valore vuoto:
+/// dare per vuota una storia illeggibile la azzererebbe nella chat.
+fn json_of(what: &str, response: &Response) -> Result<Value, String> {
+    serde_json::from_slice(&response.body).map_err(|_| format!("{what}: risposta del server non valida"))
 }
 
 impl Api {
@@ -76,18 +78,33 @@ impl Api {
         if !is_success(&response) {
             return Err(rejected(WHAT, &response));
         }
-        let id = str_of(&json_of(&response), &["id", "sessionID"]).filter(|id| is_safe_id(id));
+        let id = str_of(&json_of(WHAT, &response)?, &["id", "sessionID"]).filter(|id| is_safe_id(id));
         id.ok_or_else(|| format!("{WHAT}: risposta senza id"))
     }
 
-    /// I messaggi della sessione. Una sessione che il server non conosce e' vuota.
+    /// I messaggi della sessione. Solo una sessione che il server non conosce
+    /// (404) e' vuota: una risposta troncata o non JSON e' un errore.
     pub fn messages(&self, session: &str) -> Result<Value, String> {
         const WHAT: &str = "lettura della conversazione";
         let path = session_path(session, "/message")?;
         let response = request(&self.endpoint, "GET", &path, None).map_err(|e| failed(WHAT, &e))?;
         match response.status {
             404 => Ok(Value::Null),
-            _ if is_success(&response) => Ok(json_of(&response)),
+            _ if is_success(&response) => json_of(WHAT, &response),
+            _ => Err(rejected(WHAT, &response)),
+        }
+    }
+
+    /// Le richieste di permesso ancora aperte della sessione (`GET .../permission`):
+    /// quelle chieste prima che la chat si collegasse non arrivano dal flusso.
+    /// Ognuna ha la forma dell'evento `permission.asked`.
+    pub fn pending_permissions(&self, session: &str) -> Result<Vec<Value>, String> {
+        const WHAT: &str = "lettura dei permessi";
+        let path = session_path(session, "/permission")?;
+        let response = request(&self.endpoint, "GET", &path, None).map_err(|e| failed(WHAT, &e))?;
+        match response.status {
+            404 => Ok(Vec::new()),
+            _ if is_success(&response) => Ok(list_of(&json_of(WHAT, &response)?)),
             _ => Err(rejected(WHAT, &response)),
         }
     }
@@ -157,6 +174,15 @@ impl Api {
     pub fn open_events(&self) -> Result<EventStream, String> {
         open_stream(&self.endpoint, EVENTS_PATH).map_err(|e| failed("connessione agli eventi", &e))
     }
+}
+
+/// L'elenco in una risposta: la risposta stessa, o il primo elenco fra i campi usuali.
+fn list_of(body: &Value) -> Vec<Value> {
+    let list = match body {
+        Value::Array(list) => Some(list),
+        _ => ["items", "permissions", "data"].iter().find_map(|key| body.get(*key)?.as_array()),
+    };
+    list.map(|list| list.iter().filter(|entry| entry.is_object()).cloned().collect()).unwrap_or_default()
 }
 
 fn session_path(session: &str, tail: &str) -> Result<String, String> {

@@ -24,8 +24,10 @@ use std::time::Duration;
 const KEY_BYTES: usize = 32;
 /// Byte di una riga di evento dall'estensione: oltre, la riga si scarta.
 pub(super) const EVENT_LINE_MAX: usize = 1024 * 1024;
-/// Byte di una riga di comando dall'app.
-pub(super) const COMMAND_LINE_MAX: usize = 64 * 1024;
+/// Byte di una riga di comando dall'app: contiene il testo di un messaggio
+/// (`SEND_TEXT_MAX`) in JSON, dove un carattere di controllo diventa `\u00XX`
+/// (6 byte). Deve reggere il caso peggiore; lo stesso valore e' `CHAT_COMMAND_MAX` in `extension.ts`.
+pub(super) const COMMAND_LINE_MAX: usize = 256 * 1024;
 /// Byte della riga con la chiave.
 pub(super) const AUTH_LINE_MAX: usize = 1024;
 /// Byte del testo di un messaggio inviato dalla chat.

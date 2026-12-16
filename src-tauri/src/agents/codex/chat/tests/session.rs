@@ -4,7 +4,7 @@
 //! che sa fare (`Script`).
 
 use super::super::server::TabServer;
-use super::super::session::CodexChat;
+use super::super::session::{CodexChat, HISTORY_ATTEMPTS};
 use super::super::ws::Endpoint;
 use super::fake_server::{wait_until, FakeCodex, Peer};
 use super::WORK_DIR;
@@ -13,8 +13,9 @@ use crate::chat::outgoing::{OutgoingAttachment, ATTACHMENTS_HEADER};
 use crate::chat::{ChatCommand, ChatEvent, ChatItem, ChatOrigin, OutgoingMessage, PermissionDecision, PermissionState};
 use serde_json::{json, Value};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 const THREAD: &str = "019abc00-0000-7000-8000-000000000001";
 const OTHER_THREAD: &str = "019abc00-0000-7000-8000-000000000002";
@@ -31,6 +32,10 @@ struct Script {
     rollout: AtomicBool,
     /// `turn/steer` riesce (c'e' un turno da correggere).
     steer: AtomicBool,
+    /// `thread/turns/list` con piu' turni di cosi' risponde con un messaggio oltre il limite del client.
+    max_turns: AtomicU64,
+    /// `thread/resume` e' rifiutato con un errore che non e' "nessun rollout" (un protocollo cambiato).
+    resume_refused: AtomicBool,
 }
 
 impl Script {
@@ -39,6 +44,8 @@ impl Script {
             loaded: AtomicBool::new(loaded),
             rollout: AtomicBool::new(rollout),
             steer: AtomicBool::new(true),
+            max_turns: AtomicU64::new(u64::MAX),
+            resume_refused: AtomicBool::new(false),
         })
     }
 }
@@ -51,6 +58,18 @@ fn json_of(text: &str) -> Value {
     serde_json::from_str(text).expect("JSON")
 }
 
+/// La chat si e' chiusa con un motivo che contiene `word`.
+fn closed_because(events: &[ChatEvent], word: &str) -> bool {
+    events.iter().any(|event| matches!(event, ChatEvent::Closed { reason: Some(reason) } if reason.contains(word)))
+}
+
+/// L'intestazione di un frame di testo che dichiara 64 MiB: oltre il limite, senza mandarli.
+fn oversized_frame_head() -> Vec<u8> {
+    let mut head = vec![0x81, 127];
+    head.extend_from_slice(&(64u64 << 20).to_be_bytes());
+    head
+}
+
 fn serve(script: Arc<Script>) -> impl Fn(&Value, &Peer) + Send + Sync + 'static {
     move |message, peer| match message["method"].as_str().unwrap_or_default() {
         "thread/loaded/list" => {
@@ -61,12 +80,20 @@ fn serve(script: Arc<Script>) -> impl Fn(&Value, &Peer) + Send + Sync + 'static 
             let id = message["params"]["threadId"].as_str().unwrap_or(THREAD);
             peer.reply(message, json!({ "thread": thread_json(id) }));
         }
+        "thread/resume" if script.resume_refused.load(Ordering::SeqCst) => peer.fail(message, "unknown variant `x`"),
         "thread/resume" if script.rollout.load(Ordering::SeqCst) => {
             let id = message["params"]["threadId"].as_str().unwrap_or(THREAD);
             peer.reply(message, json!({ "cwd": WORK_DIR, "thread": thread_json(id) }));
         }
         "thread/resume" => peer.fail(message, "no rollout found for thread id x"),
-        "thread/turns/list" => peer.reply(message, json_of(HISTORY)),
+        "thread/turns/list" => {
+            let asked = message["params"]["limit"].as_u64().unwrap_or(0);
+            if asked > script.max_turns.load(Ordering::SeqCst) {
+                peer.send_raw(&oversized_frame_head());
+            } else {
+                peer.reply(message, json_of(HISTORY));
+            }
+        }
         "turn/start" => peer.reply(message, json!({ "turn": { "id": "t-new", "status": "inProgress" } })),
         "turn/steer" if script.steer.load(Ordering::SeqCst) => peer.reply(message, json!({ "turnId": "t1" })),
         "turn/steer" => peer.fail(message, "no active turn to steer"),
@@ -408,6 +435,58 @@ fn a_server_that_refuses_the_token_makes_the_chat_fail_to_open() {
     let chat = CodexChat::start(server, ChatSink::new(|_| {}));
     let error = chat.snapshot().unwrap_err();
     assert!(error.contains("token"), "{error}");
+}
+
+#[test]
+fn a_history_too_big_for_one_message_is_read_with_fewer_turns() {
+    let script = Script::new(true, true);
+    script.max_turns.store(6, Ordering::SeqCst);
+    let harness = Harness::open(&script);
+    harness.wait_for_history();
+    let limits: Vec<u64> =
+        harness.fake.requests_to("thread/turns/list").iter().filter_map(|r| r["params"]["limit"].as_u64()).collect();
+    assert_eq!(limits, [50, 25, 12, 6]);
+}
+
+#[test]
+fn a_history_that_never_fits_ends_the_chat_with_the_reason_instead_of_reconnecting_forever() {
+    let script = Script::new(true, true);
+    script.max_turns.store(0, Ordering::SeqCst);
+    let harness = Harness::open(&script);
+    wait_until("la chiusura con il motivo", || closed_because(&harness.events(), "cronologia"));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(harness.fake.requests_to("thread/turns/list").len(), HISTORY_ATTEMPTS as usize);
+    assert!(harness.snapshots().iter().all(|items| items.is_empty()));
+}
+
+#[test]
+fn a_resume_the_server_keeps_refusing_ends_the_chat_with_the_reason() {
+    let script = Script::new(true, true);
+    script.resume_refused.store(true, Ordering::SeqCst);
+    let harness = Harness::open(&script);
+    wait_until("la chiusura con il motivo", || closed_because(&harness.events(), "riprendere"));
+    assert_eq!(harness.fake.requests_to("thread/resume").len(), HISTORY_ATTEMPTS as usize);
+    // Senza rollout invece si riprova senza fine: e' lo stato normale prima del primo messaggio.
+    let waiting = Harness::open(&Script::new(true, false));
+    wait_until("molti tentativi", || waiting.fake.requests_to("thread/resume").len() > HISTORY_ATTEMPTS as usize);
+    assert!(!closed_because(&waiting.events(), ""));
+}
+
+#[test]
+fn a_server_slow_to_start_is_waited_for_and_one_that_never_answers_is_reported() {
+    let fake = FakeCodex::start("tok", |_, _| {});
+    let server = TabServer::starting(fake.endpoint());
+    let chat = CodexChat::start(Arc::clone(&server), ChatSink::new(|_| {}));
+    // Piu' di un tentativo (il primo scade dopo `READY_TIMEOUT`) e poi il server e' pronto.
+    std::thread::sleep(Duration::from_millis(350));
+    server.finish_starting();
+    assert_eq!(chat.snapshot(), Ok(Vec::new()));
+
+    let never = TabServer::starting(Endpoint::new(1, "tok"));
+    never.set_stderr_tail("error: cannot bind");
+    let chat = CodexChat::start(never, ChatSink::new(|_| {}));
+    let error = chat.snapshot().unwrap_err();
+    assert!(error.contains("non e' partito in tempo") && error.contains("cannot bind"), "{error}");
 }
 
 fn attachment(name: &str, mime: &str) -> OutgoingAttachment {

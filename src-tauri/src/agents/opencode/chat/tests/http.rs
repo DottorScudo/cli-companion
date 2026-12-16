@@ -2,6 +2,7 @@ use super::super::http::{open_stream, parse_response, request, ChunkedDecoder, H
 use super::fake_server::{FakeServer, Reply};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use std::io::{Error, ErrorKind};
 
 fn decode_in_pieces(input: &[u8], piece: usize) -> Result<(Vec<u8>, bool), String> {
     let mut decoder = ChunkedDecoder::default();
@@ -116,4 +117,67 @@ fn an_event_stream_is_read_until_the_server_closes() {
 fn a_stream_that_is_not_ok_does_not_open() {
     let server = FakeServer::start(|_| Reply::Json(401, "{}".to_string()));
     assert!(open_stream(&server.endpoint("pw"), "/api/event").is_err());
+}
+
+#[test]
+fn a_response_shorter_than_its_content_length_is_an_error() {
+    let raw = b"HTTP/1.1 200 OK
+Content-Length: 10
+
+[1,2";
+    assert!(parse_response(raw).is_err());
+}
+
+#[test]
+fn a_chunked_response_that_never_ends_is_an_error() {
+    let raw = b"HTTP/1.1 200 OK
+Transfer-Encoding: chunked
+
+5
+hello
+";
+    assert!(parse_response(raw).is_err());
+}
+
+#[test]
+fn a_connection_closed_in_the_middle_of_the_body_is_not_a_complete_response() {
+    let server = FakeServer::start(|_| {
+        Reply::Raw(
+            "HTTP/1.1 200 OK
+Content-Length: 50
+
+[1,2"
+                .to_string(),
+        )
+    });
+    let error = request(&server.endpoint("pw"), "GET", "/x", None).unwrap_err();
+    assert!(matches!(error, HttpError::Other(_)), "{error:?}");
+    let server = FakeServer::start(|_| {
+        Reply::Raw(
+            "HTTP/1.1 200 OK
+Transfer-Encoding: chunked
+
+3
+[1,
+"
+            .to_string(),
+        )
+    });
+    assert!(matches!(request(&server.endpoint("pw"), "GET", "/x", None), Err(HttpError::Other(_))));
+}
+
+#[test]
+fn a_server_that_never_answers_is_a_read_timeout_because_the_request_was_sent() {
+    let server = FakeServer::start(|_| Reply::Silent);
+    let error = request(&server.endpoint("pw"), "POST", "/x", Some("{}")).unwrap_err();
+    assert_eq!(error, HttpError::Timeout);
+    assert_eq!(server.requests().len(), 1, "la richiesta e' arrivata");
+}
+
+#[test]
+fn a_timeout_while_connecting_or_writing_is_an_error_not_a_sent_request() {
+    for kind in [ErrorKind::TimedOut, ErrorKind::WouldBlock] {
+        assert!(matches!(HttpError::unsent(Error::from(kind)), HttpError::Other(_)), "{kind:?}");
+    }
+    assert!(matches!(HttpError::unsent(Error::from(ErrorKind::ConnectionRefused)), HttpError::Other(_)));
 }

@@ -1,6 +1,6 @@
 use super::super::super::package::{profile, HOOKS};
 use super::super::overrides::{
-    base_overrides, exe_is_safe, hook_overrides, mcp_override, parse_hooks_list, trust_override, HookTrust,
+    base_overrides, exe_problem, hook_overrides, mcp_override, parse_hooks_list, trust_override, HookTrust,
 };
 use serde_json::Value;
 use toml_edit::{DocumentMut, Item};
@@ -22,28 +22,62 @@ fn merged(overrides: &[String]) -> DocumentMut {
 }
 
 #[test]
-fn the_exe_must_have_nothing_that_cmd_or_toml_would_read() {
-    for good in [EXE, "C:/Users/Mario Rossi/App (x86)/cc.exe", "//server/share/cc.exe", "D:/cc, v2/cc.exe"] {
-        assert!(exe_is_safe(good), "{good}");
+fn the_exe_must_have_nothing_that_the_shells_would_read() {
+    for good in [
+        EXE,
+        "C:/Users/Mario Rossi/App (x86)/cc.exe",
+        "//server/share/cc.exe",
+        "D:/cc, v2/cc.exe",
+        "C:/Users/O'Brien/cc.exe",
+    ] {
+        assert_eq!(exe_problem(good), None, "{good}");
     }
     for bad in [
         "",
         r"C:\Program Files\cc.exe",
-        "C:/a&b/cc.exe",
-        "C:/a|b/cc.exe",
-        "C:/a<b>/cc.exe",
-        "C:/a^b/cc.exe",
         "C:/100%/cc.exe",
-        "C:/it's/cc.exe",
         "C:/a\"b/cc.exe",
         "C:/a`b/cc.exe",
         "C:/a$b/cc.exe",
         "C:/hi!/cc.exe",
         "C:/a\nb/cc.exe",
+        "C:/a'''b/cc.exe",
+        "C:/a/cc'",
     ] {
-        assert!(!exe_is_safe(bad), "{bad:?}");
+        assert!(exe_problem(bad).is_some(), "{bad:?}");
     }
-    assert!(base_overrides("C:/a&b/cc.exe").is_err());
+    assert!(base_overrides("C:/100%/cc.exe").is_err());
+}
+
+#[test]
+fn the_characters_that_cmd_reads_are_refused_on_windows_only() {
+    for bad in ["C:/a&b/cc.exe", "C:/a|b/cc.exe", "C:/a<b>/cc.exe", "C:/a^b/cc.exe"] {
+        assert_eq!(exe_problem(bad).is_some(), cfg!(windows), "{bad}");
+    }
+}
+
+#[test]
+fn the_refusal_names_the_character_and_the_path() {
+    let message = exe_problem("C:/100%/cc.exe").expect("rifiutato");
+    assert!(message.contains("«%»") && message.contains("C:/100%/cc.exe"), "{message}");
+    let control = exe_problem("C:/a\tb/cc.exe").expect("rifiutato");
+    assert!(control.contains("controllo"), "{control}");
+    assert!(base_overrides("C:/hi!/cc.exe").is_err_and(|e| e.contains("«!»")));
+}
+
+#[test]
+fn an_apostrophe_in_the_path_is_encoded_and_read_back_unchanged() {
+    let exe = "C:/Users/O'Brien/My App/cc.exe";
+    let overrides = base_overrides(exe).expect("override");
+    assert!(overrides.iter().all(|value| value.contains(' ')), "{overrides:?}");
+    let doc = merged(&overrides);
+    assert_eq!(doc["mcp_servers"]["cli-companion"]["command"].as_str(), Some(exe));
+    for (event, kind) in HOOKS {
+        let line = format!("\"{exe}\" --notify {kind} codex");
+        let hook = &doc["hooks"][event][0]["hooks"][0];
+        assert_eq!(hook["command"].as_str(), Some(line.as_str()), "{event}");
+        assert_eq!(hook["commandWindows"].as_str(), Some(format!("cmd.exe /d /c call {line}").as_str()), "{event}");
+    }
 }
 
 #[test]

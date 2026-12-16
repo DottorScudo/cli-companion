@@ -18,14 +18,21 @@ use base64::Engine;
 /// Utente della Basic auth del server.
 const USER: &str = "opencode";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
-/// Attesa massima di un singolo byte della risposta di una richiesta.
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// Attesa massima di un singolo byte della risposta di una richiesta (e della
+/// scrittura della richiesta). Nei test e' breve, per provare i timeout.
+const REQUEST_TIMEOUT: Duration = if cfg!(test) { Duration::from_millis(1000) } else { Duration::from_secs(30) };
 /// Attesa dell'intestazione della risposta che apre il flusso di eventi.
 const STREAM_HEAD_TIMEOUT: Duration = Duration::from_secs(10);
-/// Granularita' con cui il flusso di eventi controlla la chiusura.
+/// Granularita' con cui il flusso di eventi controlla la chiusura. Non e' un
+/// timeout di inattivita': non risulta documentato che il server mandi
+/// keep-alive (l'esperimento 7.1 di `docs/analisi/chat-unificata.md` non ne
+/// registra), quindi dare per perso un flusso muto spezzerebbe le sessioni
+/// ferme. Un server che muore chiude il socket (loopback) e lo si vede da `End`/errore.
 const STREAM_POLL: Duration = Duration::from_secs(1);
-/// Corpo massimo di una risposta (la storia di una sessione lunga e' grande).
-const MAX_BODY: usize = 16 * 1024 * 1024;
+/// Corpo massimo di una risposta. La storia di una sessione lunga e' grande e
+/// l'API (sperimentale) non documenta una paginazione di `/message`: si alza il
+/// tetto invece di troncare la storia. Oltre, la chat non e' disponibile e lo dice.
+const MAX_BODY: usize = 64 * 1024 * 1024;
 const MAX_HEAD: usize = 64 * 1024;
 
 /// Dove e come parlare col server di un tab.
@@ -55,9 +62,9 @@ impl Endpoint {
 
     fn connect(&self, read_timeout: Duration) -> Result<TcpStream, HttpError> {
         let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, self.port));
-        let stream = TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT).map_err(HttpError::from_io)?;
-        stream.set_read_timeout(Some(read_timeout)).map_err(HttpError::from_io)?;
-        stream.set_write_timeout(Some(REQUEST_TIMEOUT)).map_err(HttpError::from_io)?;
+        let stream = TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT).map_err(HttpError::unsent)?;
+        stream.set_read_timeout(Some(read_timeout)).map_err(HttpError::unsent)?;
+        stream.set_write_timeout(Some(REQUEST_TIMEOUT)).map_err(HttpError::unsent)?;
         // Un errore qui toglie solo l'ottimizzazione della latenza.
         let _ = stream.set_nodelay(true);
         Ok(stream)
@@ -85,17 +92,29 @@ impl Endpoint {
 /// Perche' una richiesta non e' andata a buon fine.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum HttpError {
-    /// Il server non ha risposto entro il tempo: la richiesta era partita.
+    /// La richiesta e' stata scritta per intero ma il server non ha risposto
+    /// entro il tempo (scaduta una lettura): potrebbe averla gia' eseguita.
     Timeout,
     Other(String),
 }
 
 impl HttpError {
+    /// Un errore di lettura: lo scadere dell'attesa e' `Timeout` (la richiesta era partita).
     fn from_io(e: std::io::Error) -> Self {
         match e.kind() {
             ErrorKind::TimedOut | ErrorKind::WouldBlock => Self::Timeout,
             _ => Self::Other(e.to_string()),
         }
+    }
+
+    /// Un errore di connessione o di scrittura: la richiesta non e' (del tutto)
+    /// partita, quindi anche uno scadere dell'attesa e' un errore vero.
+    pub(super) fn unsent(e: std::io::Error) -> Self {
+        let reason = match e.kind() {
+            ErrorKind::TimedOut | ErrorKind::WouldBlock => "il server non accetta la richiesta".to_string(),
+            _ => e.to_string(),
+        };
+        Self::Other(reason)
     }
 }
 
@@ -123,9 +142,9 @@ pub(super) fn request(
 ) -> Result<Response, HttpError> {
     let mut stream = endpoint.connect(REQUEST_TIMEOUT)?;
     let head = endpoint.head(method, path, "application/json", body.map(str::len));
-    stream.write_all(head.as_bytes()).map_err(HttpError::from_io)?;
+    stream.write_all(head.as_bytes()).map_err(HttpError::unsent)?;
     if let Some(body) = body {
-        stream.write_all(body.as_bytes()).map_err(HttpError::from_io)?;
+        stream.write_all(body.as_bytes()).map_err(HttpError::unsent)?;
     }
     let mut raw = Vec::new();
     let mut buf = [0u8; 8192];
@@ -136,7 +155,10 @@ pub(super) fn request(
             Err(e) => return Err(HttpError::from_io(e)),
         }
         if raw.len() > MAX_BODY + MAX_HEAD {
-            return Err(HttpError::Other("risposta troppo grande".to_string()));
+            return Err(HttpError::Other(format!(
+                "risposta troppo grande (oltre {} MiB): usa il terminale",
+                MAX_BODY / (1024 * 1024)
+            )));
         }
         if response_complete(&raw) {
             break;
@@ -191,20 +213,30 @@ fn response_complete(raw: &[u8]) -> bool {
     }
 }
 
+/// La risposta letta fino alla chiusura della connessione. Una risposta
+/// troncata (meno byte di `Content-Length`, blocchi non terminati) e' un errore:
+/// darla per completa farebbe passare una storia a meta' per quella intera.
 pub(super) fn parse_response(raw: &[u8]) -> Result<Response, String> {
     let head = parse_head(raw)?.ok_or_else(|| "risposta incompleta".to_string())?;
     let body = &raw[head.len..];
     let body = if head.chunked {
         let mut out = Vec::new();
-        ChunkedDecoder::default().feed(body, &mut out)?;
+        if !ChunkedDecoder::default().feed(body, &mut out)? {
+            return Err(TRUNCATED.to_string());
+        }
         out
     } else if let Some(len) = head.content_length {
-        body[..len.min(body.len())].to_vec()
+        if body.len() < len {
+            return Err(TRUNCATED.to_string());
+        }
+        body[..len].to_vec()
     } else {
         body.to_vec()
     };
     Ok(Response { status: head.status, body })
 }
+
+const TRUNCATED: &str = "risposta del server interrotta";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ChunkState {
@@ -315,7 +347,7 @@ pub(super) struct EventStream {
 pub(super) fn open_stream(endpoint: &Endpoint, path: &str) -> Result<EventStream, HttpError> {
     let mut stream = endpoint.connect(STREAM_POLL)?;
     let head = endpoint.head("GET", path, "text/event-stream", None);
-    stream.write_all(head.as_bytes()).map_err(HttpError::from_io)?;
+    stream.write_all(head.as_bytes()).map_err(HttpError::unsent)?;
     let deadline = Instant::now() + STREAM_HEAD_TIMEOUT;
     let mut raw = Vec::new();
     let mut buf = [0u8; 8192];

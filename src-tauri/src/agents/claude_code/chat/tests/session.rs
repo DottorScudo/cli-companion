@@ -287,6 +287,24 @@ fn model_and_effort_are_terminal_commands_and_the_mode_stays_in_the_terminal() {
 }
 
 #[test]
+fn model_and_effort_wait_for_the_end_of_the_turn() {
+    use crate::agents::Effort;
+    let f = open(None);
+    f.frame("UserPromptSubmit", json!({ "prompt": "go" }));
+    let model = f.chat.set_model("opus").unwrap_err();
+    assert_eq!(model, "Aspetta la fine del turno per cambiare modello");
+    assert!(f.chat.set_effort(Effort::High).unwrap_err().starts_with("Aspetta la fine del turno"));
+    assert!(f.writes().is_empty() && f.terminal.deferred.lock().unwrap().is_empty());
+    // Concluso il turno (anche con un'interruzione dalla chat) il cambio e' di nuovo possibile.
+    f.frame("Stop", json!({ "last_assistant_message": "done" }));
+    f.chat.set_model("opus").unwrap();
+    f.frame("UserPromptSubmit", json!({ "prompt": "again" }));
+    f.send_interrupt();
+    f.chat.set_effort(Effort::High).unwrap();
+    assert_eq!(f.writes().len(), 3, "Esc e i due comandi");
+}
+
+#[test]
 fn attachments_reach_claude_code_as_paths_at_the_end_of_the_message() {
     use crate::chat::outgoing::{OutgoingAttachment, OutgoingMessage, ATTACHMENTS_HEADER};
     let f = open(None);

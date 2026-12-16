@@ -10,7 +10,7 @@ use super::protocol::{
     DETACH, EVENT_LINE_MAX, HANDSHAKE_TIMEOUT, HELLO_INTERVAL, WRITE_TIMEOUT,
 };
 use crate::agents::ChatUplink;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -23,6 +23,39 @@ const TICK: Duration = Duration::from_millis(50);
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Lettura dal socket con una scadenza complessiva, non per singola `read`: un
+/// client che gocciola un byte alla volta non puo' tenere occupato il posto di una
+/// connessione oltre `HANDSHAKE_TIMEOUT`. Finito l'handshake la scadenza si toglie.
+pub(super) struct DeadlineRead {
+    stream: TcpStream,
+    deadline: Option<Instant>,
+}
+
+impl DeadlineRead {
+    pub fn new(stream: TcpStream, within: Duration) -> Self {
+        Self { stream, deadline: Some(Instant::now() + within) }
+    }
+
+    /// L'handshake e' finito: da qui le letture non hanno piu' scadenza.
+    fn finish_handshake(&mut self) -> io::Result<()> {
+        self.deadline = None;
+        self.stream.set_read_timeout(None)
+    }
+}
+
+impl Read for DeadlineRead {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if let Some(deadline) = self.deadline {
+            let left = deadline
+                .checked_duration_since(Instant::now())
+                .filter(|left| !left.is_zero())
+                .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "handshake scaduto"))?;
+            self.stream.set_read_timeout(Some(left))?;
+        }
+        self.stream.read(buf)
+    }
 }
 
 /// L'app collegata.
@@ -116,13 +149,12 @@ impl Relay {
 
     /// Serve una connessione: la prima riga deve portare la chiave, poi i comandi.
     fn serve_client(&self, stream: TcpStream) -> Option<()> {
-        stream.set_read_timeout(Some(HANDSHAKE_TIMEOUT)).ok()?;
-        let mut reader = BufReader::new(stream.try_clone().ok()?);
+        let mut reader = BufReader::new(DeadlineRead::new(stream.try_clone().ok()?, HANDSHAKE_TIMEOUT));
         let Line::Text(first) = read_line(&mut reader, AUTH_LINE_MAX).ok()?? else { return None };
         if !key_of(&first).is_some_and(|key| same_key(&key, &self.key)) {
             return None;
         }
-        stream.set_read_timeout(None).ok()?;
+        reader.get_mut().finish_handshake().ok()?;
         stream.set_write_timeout(Some(WRITE_TIMEOUT)).ok()?;
         let id = self.attach(stream);
         loop {

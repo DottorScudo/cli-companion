@@ -1,4 +1,7 @@
-use super::super::ws::{accept_key, check_response, encode_frame, open, Endpoint, FrameDecoder, Message, MAX_MESSAGE};
+use super::super::ws::{
+    accept_key, check_response, encode_frame, is_refused, is_too_big, open, Endpoint, FrameDecoder, Message,
+    MAX_MESSAGE,
+};
 use super::fake_server::{server_frame, FakeCodex};
 use serde_json::json;
 use std::net::{Ipv4Addr, Shutdown, TcpListener};
@@ -96,7 +99,9 @@ fn a_broken_stream_is_an_error() {
 fn a_message_over_the_limit_is_refused_before_it_arrives() {
     let mut small = FrameDecoder::new(10);
     // Basta l'intestazione: il resto non serve.
-    assert!(small.feed(&server_frame(0x1, &[b'a'; 11])[..4]).is_err());
+    let too_big = small.feed(&server_frame(0x1, &[b'a'; 11])[..4]).unwrap_err();
+    // Il motivo si riconosce: la chat ne ricava di chiedere meno storia.
+    assert!(is_too_big(&too_big) && !is_too_big("il server ha chiuso la connessione"), "{too_big}");
     assert_eq!(FrameDecoder::new(10).feed(&server_frame(0x1, &[b'a'; 10])).unwrap().len(), 1);
     // Anche a pezzi: la somma dei frammenti conta.
     let mut pieces = vec![0x01, 6, b'a', b'a', b'a', b'a', b'a', b'a'];
@@ -114,7 +119,8 @@ fn the_handshake_response_is_checked() {
     let wrong = check_response(&head("101 Switching Protocols", "AAAA"), key).unwrap_err();
     assert!(wrong.contains("chiave"), "{wrong}");
     let refused = check_response("HTTP/1.1 401 Unauthorized\r\ncontent-length: 0", key).unwrap_err();
-    assert!(refused.contains("token"), "{refused}");
+    assert!(refused.contains("token") && is_refused(&refused), "{refused}");
+    assert!(!is_refused("il server non risponde"));
     let other = check_response(&head("200 OK", &accept_key(key)), key).unwrap_err();
     assert!(other.contains("200"), "{other}");
     assert!(check_response("rumore", key).is_err());

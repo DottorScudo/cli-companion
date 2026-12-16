@@ -16,7 +16,7 @@ use base64::Engine;
 use std::collections::VecDeque;
 use std::fmt;
 use std::io::{ErrorKind, Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpStream};
 use std::time::{Duration, Instant};
 
 /// GUID dell'handshake (RFC 6455, 1.3).
@@ -30,6 +30,19 @@ const MAX_HEAD: usize = 16 * 1024;
 /// Messaggio massimo (la storia di una conversazione lunga e' grande).
 pub(super) const MAX_MESSAGE: usize = 32 * 1024 * 1024;
 const TOO_BIG: &str = "messaggio del server troppo grande";
+
+/// Il server non accetta il token: ritentare non serve.
+const REFUSED: &str = "il server ha rifiutato il token della sessione";
+
+/// Il motivo e' il rifiuto del token (`open`): permanente, non si ritenta.
+pub(super) fn is_refused(reason: &str) -> bool {
+    reason == REFUSED
+}
+
+/// Il motivo di chiusura e' un messaggio piu' grande del limite (`MAX_MESSAGE`).
+pub(super) fn is_too_big(reason: &str) -> bool {
+    reason == TOO_BIG
+}
 
 const OP_CONTINUATION: u8 = 0x0;
 const OP_TEXT: u8 = 0x1;
@@ -286,7 +299,7 @@ pub(super) fn check_response(head: &str, key: &str) -> Result<(), String> {
         .and_then(|code| code.parse().ok())
         .ok_or_else(|| "risposta del server non valida".to_string())?;
     if status == 401 || status == 403 {
-        return Err("il server ha rifiutato il token della sessione".to_string());
+        return Err(REFUSED.to_string());
     }
     if status != 101 {
         return Err(format!("il server ha risposto {status} invece di aprire la connessione"));
@@ -381,7 +394,15 @@ impl WsWriter {
     fn send(&mut self, opcode: u8, payload: &[u8]) -> Result<(), String> {
         let mut mask = [0u8; 4];
         getrandom::fill(&mut mask).map_err(|e| format!("generatore casuale non disponibile: {e}"))?;
-        self.stream.write_all(&encode_frame(opcode, payload, mask)).map_err(io_error)
+        let written = self.stream.write_all(&encode_frame(opcode, payload, mask));
+        if let Err(e) = written {
+            // Un frame scritto a meta' (timeout o errore) lascia il flusso fuori sincrono:
+            // il server leggerebbe i byte seguenti come l'inizio di un altro frame.
+            // Si chiude la connessione (anche la lettura finisce) e si riconnette.
+            let _ = self.stream.shutdown(Shutdown::Both);
+            return Err(io_error(e));
+        }
+        Ok(())
     }
 }
 

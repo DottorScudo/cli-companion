@@ -10,7 +10,7 @@ use super::http::{EventStream, StreamRead};
 use super::mapping::{Conversation, PERMISSION_PREFIX};
 use super::server::TabServer;
 use super::sse::{SseEvent, SseParser};
-use super::wire::parse_event;
+use super::wire::{parse_event, WireEvent};
 use crate::agents::{ChatSession, ChatSink};
 use crate::chat::{ChatCommand, ChatEvent, ChatItem};
 use serde_json::Value;
@@ -22,15 +22,30 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-/// Se e' impostata, ogni evento del server si accoda (una riga JSON) al file
-/// indicato: serve a registrare i flussi veri per le fixture dei test.
-const SSE_LOG_ENV: &str = "CLI_COMPANION_OPENCODE_SSE_LOG";
 /// Attesa della prima lettura (connessione e storia) prima di dire che la chat non parte.
 const FIRST_SYNC_TIMEOUT: Duration = Duration::from_secs(20);
-const RETRY_MIN: Duration = Duration::from_millis(500);
-const RETRY_MAX: Duration = Duration::from_secs(5);
+/// Attese fra due riconnessioni (nei test sono brevi).
+const RETRY_MIN: Duration = if cfg!(test) { Duration::from_millis(10) } else { Duration::from_millis(500) };
+const RETRY_MAX: Duration = if cfg!(test) { Duration::from_millis(20) } else { Duration::from_secs(5) };
+/// Riconnessioni consecutive fallite (storia illeggibile, flusso rifiutato) dopo
+/// le quali la chat si arrende dicendo perche', invece di riprovare per sempre.
+const MAX_RECONNECT_FAILURES: u32 = 8;
 /// Granularita' con cui l'attesa fra due tentativi controlla la chiusura.
 const PAUSE_STEP: Duration = Duration::from_millis(100);
+
+/// Se e' impostata `CLI_COMPANION_OPENCODE_SSE_LOG`, ogni evento del server si
+/// accoda (una riga JSON) al file indicato: serve a registrare i flussi veri per
+/// le fixture dei test. Solo nelle build di sviluppo: il flusso contiene il
+/// contenuto delle conversazioni e in una build di rilascio non va scritto in chiaro.
+#[cfg(debug_assertions)]
+fn recording_path() -> Option<PathBuf> {
+    std::env::var_os("CLI_COMPANION_OPENCODE_SSE_LOG").map(PathBuf::from)
+}
+
+#[cfg(not(debug_assertions))]
+fn recording_path() -> Option<PathBuf> {
+    None
+}
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -60,7 +75,7 @@ impl OpenCodeChat {
             state: Arc::clone(&state),
             sink: sink.clone(),
             closed: Arc::clone(&closed),
-            record_to: std::env::var_os(SSE_LOG_ENV).map(PathBuf::from),
+            record_to: recording_path(),
         };
         std::thread::spawn(move || worker.run(&done));
         Self { api, session, state, sink, closed, first: Mutex::new(Some(first)) }
@@ -158,6 +173,7 @@ impl Worker {
     fn run(self, done: &Sender<Result<(), String>>) {
         let mut first = true;
         let mut delay = RETRY_MIN;
+        let mut failures = 0;
         while !self.is_closed() {
             match self.connect(first) {
                 Ok(stream) => {
@@ -165,6 +181,7 @@ impl Worker {
                         let _ = done.send(Ok(()));
                     }
                     delay = RETRY_MIN;
+                    failures = 0;
                     if self.pump(stream) == Pumped::Closed {
                         return;
                     }
@@ -173,7 +190,14 @@ impl Worker {
                     let _ = done.send(Err(e));
                     return;
                 }
-                Err(_) => {}
+                Err(e) => {
+                    failures += 1;
+                    if failures >= MAX_RECONNECT_FAILURES && self.server.exit_reason().is_none() {
+                        let reason = format!("la chat non riesce a ricollegarsi al server: {e}");
+                        self.sink.emit(ChatEvent::Closed { reason: Some(reason) });
+                        return;
+                    }
+                }
             }
             if let Some(reason) = self.server.exit_reason() {
                 self.sink.emit(ChatEvent::Closed { reason: Some(reason) });
@@ -184,14 +208,22 @@ impl Worker {
         }
     }
 
-    /// Si abbona agli eventi, poi legge la storia: cio' che accade nel mezzo
-    /// resta nel flusso e viene applicato dopo. Dopo la prima volta la storia
-    /// rimpiazza quanto l'hub ha, per recuperare gli eventi persi.
+    /// Si abbona agli eventi, poi legge la storia e i permessi ancora aperti:
+    /// cio' che accade nel mezzo resta nel flusso e viene applicato dopo. Dopo
+    /// la prima volta la storia rimpiazza quanto l'hub ha, per recuperare gli
+    /// eventi persi. Una storia che non si legge (errore, risposta troncata) e'
+    /// un errore e lascia la conversazione com'e': mai azzerata.
     fn connect(&self, first: bool) -> Result<EventStream, String> {
         let stream = self.api.open_events()?;
         let items = items_from_messages(&self.api.messages(&self.session)?);
+        // L'elenco dei permessi e' un'aggiunta: se non si legge la chat funziona lo stesso.
+        let pending = self.api.pending_permissions(&self.session).unwrap_or_default();
         let mut conversation = lock(&self.state);
         conversation.reset(items);
+        for data in pending {
+            // Le card tornano nell'elenco (e nello `Snapshot`): nessun evento da inviare.
+            conversation.apply(&WireEvent { kind: "permission.asked".to_string(), data });
+        }
         if !first {
             self.sink.emit(ChatEvent::Snapshot { items: conversation.items() });
         }
@@ -223,7 +255,7 @@ impl Worker {
         }
     }
 
-    /// Accoda l'evento al file di registrazione, se e' stato chiesto (`SSE_LOG_ENV`).
+    /// Accoda l'evento al file di registrazione, se e' stato chiesto (`recording_path`).
     fn record(&self, sse: &SseEvent) {
         let Some(path) = &self.record_to else { return };
         if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {

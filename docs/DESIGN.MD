@@ -785,7 +785,7 @@ le servono.
     `usage_limits`, `input_profile`. Unico cambio del core: la conformità controlla il file dei permessi solo per chi
     dichiara `worker_permissions`.
 - `codex/` (Codex CLI 0.x, id `codex`): un file per contratto più `package.rs` (profilo `cli-companion.config.toml` con il
-  server MCP e quattro hook, skill). Chat (`chat/`, solo Codex 0.178.x, wiki: integrazione n. 4): un `codex app-server`
+  server MCP e quattro hook, skill). Chat (`chat/`, Codex 0.178 o successivo, wiki: integrazione n. 4): un `codex app-server`
   per tab (`--listen ws://127.0.0.1:<porta> --ws-auth capability-token --ws-token-sha256 <digest>`, avviato da un thread a
   parte), il TUI con `--remote ... --remote-auth-token-env`, la chat come secondo client JSON-RPC su un client WebSocket
   scritto a mano (`ws.rs`, `rpc.rs`). Il token è solo in memoria e nell'ambiente della shell del tab; il server riceve

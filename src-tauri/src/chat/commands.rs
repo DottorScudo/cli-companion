@@ -235,10 +235,14 @@ pub async fn chat_close(app: AppHandle, tab_id: String) -> Result<(), String> {
     .await
 }
 
-/// Il terminale di un tab e' finito: chiude la sua chat e dimentica cio' che si sapeva del tab.
-pub fn close_tab(app: &AppHandle, tab_id: &str) {
-    app.state::<ChatHub>().forget_tab(tab_id);
-    super::launch::release_launch(app, tab_id);
+/// Il terminale `owner` di un tab e' finito: l'agente ferma cio' che ha avviato per lui e,
+/// se il tab non e' stato riaperto nel frattempo (`reopened`), si chiude la sua chat e si
+/// dimentica cio' che si sapeva del tab. Un tab riaperto ha gia' una chat e un lancio suoi.
+pub fn close_tab(app: &AppHandle, tab_id: &str, owner: u32, reopened: bool) {
+    if !reopened {
+        app.state::<ChatHub>().forget_tab(tab_id);
+    }
+    super::launch::release_launch(app, tab_id, owner);
 }
 
 /// Un hook ammesso di un tab: ne ricorda il transcript e, se e' un frame della

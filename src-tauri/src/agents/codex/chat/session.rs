@@ -22,23 +22,29 @@ use super::wire::{
     approval_result, image_input, initialize_params, is_safe_id, mode_policy, str_of, text_input, CLIENT_ID_PREFIX,
     NO_ACTIVE_TURN, NO_ROLLOUT,
 };
+use super::ws::{is_refused, is_too_big};
 use crate::agents::{ChatSession, ChatSink, Effort, PermissionMode};
 use crate::chat::outgoing::compose;
 use crate::chat::{ChatCommand, ChatEvent, ChatItem, OutgoingMessage, PermissionDecision};
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Se e' impostata, ogni messaggio del server si accoda (una riga JSON) al file
-/// indicato: serve a registrare i flussi veri per le fixture dei test.
+/// indicato: serve a registrare i flussi veri per le fixture dei test. Solo nelle
+/// build di debug: il file conterrebbe in chiaro tutta la conversazione.
 const RECORD_ENV: &str = "CLI_COMPANION_CODEX_RPC_LOG";
-/// Attesa della prima connessione prima di dire che la chat non parte.
-const FIRST_SYNC_TIMEOUT: Duration = Duration::from_secs(20);
+/// Attesa della prima connessione prima di dire che la chat non parte (deve
+/// superare `FIRST_CONNECT_BUDGET` piu' l'ultimo tentativo).
+const FIRST_SYNC_TIMEOUT: Duration = Duration::from_secs(30);
+/// Per quanto la prima connessione si ritenta (con attesa crescente) prima di rinunciare:
+/// un server lento a partire o una porta occupata un attimo non chiudono la chat per sempre.
+const FIRST_CONNECT_BUDGET: Duration = if cfg!(test) { Duration::from_millis(1500) } else { Duration::from_secs(15) };
 /// Attesa del server a ogni (ri)connessione: la chat si apre dopo che il server e' pronto.
-const READY_TIMEOUT: Duration = Duration::from_secs(10);
+const READY_TIMEOUT: Duration = if cfg!(test) { Duration::from_millis(200) } else { Duration::from_secs(10) };
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 /// La storia di una conversazione lunga pesa.
 const HISTORY_TIMEOUT: Duration = Duration::from_secs(60);
@@ -51,6 +57,10 @@ const TICK: Duration = if cfg!(test) { Duration::from_millis(40) } else { Durati
 const PAUSE_STEP: Duration = if cfg!(test) { Duration::from_millis(10) } else { Duration::from_millis(100) };
 /// Thread caricati nel server che si leggono per sceglierne uno.
 const MAX_CANDIDATES: usize = 8;
+/// Ripresa o lettura della storia fallite di fila oltre le quali la chat rinuncia, dicendo
+/// perche': a ogni lettura troppo grande per un messaggio i turni chiesti si dimezzano
+/// (50, 25, 12, 6, 3, 1), poi basta.
+pub(super) const HISTORY_ATTEMPTS: u32 = 6;
 
 const NO_SESSION: &str = "La sessione non e' ancora iniziata: attendi che Codex si avvii nel terminale";
 const NOT_CONNECTED: &str = "La chat non e' collegata al server di Codex";
@@ -87,6 +97,10 @@ struct Core {
     /// La connessione corrente e' sottoscritta al thread seguito.
     subscribed: AtomicBool,
     sent: AtomicU64,
+    /// Turni che si chiedono al server per la storia: scende se una risposta e' troppo grande.
+    history_limit: AtomicU32,
+    /// Riprese o letture della storia fallite di fila (`HISTORY_ATTEMPTS`).
+    history_failures: AtomicU32,
     /// Istante di avvio: rende unici gli id dei messaggi fra un avvio e l'altro.
     started_at: u128,
 }
@@ -111,11 +125,13 @@ impl CodexChat {
             closed: AtomicBool::new(false),
             subscribed: AtomicBool::new(false),
             sent: AtomicU64::new(0),
+            history_limit: AtomicU32::new(HISTORY_TURNS),
+            history_failures: AtomicU32::new(0),
             started_at,
         });
         let (done, first) = channel();
         let worker = Arc::clone(&core);
-        let record_to = std::env::var_os(RECORD_ENV).map(PathBuf::from);
+        let record_to = if cfg!(debug_assertions) { std::env::var_os(RECORD_ENV).map(PathBuf::from) } else { None };
         std::thread::spawn(move || worker.run(&done, record_to));
         Self { core, first: Mutex::new(Some(first)) }
     }
@@ -223,6 +239,7 @@ impl Core {
     fn run(&self, done: &Sender<Result<(), String>>, record_to: Option<PathBuf>) {
         let mut first = true;
         let mut delay = RETRY_MIN;
+        let first_deadline = Instant::now() + FIRST_CONNECT_BUDGET;
         while !self.is_closed() {
             match self.connect(record_to.clone()) {
                 Ok((rpc, incoming)) => {
@@ -241,8 +258,10 @@ impl Core {
                         return;
                     }
                 }
-                Err(e) if first => {
-                    let _ = done.send(Err(e));
+                // La prima connessione si ritenta finche' il tempo non e' scaduto; non serve
+                // se il server e' finito o rifiuta il token. Il motivo include lo stderr del server.
+                Err(e) if first && self.first_failure_is_final(&e, first_deadline) => {
+                    let _ = done.send(Err(self.server.explain(e)));
                     return;
                 }
                 Err(_) => {}
@@ -254,6 +273,12 @@ impl Core {
             self.pause(delay);
             delay = (delay * 2).min(RETRY_MAX);
         }
+    }
+
+    /// La prima connessione non si ritenta piu': il server e' finito, rifiuta il
+    /// token (ritentare non serve) o il tempo e' scaduto.
+    fn first_failure_is_final(&self, error: &str, deadline: Instant) -> bool {
+        is_refused(error) || self.server.exit_reason().is_some() || Instant::now() >= deadline
     }
 
     fn connect(&self, record_to: Option<PathBuf>) -> Result<(Arc<Rpc>, Receiver<Incoming>), String> {
@@ -368,14 +393,25 @@ impl Core {
         let resumed = match rpc.call("thread/resume", params, CALL_TIMEOUT) {
             Ok(resumed) => resumed,
             Err(e) => {
+                // Senza rollout e' normale; un rifiuto vero del server (un protocollo
+                // cambiato) riportato piu' volte di fila chiude la chat col motivo.
                 if !e.is_remote_with(NO_ROLLOUT) {
                     log::debug!("chat: sottoscrizione al thread non riuscita: {e}");
+                    if matches!(e, RpcError::Remote { .. }) {
+                        self.subscription_failed("La conversazione non si riesce a riprendere", &e);
+                    }
                 }
                 return;
             }
         };
         let cwd = str_of(&resumed, "cwd").map(str::to_string);
-        let Some(turns) = self.read_turns(rpc, thread) else { return };
+        let turns = match self.read_turns(rpc, thread) {
+            Ok(turns) => {
+                self.history_failures.store(0, Ordering::SeqCst);
+                turns
+            }
+            Err(e) => return self.subscription_failed("La cronologia della conversazione non si riesce a leggere", &e),
+        };
         let history = history_from_turns(&turns, cwd.as_deref().or(lock(&self.state).cwd()));
         self.update(|state| {
             if let Some(cwd) = &cwd {
@@ -389,15 +425,36 @@ impl Core {
     }
 
     /// I turni del thread, dal piu' vecchio: `thread/turns/list`, o
-    /// `thread/read` con i turni se il metodo non c'e' piu'.
-    fn read_turns(&self, rpc: &Rpc, thread: &str) -> Option<Vec<Value>> {
-        let list = json!({ "threadId": thread, "itemsView": "full", "sortDirection": "desc", "limit": HISTORY_TURNS });
-        if let Ok(reply) = rpc.call("thread/turns/list", list, HISTORY_TIMEOUT) {
-            return Some(turns_from_list(&reply));
+    /// `thread/read` con i turni se il server rifiuta il metodo. Se la
+    /// connessione cade o il server non risponde, l'altro metodo non aiuta.
+    fn read_turns(&self, rpc: &Rpc, thread: &str) -> Result<Vec<Value>, RpcError> {
+        let limit = self.history_limit.load(Ordering::SeqCst);
+        let list = json!({ "threadId": thread, "itemsView": "full", "sortDirection": "desc", "limit": limit });
+        match rpc.call("thread/turns/list", list, HISTORY_TIMEOUT) {
+            Ok(reply) => return Ok(turns_from_list(&reply)),
+            Err(e @ (RpcError::Closed(_) | RpcError::Timeout)) => return Err(e),
+            Err(RpcError::Remote { .. }) => {}
         }
         let params = json!({ "threadId": thread, "includeTurns": true });
-        let read = rpc.call("thread/read", params, HISTORY_TIMEOUT).ok()?;
-        Some(turns_from_read(&read))
+        rpc.call("thread/read", params, HISTORY_TIMEOUT).map(|read| turns_from_read(&read))
+    }
+
+    /// La sottoscrizione al thread (ripresa o storia) e' fallita. Se la risposta
+    /// superava il limite di un messaggio, al tentativo dopo (la connessione e'
+    /// caduta) se ne chiede meta' della storia; dopo `HISTORY_ATTEMPTS` fallimenti
+    /// di fila la chat si chiude dicendo perche' (invece di riconnettersi per
+    /// sempre e restare vuota): e' il caso di un protocollo che non si capisce piu'.
+    fn subscription_failed(&self, what: &str, error: &RpcError) {
+        log::debug!("chat: {what}: {error}");
+        if matches!(error, RpcError::Closed(reason) if is_too_big(reason)) {
+            let limit = self.history_limit.load(Ordering::SeqCst);
+            self.history_limit.store((limit / 2).max(1), Ordering::SeqCst);
+        }
+        if self.history_failures.fetch_add(1, Ordering::SeqCst) + 1 >= HISTORY_ATTEMPTS {
+            let reason = format!("{what}: {error}");
+            self.update(|_| ((), vec![ChatEvent::Closed { reason: Some(reason) }]));
+            self.shut_down();
+        }
     }
 
     /// Cio' che la chat ha scelto prima che il thread esistesse.

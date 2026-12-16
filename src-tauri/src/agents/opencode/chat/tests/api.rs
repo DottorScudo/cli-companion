@@ -110,3 +110,72 @@ fn ping_accepts_any_answer_except_refused_credentials() {
     let refused = FakeServer::start(|_| Reply::Json(401, "{}".to_string()));
     assert!(api(&refused).ping().is_err());
 }
+
+#[test]
+fn a_history_that_is_not_json_is_an_error_and_never_an_empty_history() {
+    let server = FakeServer::start(|_| Reply::Json(200, "<html>oops</html>".to_string()));
+    let error = api(&server).messages("ses_1").unwrap_err();
+    assert!(error.contains("lettura della conversazione") && error.contains("non valida"), "{error}");
+    let empty = FakeServer::start(|_| Reply::Json(200, String::new()));
+    assert!(api(&empty).messages("ses_1").is_err());
+}
+
+#[test]
+fn a_truncated_history_is_an_error() {
+    let server = FakeServer::start(|_| {
+        Reply::Raw(
+            "HTTP/1.1 200 OK
+Content-Length: 500
+
+[{\"id\":\"m1\"}"
+                .to_string(),
+        )
+    });
+    let error = api(&server).messages("ses_1").unwrap_err();
+    assert!(error.contains("lettura della conversazione"), "{error}");
+}
+
+#[test]
+fn a_session_creation_with_an_unreadable_body_is_an_error() {
+    let server = FakeServer::start(|_| Reply::Json(200, "non json".to_string()));
+    assert!(api(&server).create_session().unwrap_err().contains("non valida"));
+}
+
+#[test]
+fn a_prompt_the_server_never_answers_counts_as_sent() {
+    let server = FakeServer::start(|_| Reply::Silent);
+    assert_eq!(api(&server).prompt("ses_1", "ciao"), Ok(()));
+    assert_eq!(server.requests().len(), 1);
+}
+
+#[test]
+fn a_prompt_that_cannot_reach_the_server_is_an_error() {
+    let port = {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.local_addr().unwrap().port()
+    };
+    let api = Api::new(super::super::http::Endpoint::new(port, "pw"));
+    let error = api.prompt("ses_1", "ciao").unwrap_err();
+    assert!(error.contains("invio del messaggio"), "{error}");
+}
+
+#[test]
+fn the_pending_permissions_are_the_objects_of_the_list() {
+    let list = r#"[{"id":"per_1","action":"shell"},"x",{"id":"per_2"}]"#;
+    let server = FakeServer::start(move |_| Reply::Json(200, list.to_string()));
+    let found = api(&server).pending_permissions("ses_1").unwrap();
+    assert_eq!(found, vec![json!({ "id": "per_1", "action": "shell" }), json!({ "id": "per_2" })]);
+    assert_eq!(server.requests()[0].path, "/api/session/ses_1/permission");
+
+    let wrapped = FakeServer::start(|_| Reply::Json(200, r#"{"items":[{"id":"per_3"}]}"#.to_string()));
+    assert_eq!(api(&wrapped).pending_permissions("ses_1").unwrap(), vec![json!({ "id": "per_3" })]);
+}
+
+#[test]
+fn no_pending_permissions_is_an_empty_list_and_a_bad_answer_is_an_error() {
+    let unknown = FakeServer::start(|_| Reply::Json(404, "{}".to_string()));
+    assert_eq!(api(&unknown).pending_permissions("ses_1"), Ok(Vec::new()));
+    let broken = FakeServer::start(|_| Reply::Json(200, "no".to_string()));
+    assert!(api(&broken).pending_permissions("ses_1").is_err());
+    assert!(api(&broken).pending_permissions("ses/../x").is_err());
+}

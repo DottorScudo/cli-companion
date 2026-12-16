@@ -1,7 +1,7 @@
 //! Test della chat di OpenCode. Gli eventi sono nella forma dell'esperimento
 //! 7.1 di `docs/analisi/chat-unificata.md` (OpenCode 2.4.0): le fixture in
 //! `tests/fixtures/` vanno sostituite con registrazioni vere dello stesso
-//! flusso (`CLI_COMPANION_OPENCODE_SSE_LOG`) quando se ne hanno. Il server e'
+//! flusso (`CLI_COMPANION_OPENCODE_SSE_LOG`, solo build di sviluppo) quando se ne hanno. Il server e'
 //! finto (`fake_server`) e gira su `127.0.0.1`: nessun processo di OpenCode.
 
 mod api;

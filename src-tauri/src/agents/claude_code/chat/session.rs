@@ -74,8 +74,14 @@ impl ClaudeChat {
     }
 
     /// Un comando del terminale (`/model opus`): incollato e confermato come un
-    /// messaggio, ma senza finire fra quelli inviati dalla chat.
-    fn run_command(&self, command: &str) -> Result<(), String> {
+    /// messaggio, ma senza finire fra quelli inviati dalla chat. Solo con l'agente
+    /// al prompt: durante un turno (o con un permesso aperto, che e' dentro un turno)
+    /// il TUI mostra un dialogo o una bozza e il testo incollato finirebbe nel posto sbagliato.
+    /// `what` e' l'oggetto del cambio, per il messaggio all'utente.
+    fn run_command(&self, command: &str, what: &str) -> Result<(), String> {
+        if self.inner().mirror.turn_open() {
+            return Err(format!("Aspetta la fine del turno per cambiare {what}"));
+        }
         let keys = paste(&sanitize(command));
         self.terminal.write(&keys.text)?;
         self.terminal.write_after(SUBMIT_DELAY, keys.submit);
@@ -130,12 +136,12 @@ impl ChatSession for ClaudeChat {
         if model.is_empty() || model.chars().any(|c| c.is_whitespace() || c.is_control()) {
             return Err("Nome del modello non valido".to_string());
         }
-        self.run_command(&format!("/model {model}"))
+        self.run_command(&format!("/model {model}"), "modello")
     }
 
     /// `/effort <livello>`, con il vocabolario del core (lo stesso di `--effort`).
     fn set_effort(&self, effort: Effort) -> Result<(), String> {
-        self.run_command(&format!("/effort {}", effort.as_str()))
+        self.run_command(&format!("/effort {}", effort.as_str()), "ragionamento")
     }
 
     fn on_frame(&self, frame: &Value) {

@@ -4,7 +4,7 @@ use crate::agents::LaunchContext;
 use crate::platform::Target;
 use std::ffi::OsStr;
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const PASSWORD: &str = "super-secret-password-0123456789";
 
@@ -135,4 +135,51 @@ fn waiting_for_the_session_gives_up_on_time_and_when_the_server_stops() {
     assert_eq!(server.wait_for_session(Duration::from_secs(20)), None);
     assert!(started.elapsed() < Duration::from_secs(10), "il server fermato non si attende fino alla scadenza");
     stopper.join().unwrap();
+}
+
+/// Un server che per creare una sessione ci mette un po'.
+fn slow_creator() -> FakeServer {
+    FakeServer::start(|_| {
+        std::thread::sleep(Duration::from_millis(400));
+        Reply::Json(200, r#"{"id":"ses_slow"}"#.to_string())
+    })
+}
+
+#[test]
+fn creating_the_session_does_not_hold_the_lock_that_stop_needs() {
+    let fake = slow_creator();
+    let server = TabServer::external(fake.endpoint("pw"));
+    let creator = {
+        let server = server.clone();
+        std::thread::spawn(move || server.resolve_session(None))
+    };
+    std::thread::sleep(Duration::from_millis(100));
+    let started = Instant::now();
+    server.stop();
+    assert!(started.elapsed() < Duration::from_millis(250), "stop ha atteso la creazione: {:?}", started.elapsed());
+    let _ = creator.join().unwrap();
+}
+
+#[test]
+fn a_session_chosen_while_another_is_being_created_wins() {
+    let fake = slow_creator();
+    let server = TabServer::external(fake.endpoint("pw"));
+    let creator = {
+        let server = server.clone();
+        std::thread::spawn(move || server.resolve_session(None))
+    };
+    std::thread::sleep(Duration::from_millis(100));
+    // La riga di avvio indica una ripresa mentre la chat sta ancora creando.
+    assert_eq!(server.resolve_session(Some("ses_resumed")).as_deref(), Ok("ses_resumed"));
+    assert_eq!(creator.join().unwrap().as_deref(), Ok("ses_resumed"));
+    assert_eq!(server.resolve_session(None).as_deref(), Ok("ses_resumed"));
+}
+
+#[test]
+fn a_launch_line_without_a_resume_that_arrives_late_uses_the_session_the_chat_chose() {
+    let fake = FakeServer::start(|_| Reply::Json(200, r#"{"id":"ses_by_chat"}"#.to_string()));
+    let server = TabServer::external(fake.endpoint("pw"));
+    assert_eq!(server.resolve_session(None).as_deref(), Ok("ses_by_chat"));
+    assert_eq!(server.resolve_session(None).as_deref(), Ok("ses_by_chat"));
+    assert_eq!(fake.requests_to("POST", "/api/session").len(), 1);
 }

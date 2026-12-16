@@ -288,7 +288,10 @@ function TerminalView({
       // L'agente del tab può riscrivere la riga (es. per collegare il TUI al server della chat).
       void resolveLaunchCommand(wantedCommand, (command) => api.chatLaunchCommand(tabId, command))
         .then((command) => api.ptyWrite(s, buildLaunchInput(command)))
-        .catch((e) => report("avvio del comando nel terminale", e));
+        // Tab chiuso mentre si attendeva la riga: la scrittura fallisce e non e' un errore da mostrare.
+        .catch((e) => {
+          if (!disposed) report("avvio del comando nel terminale", e);
+        });
       status.markEnter();
     };
 

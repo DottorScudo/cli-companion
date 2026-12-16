@@ -124,7 +124,8 @@ const CHAT_ERROR_MAX = 4000
 const CHAT_ID_MAX = 100
 const CHAT_HISTORY_MAX = 400
 const CHAT_PENDING_MAX = 4194304
-const CHAT_COMMAND_MAX = 65536
+/** Same as COMMAND_LINE_MAX in the Rust protocol: a 32 KiB message can grow to 192 KiB once JSON-escaped. */
+const CHAT_COMMAND_MAX = 262144
 const CHAT_SENT_MAX = 16
 /** Deltas are batched for this long before being sent (one line instead of one per token). */
 const CHAT_FLUSH_MS = 40
@@ -134,8 +135,13 @@ const CHAT_TOOL_UPDATE_MS = 250
 /** Delays before restarting a bridge that exited on its own. */
 const CHAT_RESTART_MS = [1000, 5000, 30000]
 
-const cut = (value: unknown, max: number): string =>
-  typeof value === "string" ? (value.length > max ? value.slice(0, max) : value) : ""
+const cut = (value: unknown, max: number): string => {
+  if (typeof value !== "string") return ""
+  if (value.length <= max) return value
+  // Never split a surrogate pair: if the cut falls right after a high surrogate, drop it too.
+  const last = max > 0 ? value.charCodeAt(max - 1) : 0
+  return value.slice(0, last >= 0xd800 && last <= 0xdbff ? max - 1 : max)
+}
 
 const count = (value: unknown): number =>
   typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0

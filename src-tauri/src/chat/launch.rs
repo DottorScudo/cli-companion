@@ -32,14 +32,25 @@ pub fn stage_launch(app: &AppHandle, tab_id: &str, agent_id: &str) {
     }
 }
 
-/// Il terminale del tab sta per aprirsi: se ha annunciato un lancio, l'agente
-/// si prepara con il contesto di `context` (costruito solo se serve) e
-/// restituisce le variabili da aggiungere all'ambiente del terminale.
-pub fn prepare_launch(app: &AppHandle, tab_id: &str, context: impl FnOnce() -> LaunchContext) -> Vec<(String, String)> {
+/// Il terminale del tab non si aprira' (l'apertura e' fallita prima di preparare
+/// l'agente): la richiesta di lancio annunciata non deve restare per il prossimo tab omonimo.
+pub fn discard_staged_launch(app: &AppHandle, tab_id: &str) {
+    app.state::<ChatHub>().launches.unstage(tab_id);
+}
+
+/// Il terminale `owner` del tab sta per aprirsi: se ha annunciato un lancio,
+/// l'agente si prepara con il contesto di `context` (costruito solo se serve)
+/// e restituisce le variabili da aggiungere all'ambiente del terminale.
+pub fn prepare_launch(
+    app: &AppHandle,
+    tab_id: &str,
+    owner: u32,
+    context: impl FnOnce() -> LaunchContext,
+) -> Vec<(String, String)> {
     let hub = app.state::<ChatHub>();
     let Some(agent_id) = hub.launches.take_staged(tab_id) else { return Vec::new() };
     let Some(bridge) = bridge_of(&agent_id) else { return Vec::new() };
-    prepared_env(&hub.launches, bridge, &agent_id, &context())
+    prepared_env(&hub.launches, bridge, &agent_id, owner, &context())
 }
 
 /// Chiede all'agente di prepararsi. Il tab si ricorda anche se la preparazione
@@ -49,9 +60,10 @@ fn prepared_env(
     book: &LaunchBook,
     bridge: &dyn ChatBridge,
     agent_id: &str,
+    owner: u32,
     ctx: &LaunchContext,
 ) -> Vec<(String, String)> {
-    book.record_prepared(&ctx.tab_id, agent_id);
+    book.record_prepared(&ctx.tab_id, agent_id, owner);
     bridge.prepare_launch(ctx).unwrap_or_else(|e| {
         log::warn!("chat: preparazione del lancio del tab {} non riuscita: {e}", ctx.tab_id);
         Vec::new()
@@ -76,9 +88,11 @@ fn rewritten(bridge: &dyn ChatBridge, tab_id: &str, command: &str) -> String {
     })
 }
 
-/// Il terminale del tab e' finito: l'agente ferma cio' che ha avviato.
-pub fn release_launch(app: &AppHandle, tab_id: &str) {
-    let Some(agent_id) = app.state::<ChatHub>().launches.forget(tab_id) else { return };
+/// Il terminale `owner` del tab e' finito: l'agente ferma cio' che ha avviato
+/// per lui. Se il tab e' gia' stato riaperto (un'altra sessione l'ha preparato)
+/// non si ferma nulla: il processo di supporto e' quello del terminale nuovo.
+pub fn release_launch(app: &AppHandle, tab_id: &str, owner: u32) {
+    let Some(agent_id) = app.state::<ChatHub>().launches.forget_owned_by(tab_id, owner) else { return };
     if let Some(bridge) = bridge_of(&agent_id) {
         bridge.release_launch(tab_id);
     }
@@ -133,7 +147,7 @@ mod tests {
     fn the_base_behaviour_of_the_contract_changes_nothing() {
         let fake = FakeIntegration::full("fake");
         let book = LaunchBook::default();
-        assert_eq!(prepared_env(&book, &fake, "fake", &ctx("tab-1")), Vec::<(String, String)>::new());
+        assert_eq!(prepared_env(&book, &fake, "fake", 1, &ctx("tab-1")), Vec::<(String, String)>::new());
         assert_eq!(rewritten(&fake, "tab-1", "fake --go"), "fake --go");
     }
 
@@ -141,7 +155,7 @@ mod tests {
     fn a_prepared_tab_is_remembered_with_its_agent_until_it_is_released() {
         let fake = FakeIntegration::full("fake");
         let book = LaunchBook::default();
-        prepared_env(&book, &fake, "fake", &ctx("tab-1"));
+        prepared_env(&book, &fake, "fake", 1, &ctx("tab-1"));
         assert_eq!(book.prepared_by("tab-1").as_deref(), Some("fake"));
         assert_eq!(book.forget("tab-1").as_deref(), Some("fake"));
         assert_eq!(book.prepared_by("tab-1"), None);

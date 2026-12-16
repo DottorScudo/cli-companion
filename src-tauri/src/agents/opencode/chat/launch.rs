@@ -1,18 +1,20 @@
 //! Il ciclo di vita del server di un tab, dal lato del contratto `ChatBridge`:
 //!
-//! 1. `prepare` (all'apertura del terminale) avvia `opencode serve` con
+//! 1. `prepare` (all'apertura del terminale) controlla la versione di OpenCode
+//!    (una volta sola, prima di avviare qualcosa), avvia `opencode serve` con
 //!    l'ambiente del terminale e mette la sua password nell'ambiente della shell;
 //! 2. `command` (prima di scrivere la riga di avvio nella shell) attende il
 //!    server, sceglie la sessione (quella della ripresa o una nuova) e riscrive
 //!    la riga perche' il TUI si colleghi con `--server ... --session ...`;
 //! 3. `open_server` (all'apertura della chat) restituisce lo stesso server e la
-//!    stessa sessione;
+//!    stessa sessione. Non ferma mai il server: il TUI potrebbe usarlo, quindi
+//!    un errore a questo punto rende solo la chat non disponibile;
 //! 4. `release` (alla fine del terminale) ferma il server.
 //!
 //! Se qualcosa non va, il terminale parte comunque con la riga originale
 //! (`--standalone`, senza chat) e la chat riporta il motivo.
 
-use super::command::{requested_session, rewrite};
+use super::command::{incompatible_option, requested_session, rewrite};
 use super::server::{self, Slot, TabServer, PASSWORD_ENV};
 use super::wire::is_safe_id;
 use crate::agents::{AgentIntegration, LaunchContext, SessionResume};
@@ -21,8 +23,8 @@ use crate::ttl_cache::TtlCache;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-/// Attesa massima che il server risponda dopo l'avvio.
-const READY_TIMEOUT: Duration = Duration::from_secs(25);
+/// Attesa massima che il server risponda dopo l'avvio (nei test e' breve).
+const READY_TIMEOUT: Duration = if cfg!(test) { Duration::from_millis(300) } else { Duration::from_secs(25) };
 /// Per quanto si ricorda la versione rilevata (`opencode --version` e' lento).
 const VERSION_TTL: Duration = Duration::from_secs(60);
 /// Attesa massima, all'apertura della chat, della riga di avvio che sceglie la sessione.
@@ -38,6 +40,12 @@ const NOT_LAUNCHED: &str =
 pub(super) fn prepare(ctx: &LaunchContext) -> Result<Vec<(String, String)>, String> {
     if ctx.target != Target::Windows {
         server::fail(&ctx.tab_id, IN_WSL);
+        return Ok(Vec::new());
+    }
+    // La versione si controlla qui, una volta, prima di avviare il server: una
+    // versione non supportata non avvia nulla (il terminale parte standalone).
+    if let Err(reason) = check_version() {
+        server::fail(&ctx.tab_id, &reason);
         return Ok(Vec::new());
     }
     match TabServer::start(ctx) {
@@ -82,16 +90,6 @@ fn version_error(version: Option<&str>) -> Option<String> {
     ))
 }
 
-/// Il server e' utilizzabile (versione supportata e in ascolto); altrimenti si
-/// ferma e il motivo resta al tab.
-fn ensure_usable(tab_id: &str, server: &TabServer) -> Result<(), String> {
-    let usable = check_version().and_then(|()| server.wait_ready(READY_TIMEOUT));
-    if let Err(reason) = &usable {
-        server::fail(tab_id, reason);
-    }
-    usable
-}
-
 /// La riga di avvio per il tab. Un tab senza server torna com'e'; con un
 /// server fallito e' un errore (il core lascia la riga com'e').
 pub(super) fn command(tab_id: &str, line: &str) -> Result<String, String> {
@@ -100,10 +98,21 @@ pub(super) fn command(tab_id: &str, line: &str) -> Result<String, String> {
         Some(Slot::Failed(reason)) => return Err(reason),
         Some(Slot::Ready(server)) => server,
     };
-    ensure_usable(tab_id, &server)?;
+    let names = super::super::OpenCode.resume_spec().command_names;
+    // `--continue`/`--fork` scelgono la sessione da soli: riscriverli ne cambierebbe
+    // il senso, quindi il TUI parte com'e' e la chat dice perche' non c'e'.
+    if let Some(option) = incompatible_option(line, &names) {
+        let reason = format!("La chat non funziona con l'opzione {option} della riga di avvio: usa il terminale");
+        server::fail(tab_id, &reason);
+        return Err(reason);
+    }
+    // Qui il TUI non e' ancora collegato: un server che non risponde non serve a nessuno e si ferma.
+    if let Err(reason) = server.wait_ready(READY_TIMEOUT) {
+        server::fail(tab_id, &reason);
+        return Err(reason);
+    }
     let session =
         server.resolve_session(requested_session(line).as_deref()).inspect_err(|e| server::fail(tab_id, e))?;
-    let names = super::super::OpenCode.resume_spec().command_names;
     Ok(rewrite(line, &names, &server.url(), &session).unwrap_or_else(|| line.to_string()))
 }
 
@@ -117,7 +126,9 @@ pub(super) fn open_server(tab_id: &str) -> Result<(Arc<TabServer>, String), Stri
         Some(Slot::Failed(reason)) => return Err(reason),
         Some(Slot::Ready(server)) => server,
     };
-    ensure_usable(tab_id, &server)?;
+    // Gia' pronto: nessun controllo. Se non risponde la chat non e' disponibile,
+    // ma il server resta: potrebbe essere in uso dal TUI.
+    server.wait_ready(READY_TIMEOUT)?;
     let chosen = server.wait_for_session(LAUNCH_WAIT);
     // Mentre si attendeva, la riga di avvio puo' aver trovato il server inutilizzabile.
     if let Some(Slot::Failed(reason)) = server::slot_of(tab_id) {
@@ -183,6 +194,45 @@ mod tests {
         chooser.join().unwrap();
         assert!(fake.requests_to("POST", "/api/session").is_empty(), "la chat non crea una sessione propria");
         release("launch-waits");
+    }
+
+    #[test]
+    fn a_late_failure_makes_the_chat_unavailable_without_stopping_the_server_the_tui_uses() {
+        use super::super::tests::fake_server::{FakeServer, Reply};
+        let fake = FakeServer::start(|_| Reply::Json(401, "{}".to_string()));
+        let server = TabServer::external(fake.endpoint("pw"));
+        server::register("launch-late", Slot::Ready(Arc::clone(&server)));
+        assert!(open_server("launch-late").is_err_and(|e| e.contains("credenziali")));
+        assert!(server.exit_reason().is_none(), "il server non si ferma");
+        assert!(matches!(server::slot_of("launch-late"), Some(Slot::Ready(_))), "il tab resta con il suo server");
+        release("launch-late");
+        assert!(server.exit_reason().is_some());
+    }
+
+    #[test]
+    fn an_already_ready_server_is_not_asked_again_when_the_chat_opens() {
+        use super::super::tests::fake_server::{FakeServer, Reply};
+        let fake = FakeServer::start(|_| Reply::Json(200, "{}".to_string()));
+        let server = TabServer::external(fake.endpoint("pw"));
+        server::register("launch-ready", Slot::Ready(Arc::clone(&server)));
+        server.resolve_session(Some("ses_old")).unwrap();
+        server.wait_ready(READY_TIMEOUT).unwrap();
+        let asked = fake.requests().len();
+        assert!(open_server("launch-ready").is_ok());
+        assert_eq!(fake.requests().len(), asked);
+        release("launch-ready");
+    }
+
+    #[test]
+    fn a_line_with_continue_or_fork_stays_as_it_is_and_the_chat_says_why() {
+        use super::super::tests::fake_server::{FakeServer, Reply};
+        let fake = FakeServer::start(|_| Reply::Json(200, "{}".to_string()));
+        let server = TabServer::external(fake.endpoint("pw"));
+        server::register("launch-continue", Slot::Ready(server));
+        let error = command("launch-continue", "opencode --standalone --continue").unwrap_err();
+        assert!(error.contains("--continue"), "{error}");
+        assert!(open_server("launch-continue").is_err_and(|e| e == error));
+        release("launch-continue");
     }
 
     #[test]
