@@ -1,44 +1,17 @@
-import { memo, useCallback } from "react";
+import { memo } from "react";
 import { useStore } from "../../hooks/useStore";
 import { useOverlayShown, useViewWorkspaceId } from "../../hooks/useView";
 import { openIntake } from "../../app/actions/tabs";
 import { focusTerminal, openManager, selectWorkspace } from "../../app/actions/view";
 import { storeBoard } from "../../app/boards";
 import { GLOBAL_ID } from "../../lib/layout";
-import { botImageResolver, configStore, shownBot } from "../../stores/config";
 import { boardsStore } from "../../stores/boards";
 import { layoutStore } from "../../stores/layout";
-import { tabsStore } from "../../stores/tabs";
 import { visibleWorkspaces, workspacesStore } from "../../stores/workspaces";
 import GlobalTaskPanel from "../tasks/GlobalTaskPanel";
 import TaskPanel from "../tasks/TaskPanel";
 import { useTaskPanelCollapsed } from "../tasks/useTaskPanelCollapsed";
 import { useInertRef } from "./useInertRef";
-
-/**
- * Bot di un tab per il pannello Task (nome e immagine, solo con la funzione
- * attiva). Le funzioni cambiano quando cambiano i tab o le impostazioni dei
- * bot, così il pannello si ridisegna da solo.
- */
-function useBotLookups() {
-  const tabs = useStore(tabsStore);
-  const bots = useStore(configStore, (s) => s.botSettings);
-  const botOf = useCallback(
-    (tabId: string) => {
-      const tab = tabs.find((t) => t.key === tabId);
-      return tab && shownBot(bots, tab.bot);
-    },
-    [tabs, bots],
-  );
-  const botImageOf = useCallback(
-    (tabId: string) => {
-      const tab = tabs.find((t) => t.key === tabId);
-      return tab && bots.enabled ? botImageResolver(bots)(tab.bot) : undefined;
-    },
-    [tabs, bots],
-  );
-  return { botOf, botImageOf };
-}
 
 /**
  * Pannello Task (a sinistra della griglia): del workspace mostrato, o della
@@ -53,7 +26,6 @@ function TaskPanelArea() {
   const overlayShown = useOverlayShown();
   const inertRef = useInertRef(overlayShown);
   const taskPanel = useTaskPanelCollapsed();
-  const { botOf, botImageOf } = useBotLookups();
 
   // Workspace del pannello Task: quello mostrato (anche senza terminali).
   const panelWorkspace = visible.find((w) => w.id === viewId);
@@ -83,8 +55,6 @@ function TaskPanelArea() {
           onOpenIntake={() => openIntake(panelWorkspace.id)}
           onNewTask={() => openManager(panelWorkspace.id, { newTask: true })}
           onFocusTab={focusTerminal}
-          botOf={botOf}
-          botImageOf={botImageOf}
         />
       ) : globalActive ? (
         <GlobalTaskPanel
@@ -92,8 +62,6 @@ function TaskPanelArea() {
           boards={boards.boards}
           onOpenWorkspace={selectWorkspace}
           onFocusTab={focusTerminal}
-          botOf={botOf}
-          botImageOf={botImageOf}
           collapsed={taskPanel.isCollapsed(GLOBAL_ID)}
           onToggleCollapsed={() => taskPanel.toggle(GLOBAL_ID)}
         />

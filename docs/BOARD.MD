@@ -103,7 +103,7 @@ Task:
 }
 ```
 
-TaskQuestion (da `ask_user`, solo con l'Agents HUB acceso; i campi opzionali sono omessi se assenti):
+TaskQuestion (da `ask_user`; i campi opzionali sono omessi se assenti):
 
 ```jsonc
 {
@@ -113,7 +113,7 @@ TaskQuestion (da `ask_user`, solo con l'Agents HUB acceso; i campi opzionali son
   "options": ["..."],       // risposte suggerite: max 5 (OPTIONS_MAX), 1..=80 caratteri (OPTION_MAX), su una riga, uniche
   "asked_at": 0,
   "answered_at": 0,         // presente = chiusa
-  "answer": "..."           // testo consegnato dall'app (max 4000, ANSWER_MAX); assente con answered_at = risposta data nel terminale
+  "answer": "..."           // testo consegnato dall'app fino alla 0.31 (max 4000, ANSWER_MAX); dalla 0.32 la risposta si dà nel terminale e il campo è assente
 }
 ```
 
@@ -185,8 +185,7 @@ Limiti: 200 task per board, 20 task per proposta, 20 proposte pendenti per board
   copiano nel task: uno snapshot, quindi cambiare o cancellare il Bot non tocca i task in coda. `model` della
   specifica, se c'è, scavalca quello del Bot; `agent`, se c'è, deve coincidere con quello del Bot (errore
   altrimenti). Un Bot sconosciuto o disabilitato, o la cui skill l'agente non può caricare, è rifiutato. Le
-  creazioni dall'UI (`task_create`, `task_update`) non richiedono il Bot; il `plan` dell'Agents HUB sì (lo sceglie il
-  segretario, vedi "Task di pianificazione"), quello di `create_plan_task` no. I task senza `bot`
+  creazioni dall'UI (`task_create`, `task_update`) e il `plan` di `create_plan_task` non richiedono il Bot. I task senza `bot`
   (anche quelli già nei file) si comportano esattamente come prima, senza migrazione.
 - **Tipi di task dei Bot.** `AgentBot.kinds: TaskKind[]` (`bots.json` v3, ordine `work`, `review`, `plan`, senza
   doppioni) sono i tipi di task automatici che il Bot può eseguire; `[]` = Bot solo interattivo (tab e avvii), mai per
@@ -200,7 +199,7 @@ Limiti: 200 task per board, 20 task per proposta, 20 proposte pendenti per board
   derivati e a quelli dell'utente (`custom-*`), aggiunge Reviewer e Planner una volta sola (un Bot cancellato non
   ricompare, un nome già preso diventa "Reviewer 2"...); le migrazioni 3→4 e 4→5 aggiungono Quick Answer e Bug Fixer e
   rendono esclusivi i `task` di General e Planner, la 5→6 aggiunge Researcher, Test Writer, Docs Writer e Refactorer, la 6→7 Git Operator e Release, spenti. Il controllo, senza ripieghi, vale in
-  `Board::check_specs` (proposte, accettazione, task dall'UI con Bot, `plan` dell'HUB), in `update_task` quando il
+  `Board::check_specs` (proposte, accettazione, task dall'UI con Bot), in `update_task` quando il
   patch cambia il Bot o il `kind` (con solo `kind` lo snapshot resta, si verifica il Bot del task) e quindi anche nella
   verifica di `request_task_update` prima della card: "task '<id>': bot <nome> cannot run <kind> tasks: choose a bot
   whose kinds include <kind> (see get_workspace_settings.bots)". I task già in coda o finiti non si rivalidano.
@@ -259,16 +258,16 @@ chiusa per un workspace che usa le fasce), `delivery` del workspace (comodità p
 
 Le card e le righe mostrano pochi badge; ognuno deriva da un campo del task e, dove indicato, cambia cosa fa il
 worker o cosa si può scegliere. Compaiono in `KanbanCard`, `ListRow`, `TaskDetail`, `TaskNode`, `PanelQueue`,
-`PanelRunningCard` e `ProposalCard` (`PlanBadge` anche nel pannello del thread dell'HUB).
+`PanelRunningCard` e `ProposalCard`.
 
 | Badge | Origine del dato | Effetto |
 |---|---|---|
 | **Review** | `kind: review` | Ruolo Reviewer: `get_task` con `reviewed_tasks`, nessuna consegna, verdetto e `findings` obbligatori; `propose_tasks` (senza approvazione: le correzioni entrano subito in coda), `list_tasks`, `get_task_details` e `get_workspace_settings` ma niente `ask_user`; almeno una dipendenza (i task rivisti); notifica `ReviewDone`. Serve un Bot con `review` fra i `kinds` (`Reviewer`) |
-| **Pianificazione** | `kind: plan`, solo task creati dall'app (HUB e `create_plan_task`) | Ruolo Planner: worktree isolato sempre, non occupa il repository nello scheduler, niente setup, consegna, commit né E2E; `list_tasks`, `get_workspace_settings` e `ask_user`; notifica `PlanWithoutProposal` se chiude senza proposta; escluso dalla chiusura automatica del thread. Il `kind` è riservato all'app. Serve un Bot con `plan` (`Planner`) |
+| **Pianificazione** | `kind: plan`, solo task creati dall'app (`create_plan_task`) | Ruolo Planner: worktree isolato sempre, non occupa il repository nello scheduler, niente setup, consegna, commit né E2E; `list_tasks`, `get_workspace_settings` e `ask_user`; notifica `PlanWithoutProposal` se chiude senza proposta. Il `kind` è riservato all'app. Serve un Bot con `plan` (`Planner`) |
 | **Correzione di <review>** | `origin` del task (id della review; la UI ne cerca il titolo nella board, altrimenti mostra l'id) | Solo informativo: il task è una correzione messa in coda da un revisore (Kanban, Lista, dettaglio) |
 | **Verificato** / **Problemi trovati** | verdetto del report di una review `done` | Solo informativo: i `findings` si leggono nel dettaglio |
 | **E2E richiesto** / esito | `e2e` del task e ultima esecuzione (`e2e_run` o `report.e2e`) | "E2E richiesto" finché il task marcato non ha mai eseguito gli E2E, poi l'esito (vedi "Test E2E") |
-| **Bot** (avatar e nome) | `bot` del task (snapshot all'accettazione); assente nei task vecchi | Dice chi esegue il task; il selettore del Bot offre solo i Bot abilitati con quel `kind` |
+| **Bot** (nome) | `bot` del task (snapshot all'accettazione); assente nei task vecchi | Dice chi esegue il task; il selettore del Bot offre solo i Bot abilitati con quel `kind` |
 | **Agente** | `agent` del task (snapshot dal Bot, o dal workspace nei task senza Bot) | Agente che lancia il worker; con un Bot non si sceglie a parte |
 | **Richiede attenzione** | `attention` della vista (task `running`) | Il worker aspetta l'utente: è uno stato, non un tipo |
 | **attende X** / **attende N task** | `waiting_on` della vista (dipendenze non `done`) | Il task `queued` parte quando sono tutte `done` |
@@ -646,16 +645,15 @@ esecuzioni in corso; archiviare o rimuovere il workspace annulla quelle di tutto
   task is done, deliver it and call complete_task. If you are waiting for the user's
   decision, end your turn again: the user will answer here." Alla seconda il worker diventa
   `idle` → `attention`. `needs_input` (permesso in attesa) → `attention`.
-- Domanda all'utente (solo con l'Agents HUB acceso): il worker chiama `ask_user`, che registra la
-  domanda sul task e ritorna subito; il worker chiude il turno. Allo Stop hook con una domanda in
-  attesa l'app **non blocca** il turno (niente promemoria) e il worker passa a `awaiting_answer`
-  (non `attention`, perché l'utente risponde dall'HUB). La risposta (`answer_question`, vedi
-  "Rispondere a una domanda") arriva nel terminale come prossimo messaggio dell'utente: la
-  domanda si chiude e il worker torna `running`. Se invece l'utente preme Invio nel terminale
-  mentre il worker è `awaiting_answer`, `pty_write` chiude la domanda senza testo (`answered_at`
+- Domanda all'utente: il worker chiama `ask_user`, che registra la domanda sul task e ritorna
+  subito; il worker chiude il turno. Allo Stop hook con una domanda in attesa l'app **non blocca**
+  il turno (niente promemoria) e il worker passa a `awaiting_answer` (non `attention`: è una
+  domanda, non un permesso). L'utente risponde nella sessione del worker: quando preme Invio nel
+  terminale mentre il worker è `awaiting_answer`, `pty_write` chiude la domanda (`answered_at`
   senza `answer`) e riprende il worker. Un permesso richiesto durante la domanda porta il worker a
-  `needs_input` → `attention`: lì Invio approva il permesso e non chiude la domanda, e
-  `answer_question` è rifiutata finché il permesso non è risolto.
+  `needs_input` → `attention`: lì Invio approva il permesso e non chiude la domanda. Fino alla 0.31
+  si poteva rispondere anche dall'Agents HUB (`answer_question`); nella 0.32 quella strada è stata
+  tolta con l'HUB.
 - Notifiche di sistema (in italiano): un reviewer che mette in coda delle correzioni (`kind: "fixes"`, vedi "Task di review"); quando un task entra in `attention` ("<titolo>
   richiede attenzione"), in `failed` ("<titolo> è fallito") o il suo worker comincia ad aspettare
   una risposta ("<titolo> ha una domanda"). Niente notifica per `done`.
@@ -695,7 +693,7 @@ automated sessions" (a un worker); un tab di un workspace archiviato risponde "w
 |---|:-:|:-:|:-:|:-:|
 | `whoami` (handshake del server MCP, non è un tool) | sì | sì | sì | sì |
 | `get_task`, `complete_task` | sì | sì | sì | no |
-| `ask_user` (solo con l'Agents HUB acceso) | sì | no | sì | no |
+| `ask_user` | sì | no | sì | no |
 | `run_e2e`, `get_e2e_result` | sì | sì | no | no |
 | `propose_tasks` | no | sì | sì | sì |
 | `get_task_details` | no | sì | sì | sì |
@@ -710,8 +708,9 @@ acceso nel workspace del tab (`Gate::Project`): spento, elenco e schemi sono que
 "the Project is disabled for this workspace: the user can enable it in the workspace settings". Contratto in
 [PROJECT.MD](PROJECT.MD), "Tool MCP" e "Obiettivo dei task".
 
-`ask_user` richiede l'Agents HUB (`Method::gate`, `Gate::Hub`): è l'HUB che porta la domanda all'utente e raccoglie la risposta; senza HUB
-nessuno potrebbe rispondere. Il revisore non lo ha apposta: la sua verifica non deve fermarsi su una risposta, e i dubbi
+`ask_user` è sempre disponibile per worker e pianificatore: la domanda resta sul task e l'utente risponde nella
+sessione del worker. Fino alla 0.31 dipendeva dall'Agents HUB (`Gate::Hub`); nella 0.32 l'interruttore è stato tolto
+con l'HUB (vedi [design/piano-ui-essenziale.html](design/piano-ui-essenziale.html)). Il revisore non lo ha apposta: la sua verifica non deve fermarsi su una risposta, e i dubbi
 li mette nel verdetto.
 
 ## Tool MCP
@@ -797,41 +796,28 @@ verify the integrated result without changing files; propose fixes with propose_
 finish with complete_task and a verdict.
 
 
-`whoami` risponde anche `hub: bool` (l'Agents HUB è acceso) a ogni ruolo e, a una sessione il cui workspace ha il
-Progetto acceso, `project: true`; il server MCP li legge una volta col ruolo (assenti = spenti). Con l'HUB acceso le istruzioni di worker e pianificatore dicono di
-chiamare `ask_user` per un dubbio che blocca (invece di chiedere a parole); a HUB spento sono quelle di prima.
+`whoami` risponde anche `project: true` a una sessione il cui workspace ha il Progetto acceso; il server MCP lo legge
+una volta col ruolo (assente = spento). Le istruzioni di worker e pianificatore dicono di chiamare `ask_user` per un
+dubbio che blocca, invece di chiedere a parole.
 
-`ask_user { question, options? }` (worker e planner, **solo con l'HUB acceso**; elencato subito dopo
+`ask_user { question, options? }` (worker e planner; elencato subito dopo
 `complete_task`): chiede all'utente una domanda bloccante.
 - `question`: stringa 1..=2000 caratteri; `options`: al più 5 stringhe di 1..=80 caratteri, su una riga, uniche.
   Lo schema del tool usa le costanti di `board/question.rs`.
 - Risposta: `{ question_id, message: "Question sent to the user. End your turn now: the answer will arrive as
   the user's next message in this terminal." }`. Ritorna subito: il worker chiude il turno e la risposta
   gli arriva nel terminale.
-- Errori (inglese): HUB spento ("ask_user is not available: the Agents HUB is off. Ask in plain text and end
-  your turn."; senza HUB il tool non è nemmeno elencato); un'altra domanda in attesa ("a question is already
+- Errori (inglese): un'altra domanda in attesa ("a question is already
   waiting for the user's answer: end your turn now, the answer will arrive in this terminal"); parametri non
   validi (testo vuoto o troppo lungo, troppe opzioni, opzione vuota, su più righe, doppia o troppo lunga).
 
-### Rispondere a una domanda (`answer_question`)
+### Rispondere a una domanda
 
-API interna per l'Agents HUB (`automation::answer_question(app, ws_id, task_id, question_id, text)`, non un
-comando Tauri né un tool). Consegna la risposta dell'utente a una domanda del worker: la chiude sul task e la
-digita nel terminale del worker, che riprende (`running`). Non blocca: la scrittura è sincrona sul terminale, l'invio
-è differito di 150 ms. Errori in italiano, per l'interfaccia:
-- "Task non trovato." / "Domanda non trovata." / "La domanda ha già una risposta.";
-- "Il worker del task non è più attivo (tab chiuso o lavoro finito): la domanda resta registrata." (domanda non più in attesa o tab chiuso);
-- mai sopra un permesso in attesa: "Il worker aspetta un permesso nel terminale: rispondi lì prima di inviare la risposta.";
-- mai mentre lavora: "Il worker sta ancora lavorando: la risposta si può inviare quando si ferma in attesa.";
-- "La risposta è vuota." / "La risposta è troppo lunga (massimo 4000 caratteri).";
-- "Il terminale del worker non è raggiungibile: la domanda resta in attesa." (la domanda torna in attesa).
-
-Nessun lock è in mano mentre si scrive nel terminale. Codifica (`automation/answer_input.rs`): a capo
-normalizzati a `\n`, tabulazioni in spazi, ogni altro carattere di controllo rimosso (ESC compreso: nessuna
-sequenza di escape), spazi ai bordi tolti; una riga si digita com'è, più righe si incollano con il
-"bracketed paste" di xterm (gli a capo non inviano), poi un `\r` differito invia. Sono input standard dei
-terminali dei coding agent TUI: non serve un contratto dell'agente (se un agente avesse bisogno di tasti
-diversi, si aggiunge un contratto in `agents/contracts/` invece di distinguere l'agente nel core).
+L'utente risponde nella sessione del worker, come a ogni altro messaggio dell'agente. Invio nel terminale chiude la
+domanda (`answered_at` senza `answer`) e il worker torna `running` (vedi "Domanda all'utente" nel ciclo di vita).
+Fino alla 0.31 c'era anche `automation::answer_question`, un'API interna con cui l'Agents HUB scriveva la risposta nel
+terminale del worker. Nella 0.32 è stata tolta con l'HUB: l'interfaccia porta alla sessione del worker e la risposta
+si scrive lì.
 
 Planner (worker di un task `plan`; tool in `mcp/tools/planner.rs`; mai `update_task`,
 `delete_task`, E2E, `propose_settings` o tool di skill):
@@ -1100,36 +1086,33 @@ tutti `done` (nessuna modifica allo scheduler).
   senza toccare la board. Il risultato è `{ status: "accepted", tasks, waiting, message }` (`waiting` =
   task già in coda che ora aspettano). Il reviewer non attende l'esecuzione delle correzioni.
 - **Notifica**: ogni proposta accettata emette `task-notify` con `kind: "fixes"` ("<titolo della
-  review>: N correzioni in coda[, M task in attesa]"); il toast porta al tab del reviewer. A differenza di `attention`, `failed` e `question`, non è coperta dalle notifiche dell'HUB: il toast resta.
+  review>: N correzioni in coda[, M task in attesa]"); il toast porta al tab del reviewer.
 - **Nessun ciclo infinito**: la nuova review ricontrolla le correzioni e, se trova altri problemi, ne mette
   in coda di nuove; l'utente può sempre annullare o eliminare i task in coda.
 
 ## Task di pianificazione
 
-Contratto del backend (tappa 3 dell'Agents HUB). Un **task di pianificazione** è un task
+Contratto del backend. Un **task di pianificazione** è un task
 `kind: "plan"`: un coding agent esplora il repository in sola lettura, scrive le specifiche e chiude
 con una proposta di task, o con le domande per l'utente. È un `kind` e non un Bot perché non
 consegna codice: niente branch da integrare, niente istruzioni di consegna. Regole pure in
 `board/plan.rs`, lato automazione `automation/planner.rs`.
 
 - **Chi lo crea**: solo l'app, con l'API interna `automation::create_plan_task(st, host, ws_id,
-  &PlanRequest { title, task, model?, repo?, bot? })`. L'Agents HUB passa da
-  `planner::create_hub_plan_task` (dall'app reale `automation::queue_hub_plan_task(app, ws_id, title, task, bot)`,
-  che fa git: fuori dal main thread), con il repository radice e il **Bot scelto dal segretario**, obbligatorio:
-  agente, modello, effort e skill del task sono la copia di quelli del Bot (come per i task proposti, vedi il punto
-  "Bot." più sopra). Un Bot sconosciuto, disabilitato o senza `plan` fra i suoi `kinds`
-  è un errore, senza ripieghi (il segretario vede nel system prompt solo i Bot abilitati che pianificano); non c'è più un modello scelto dall'app per il pianificatore. Le proposte l'HUB le
-  decide con `automation::decide_hub_proposal`, lo
-  stesso `proposal_decide` dei pulsanti del pannello Task. Il task entra **direttamente in coda** (niente proposta), con
+  &PlanRequest { title, task, model?, repo?, bot? })`. Fino alla 0.31 la chiamava l'Agents HUB, con il Bot scelto
+  dal segretario. Nella 0.32 l'HUB è stato tolto e nessuna parte dell'app la chiama ancora: la scelta del tipo nel
+  dialogo Nuovo task arriva con la fase 3 del [piano](design/piano-ui-essenziale.html). Con un Bot, agente, modello,
+  effort e skill del task sono la copia di quelli del Bot (come per i task proposti, vedi il punto "Bot." più sopra);
+  un Bot sconosciuto, disabilitato o senza `plan` fra i suoi `kinds` è un errore, senza ripieghi. Il task entra
+  **direttamente in coda** (niente proposta), con
   l'id generato dal titolo come `task_create` e, senza Bot, l'agente del workspace; `model` assente = quello del Bot
   o, senza Bot, quello dei worker del workspace. Titolo, testo, modello e repo si validano come ogni task; il workspace non deve
   essere archiviato e la cartella del piano può
   essere un repository git (worktree, come sempre) oppure no (gira sul posto in sola lettura, vedi
   "Pianificazione in una cartella senza git"). Il repository, se indicato, deve esistere.
 - **Mai da fuori**: `propose_tasks` (Intake, revisore, pianificatore), `update_task`, `task_create` e
-  `task_update` rifiutano `kind: "plan"`. `task_create` non lo espone di proposito: un piano ha senso
-  solo con chi ne consuma l'esito (l'HUB, che lega proposta e domande al suo thread); creato a mano
-  sarebbe un Intake senza utente. Un `plan` in coda si modifica (titolo, testo, modello…) ma non
+  `task_update` rifiutano `kind: "plan"`. `task_create` non lo espone di proposito: il piano passa
+  solo da `create_plan_task`. Un `plan` in coda si modifica (titolo, testo, modello…) ma non
   cambia tipo e non accetta `e2e: true` ("a plan task cannot require E2E tests"). `depends_on` è
   ammesso ma non obbligatorio.
 - **Esecuzione**: sempre in un worktree `task/<id>` dalla base (tranne in una cartella senza git, vedi
@@ -1364,7 +1347,7 @@ nomina mai un agente o un modello: li legge da `get_workspace_settings.agents`.
 ### Bot predefiniti
 
 `PRESETS` in `bots/presets.rs`, 15 voci (13 accese e 2 spente alla creazione, campo `enabled_by_default`), tutte con l'agente del workspace (`agent: None`) e il modello per fascia, mai
-per nome: valgono con ogni agente. Il `task` (inglese) è ciò che leggono pianificatore, Intake e segretari per
+per nome: valgono con ogni agente. Il `task` (inglese) è ciò che leggono pianificatore e Intake per
 scegliere il Bot; i testi sono **esclusivi**, così ogni richiesta ha un solo Bot adatto: fra i Bot di uno stesso
 `kind` il verbo iniziale non si ripete (test `the_tasks_of_the_bots_of_a_kind_start_with_different_verbs`).
 
@@ -1386,8 +1369,8 @@ scegliere il Bot; i testi sono **esclusivi**, così ogni richiesta ha un solo Bo
 | `release` | Release | Prepares a release: version bump, changelog and release notes from the merged work; never publishes, tags remotely or deploys without the user's explicit confirmation. | `strong` | high | `release-prep` | `[work]`, spento |
 | `project-manager` | Project Manager | Manages the project over the long term: roadmap, milestones, goals, backlog and decisions; turns the goals that are ready into queue tasks. | `strong` | high | `project-manager` | `[]` |
 
-- **Quick Answer** è un Bot `plan` perché il `plan` gira in sola lettura (worktree isolato) e il suo report torna
-  intero nel thread dell'HUB: chiude con l'esito "Answer:" (vedi "Task di pianificazione"), senza proposte. Fascia
+- **Quick Answer** è un Bot `plan` perché il `plan` gira in sola lettura (worktree isolato) e il suo report si legge
+  intero nel dettaglio del task: chiude con l'esito "Answer:" (vedi "Task di pianificazione"), senza proposte. Fascia
   `standard` ed effort `low` perché è la richiesta più frequente; su OpenCode l'effort si scarta.
 - **Costo di Bug Fixer.** È `strong`/`high`: dove prima un bug finiva su `general` con il modello dei worker del
   workspace, ora il pianificatore sceglie il Bot dedicato e il costo medio di una correzione sale. È voluto (qualità
@@ -1401,8 +1384,7 @@ scegliere il Bot; i testi sono **esclusivi**, così ogni richiesta ha un solo Bo
   l'accensione). Perché: sono gli unici Bot con effetti fuori dal flusso di consegna. Git Operator usa comandi git
   che toccano il repository condiviso (eliminare branch, annullare un cambiamento) e spesso chiude senza commit;
   Release prepara versione, changelog e note e, solo dopo un `ask_user` di conferma, pubblica, crea tag remoti o fa il
-  deploy: effetti esterni e irreversibili che dipendono dal progetto. Spenti, il segretario non li elenca
-  (`hub/engine/bot_choice.rs`) e la board li rifiuta ("task '<id>': Git Operator is disabled: enable it in the bots
+  deploy: effetti esterni e irreversibili che dipendono dal progetto. Spenti, la board li rifiuta ("task '<id>': Git Operator is disabled: enable it in the bots
   settings"); `get_workspace_settings.bots` li mostra con `enabled: false`, così il pianificatore, invece di proporre,
   chiude con una domanda che nomina il Bot da accendere (`board/prompts/planner_instructions.md`). **Come accenderli:**
   Impostazioni › Generale › Bot, editor del Bot, casella «Attivo»; per Release conviene prima documentare nel repository
@@ -1417,10 +1399,9 @@ scegliere il Bot; i testi sono **esclusivi**, così ogni richiesta ha un solo Bo
   Writer, Docs Writer e Refactorer, accesi, con le stesse regole del 3→4; `add_git_and_release_bots` (6→7) aggiunge in
   fondo Git Operator e Release, **spenti**, con le stesse regole (un nome già preso diventa "Git Operator 2");
   `add_project_manager_bot` (7→8) aggiunge in fondo Project Manager, acceso e solo interattivo, con le stesse regole
-  ("Project Manager 2" se il nome è preso). I passi non leggono i segretari (`bots.json` si carica prima di
-  `hub_settings.json`): all'avvio, caricati entrambi, `bots::rename_bots_named_like_secretaries`
-  (`bots/secretary_names.rs`) dà il primo nome libero a un Bot che porta il nome di un segretario e salva solo se ne
-  ha rinominato uno (un segretario `researcher` fa diventare il Bot "Researcher 2").
+  ("Project Manager 2" se il nome è preso). Nella 0.32 un passo nuovo toglie dal file la pool dei nomi delle sessioni e
+  le immagini dei bot; i Bot restano. Con i segretari è stata tolta anche `bots::rename_bots_named_like_secretaries`,
+  che all'avvio rinominava i Bot con il nome di un segretario.
 - **Esempi non predefiniti** (idee da creare in Impostazioni › Generale › Bot; l'app non li crea):
   - *Security Reviewer*: `kinds` `[review]`, fascia `strong`, effort `high`, una skill utente con la checklist di
     sicurezza dell'organizzazione, per una seconda review indipendente. Non è predefinito perché raddoppierebbe il
@@ -1502,12 +1483,6 @@ Argomenti camelCase lato JS.
   body }`; `title` è il titolo del task, `body` il testo italiano ("<titolo> richiede attenzione" /
   "<titolo> è fallito") e `tab_id` il tab del worker se esiste ancora. Il frontend mostra la
   notifica di sistema (come per le altre notifiche, solo con la finestra non in primo piano).
-- Agents HUB: ogni revisione della board davvero pubblicata (dopo `board-update`; mai una revisione
-  vecchia scartata) passa anche da `Host::board_published(view)`, chiamato da
-  `AutomationState::publish` sotto il lock delle pubblicazioni, nell'ordine delle revisioni. `TauriHost`
-  la inoltra a `hub::board_published` (nulla con l'HUB spento; acceso, accoda un'istantanea compatta a un
-  thread dedicato che scrive gli eventi nei thread fuori da ogni lock della board); l'host finto dei test
-  la registra. Board, `BoardView` e `task-notify` non cambiano. Vedi [HUB.MD](HUB.MD), "Eventi della board".
 - Attenzione: nessun hook dice che l'utente ha risposto. `pty_write` avvisa il backend quando
   nel terminale di un worker in `needs_input`/`idle` si preme Invio e il worker torna `running`; in
   `awaiting_answer` Invio riprende il worker e chiude la domanda senza testo.
@@ -1549,7 +1524,7 @@ Testi in italiano.
     `proposal_decide` con `task_ids`.
   - **Attenzione / domanda**: tipo (permesso, domanda, in attesa), bot, titolo, il testo che la vista espone (la domanda
     del worker, altrimenti l'ultimo report: il comando di un permesso non è nel `TaskView`) e "Vai al terminale".
-  Poi **In corso N/M** (card: avatar e nome del bot · modello, titolo, stato e tempo trascorso, branch del worktree come
+  Poi **In corso N/M** (card: nome del bot · modello, titolo, stato e tempo trascorso, branch del worktree come
   chip; clic → mette a fuoco il tab del worker nella griglia; i task con attenzione compaiono anche in "Serve a te") e
   **In coda N** (numerata, maniglia di trascinamento per riordinare, "attende X" se aspetta dipendenze, "bloccato da X"
   se una è fallita; clic → dettaglio; al passaggio del mouse o col fuoco le azioni rapide "in cima", "apri", "elimina" con

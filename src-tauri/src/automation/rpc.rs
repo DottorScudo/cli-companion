@@ -8,8 +8,8 @@
 //! propone (`planner`), senza E2E; la sessione normale, Intake compreso, gestisce
 //! la coda (`boards`), le skill globali (`skills`) e le impostazioni del
 //! workspace (`settings`) e, con il Progetto acceso, il Progetto (`project`).
-//! `whoami` e' l'handshake del server MCP, non un tool; dice anche se l'Agents
-//! HUB e' acceso (`hub`), da cui dipendono i tool riservati all'HUB (`ask_user`).
+//! `whoami` e' l'handshake del server MCP, non un tool. `ask_user` (worker e
+//! pianificatore) e' sempre disponibile: l'utente risponde nel terminale.
 
 use super::*;
 use serde_json::json;
@@ -61,13 +61,12 @@ pub fn dispatch<H: Host>(
         return Err("workspace is archived".to_string());
     }
     match method.gate() {
-        Some(Gate::Hub) if !host.hub_enabled() => return Err(questions::HUB_OFF.to_string()),
         Some(Gate::Project) if !project_enabled(host, session) => return Err(project::project_off()),
         Some(_) | None => {}
     }
     match method {
         Method::Whoami => Ok(whoami(host, session, role)),
-        Method::GetTask => get_task(st, host, session, role),
+        Method::GetTask => get_task(st, host, session),
         Method::AskUser => questions::ask_user(st, host, session, params),
         Method::CompleteTask => complete_task(st, host, session, params),
         Method::RunE2e => e2e::tools::run_e2e(st, host, session),
@@ -106,7 +105,7 @@ fn project_enabled<H: Host>(host: &H, session: &str) -> bool {
 /// suo Progetto e' acceso (`project`, solo quando lo e'): li usa il server MCP
 /// per scegliere i tool e scrivere le istruzioni.
 fn whoami<H: Host>(host: &H, session: &str, role: Role) -> Value {
-    let mut out = json!({ "role": role.as_str(), "session": session, "hub": host.hub_enabled() });
+    let mut out = json!({ "role": role.as_str(), "session": session });
     if role == Role::Session {
         if let Some(w) = host.tab_workspace(session) {
             out["workspace"] = json!({ "name": w.name, "kind": w.os_name(), "shell": w.shell_name(), "path": w.path });
@@ -118,12 +117,10 @@ fn whoami<H: Host>(host: &H, session: &str, role: Role) -> Value {
     out
 }
 
-fn get_task<H: Host>(st: &AutomationState, host: &H, session: &str, role: Role) -> Result<Value, String> {
+fn get_task<H: Host>(st: &AutomationState, host: &H, session: &str) -> Result<Value, String> {
     let (ws_id, task_id) = st.worker_task_of(session).ok_or_else(|| "reserved for automated sessions".to_string())?;
     let ws = host.workspace(&ws_id).ok_or_else(|| "workspace not found".to_string())?;
-    // `ask_user` solo con l'HUB acceso e a chi puo' chiamarlo; calcolato fuori dal lock.
-    let ask_user = host.hub_enabled() && Method::AskUser.allows(role);
-    let mut out = st.run(host, |r| r.get_task(session, &ws, ask_user, now_millis()))?;
+    let mut out = st.run(host, |r| r.get_task(session, &ws, now_millis()))?;
     // Il Progetto si legge fuori dal lock del registro (la prima volta dal disco).
     project::add_goal_brief(st, host, &ws, &task_id, &mut out);
     Ok(out)

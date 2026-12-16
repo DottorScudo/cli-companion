@@ -2,7 +2,7 @@ import { useCallback } from "react";
 
 /**
  * Ref che imposta `inert` come solo attributo (niente remount): ciò che è
- * coperto dal Tasks Manager o dall'Ufficio non resta raggiungibile con Tab.
+ * coperto dal Tasks Manager non resta raggiungibile con Tab.
  */
 export function useInertRef(inert: boolean): (el: HTMLElement | null) => void {
   return useCallback(

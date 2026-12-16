@@ -5,7 +5,7 @@ import { shallowEqual } from "../../lib/store";
 import { useStore, useStores } from "../../hooks/useStore";
 import { boardsStore, taskCountsOf } from "../../stores/boards";
 import type { BoardsState } from "../../stores/boards";
-import { botImageResolver, configStore, defaultLaunchFor } from "../../stores/config";
+import { configStore, defaultLaunchFor } from "../../stores/config";
 import { layoutStore, viewWorkspaceId } from "../../stores/layout";
 import { sameSidebarTerminals, sidebarTerminals } from "../../stores/selectors";
 import type { SidebarTerminal } from "../../stores/selectors";
@@ -37,7 +37,7 @@ export function useRowView(id: string) {
 /** Terminali del workspace nell'ordine della griglia. */
 export function useRowTerminals(id: string): SidebarTerminal[] {
   const compute = useCallback(() => {
-    const { builtinLaunches, botSettings } = configStore.getState();
+    const { builtinLaunches } = configStore.getState();
     return sidebarTerminals(
       id,
       layoutStore.getState().layout,
@@ -45,8 +45,6 @@ export function useRowTerminals(id: string): SidebarTerminal[] {
       runtimeStore.getState(),
       workspacesStore.getState().list,
       builtinLaunches,
-      botSettings,
-      botImageResolver(botSettings),
     );
   }, [id]);
   return useStores(TERMINAL_STORES, compute, sameSidebarTerminals);

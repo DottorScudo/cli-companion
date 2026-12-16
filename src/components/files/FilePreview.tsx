@@ -4,7 +4,7 @@ import type { FilesGitState } from "../../bindings/FilesGitState";
 import type { FilesRoot } from "../../bindings/FilesRoot";
 import { modifiedByAgent } from "../../lib/fileGit";
 import { breadcrumbSegments } from "../../lib/filePaths";
-import { formatSize } from "../../lib/hubAttachments";
+import { formatSize } from "../../lib/filePreview";
 import GitNotice, { GitLoading } from "../git/GitNotice";
 import type { Loaded } from "../git/useLoaded";
 import FileActions from "./FileActions";

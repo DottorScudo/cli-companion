@@ -13,8 +13,6 @@ pub const QUESTION_MAX: usize = 2000;
 pub const OPTIONS_MAX: usize = 5;
 /// Lunghezza massima di un'opzione (in caratteri, su una riga).
 pub const OPTION_MAX: usize = 80;
-/// Lunghezza massima della risposta tenuta e digitata nel terminale (in caratteri).
-pub const ANSWER_MAX: usize = 4000;
 /// Domande tenute per task: oltre, le piu' vecchie si scartano.
 pub const QUESTIONS_KEPT: usize = 20;
 
@@ -35,7 +33,8 @@ pub struct TaskQuestion {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub answered_at: Option<i64>,
-    /// Testo della risposta consegnata dall'app; assente con `answered_at` = l'utente ha risposto direttamente nel terminale.
+    /// Testo della risposta consegnata dall'Agents HUB (fino alla 0.31): resta per i
+    /// task salvati allora. Oggi l'utente risponde nel terminale e il campo e' assente.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub answer: Option<String>,

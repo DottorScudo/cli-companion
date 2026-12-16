@@ -19,8 +19,8 @@ pub(super) mod root;
 pub(crate) const PLAN_PROPOSED_ONCE: &str =
     "this plan task already made its proposal: a planner calls propose_tasks once. Call complete_task now.";
 
-/// Richiesta di pianificazione creata dall'app (dall'HUB): il task `plan`
-/// entra direttamente in coda, senza proposta.
+/// Richiesta di pianificazione creata dall'app: il task `plan` entra
+/// direttamente in coda, senza proposta.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PlanRequest {
     /// Titolo mostrato nella coda.
@@ -76,35 +76,13 @@ pub fn create_plan_task<H: Host>(
     })
 }
 
-/// Crea il task `plan` chiesto dall'Agents HUB: repository radice e il Bot
-/// `bot` scelto dal segretario, senza ripieghi (un Bot sconosciuto o
-/// disabilitato e' un errore). Il modello e' quello del Bot: `general` lascia
-/// il predefinito dell'agente.
-pub fn create_hub_plan_task<H: Host>(
-    st: &AutomationState,
-    host: &H,
-    ws_id: &str,
-    title: &str,
-    task: &str,
-    bot: &str,
-) -> Result<String, String> {
-    let req = PlanRequest {
-        title: title.to_string(),
-        task: task.to_string(),
-        model: None,
-        repo: None,
-        bot: Some(bot.to_string()),
-    };
-    create_plan_task(st, host, ws_id, &req)
-}
-
 /// Risposta di `get_task` per un task di pianificazione: niente passi di
 /// consegna, l'ambiente e' quello di sola lettura.
-pub(super) fn get_task_json(info: &EnvInfo, workspace_rules: &str, ask_user: bool) -> Value {
+pub(super) fn get_task_json(info: &EnvInfo, workspace_rules: &str) -> Value {
     json!({
         "task": info.task.task,
         "title": info.task.title,
-        "instructions": texts::planner_instructions(info, workspace_rules, ask_user),
+        "instructions": texts::planner_instructions(info, workspace_rules),
         "environment": texts::planner_environment(info),
     })
 }

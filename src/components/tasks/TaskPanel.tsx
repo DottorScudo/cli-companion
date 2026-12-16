@@ -5,7 +5,6 @@ import { useProjectProposals } from "../../hooks/useProject";
 import { useTaskAgents } from "../../hooks/useTaskAgents";
 import { api } from "../../lib/tauri";
 import type { Workspace } from "../../lib/tauri";
-import type { BotImage } from "../../lib/bots";
 import { runningTasks, taskCounts } from "../../lib/board";
 import type { BoardView, TaskAction } from "../../lib/board";
 import { needsYou } from "../../lib/needsYou";
@@ -48,10 +47,6 @@ export interface TaskPanelProps {
   onNewTask: () => void;
   /** Mette a fuoco un tab nella griglia dei terminali (es. il worker di un task in corso). */
   onFocusTab: (tabId: string) => void;
-  /** Nome del bot di un tab (se la funzione e' attiva). */
-  botOf?: (tabId: string) => string | undefined;
-  /** Immagine del bot di un tab (se il suo nome ne ha una). */
-  botImageOf?: (tabId: string) => BotImage | undefined;
 }
 
 /** Larghezza di partenza di una tab: quella dichiarata dalla tab registrata (la tab Task e' stretta). */
@@ -73,8 +68,6 @@ export default function TaskPanel({
   onOpenIntake,
   onNewTask,
   onFocusTab,
-  botOf,
-  botImageOf,
 }: TaskPanelProps) {
   const workspaceId = workspace.id;
   const [error, setError] = useState<string | null>(null);
@@ -248,8 +241,6 @@ export default function TaskPanel({
             onOpenIntake={onOpenIntake}
             onNewTask={onNewTask}
             onFocusTab={onFocusTab}
-            botOf={botOf}
-            botImageOf={botImageOf}
           />
         )}
       </div>

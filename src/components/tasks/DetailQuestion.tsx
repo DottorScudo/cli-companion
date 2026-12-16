@@ -1,25 +1,28 @@
-import { openTaskThread } from "../../app/actions/hub";
-import { useStore } from "../../hooks/useStore";
+import { SquareTerminal } from "lucide-react";
 import { formatRelative, statusLabel } from "../../lib/board";
 import type { Task } from "../../lib/board";
 import { isPlan } from "../../lib/plan";
-import { hubStore } from "../../stores/hub";
 import { Button } from "../ui/button";
 import DetailSection from "./DetailSection";
 
+/** Dove si risponde: l'app non scrive risposte, la domanda si chiude quando il worker riceve la risposta. */
+const ANSWER_HINT = "Rispondi nella sessione del worker: la domanda si chiude da sola.";
+
 interface Props {
-  workspaceId: string;
   task: Task;
   now: number;
+  /** Il tab del worker è aperto: si può andare alla sua sessione. */
+  canOpenSession: boolean;
+  /** Torna ai terminali e mette a fuoco il tab del worker. */
+  onOpenSession: () => void;
 }
 
 /**
  * Domanda in sospeso del worker (o del pianificatore): testo, risposte suggerite e
- * da quanto tempo aspetta. La risposta si dà dall'Agents HUB, che il pulsante apre
- * sul thread della domanda.
+ * da quanto tempo aspetta. Si risponde nella sessione del worker, che il pulsante
+ * apre quando il suo tab c'è ancora.
  */
-export default function DetailQuestion({ workspaceId, task, now }: Props) {
-  const hubEnabled = useStore(hubStore, (s) => s.enabled);
+export default function DetailQuestion({ task, now, canOpenSession, onOpenSession }: Props) {
   const question = task.question;
   if (!question) return null;
   return (
@@ -37,15 +40,16 @@ export default function DetailQuestion({ workspaceId, task, now }: Props) {
           </ul>
         )}
         <p className="text-[11px] text-muted-foreground">Chiesta {formatRelative(question.asked_at, now)}</p>
-        {hubEnabled && (
+        <p className="text-[11px] text-text-secondary">{ANSWER_HINT}</p>
+        {canOpenSession && (
           <Button
             type="button"
             size="sm"
             variant="outline"
-            onClick={() => void openTaskThread(workspaceId, task.id)}
+            onClick={onOpenSession}
             className="mt-1 h-7 self-start px-2.5 text-xs"
           >
-            Rispondi nell'Agents HUB
+            <SquareTerminal className="!size-3.5" aria-hidden="true" /> Apri la sessione
           </Button>
         )}
       </div>

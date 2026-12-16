@@ -28,8 +28,9 @@ cargo clippy --all-targets -- -D warnings   # da src-tauri/
 cargo test            # da src-tauri/
 ```
 
-La CI (`.github/workflows/ci.yml`) esegue tutti questi controlli (Node >= 24) a ogni push su `main` e a ogni pull request:
-lancia gli stessi comandi in locale prima di aprire la PR.
+La CI (`.github/workflows/ci.yml`) esegue questi controlli (Node >= 24) a ogni push su `main` e a ogni pull request,
+su Windows (job `checks`) e su Linux (job `checks-linux`); cosa controlla ciascuno è in
+[CONTRIBUTING.md](CONTRIBUTING.md). Lancia gli stessi comandi in locale prima di aprire la PR.
 
 Per contribuire (lingua del progetto, dove va il codice, come aggiungere un comando Tauri, uno store, un contratto o
 l'integrazione di un coding agent) vedi [CONTRIBUTING.md](CONTRIBUTING.md); l'architettura è in
@@ -55,7 +56,6 @@ La versione corrente è quella dell'ultimo tag git `v*`.
 - [docs/DESIGN.MD](docs/DESIGN.MD) — note di design del progetto.
 - [docs/BOARD.MD](docs/BOARD.MD) — il Tasks Manager: coda di task, consegna, scheduler, fasce orarie, tool MCP.
 - [docs/wiki/integrare-un-coding-agent.md](docs/wiki/integrare-un-coding-agent.md) — come integrare un nuovo coding agent (contratti, procedura, OpenCode come seconda integrazione di riferimento)
-- [docs/wiki/integrare-un-connettore.md](docs/wiki/integrare-un-connettore.md) — come aggiungere un connettore dell'Agents HUB (descrittore, contratti, registro, test di conformità).
 
 Notifiche dopo un aggiornamento: dalla v0.9.2 l'identifier è `cli-companion` e
 Windows recapita i toast solo se il collegamento nel menu Start ha lo stesso
@@ -78,30 +78,14 @@ Alla chiusura l'app salva schede, gruppi, layout e cronologia dei terminali
 i processi non sopravvivono, ma ogni terminale riparte con la cronologia di prima
 e, per Claude Code, riprende la conversazione (`claude --resume`).
 
-## Bot
+## Nomi e immagini delle sessioni
 
-Ogni sessione (shell, Claude, Task Intake, worker automatico) è un "bot" con un nome
-preso a caso da una pool e un piccolo avatar pixel-art generato dal nome: serve a
-riconoscere le sessioni a colpo d'occhio, in intestazione del pannello, nella sidebar e
-nelle card dei task in corso. Il nome non si ripete tra le sessioni aperte e viene
-ricordato al riavvio. Da **Impostazioni › Generale › Bot** si accende o spegne la
-funzione, si aggiungono e rimuovono i nomi e si ripristina la pool predefinita
-(`bots.json` nella cartella dati). A ogni nome puoi anche associare un'immagine (PNG,
-JPEG, WebP o GIF fino a 10 MB): viene pixelata in automatico e il bot con quel nome la usa
-come corpo, nell'Ufficio e negli avatar, mantenendo braccia e gambe animate. Funzionano
-meglio PNG con sfondo trasparente; un bot chiamato "Bolt 2" usa l'immagine di "Bolt".
-
-### Ufficio
-
-Con i bot attivi, il pulsante **Ufficio** nel piede della sidebar (o **Ctrl+Maiusc+O**) apre
-una vista a parte: una stanza pixel-art per workspace, con un bot per ogni terminale aperto.
-I bot al lavoro stanno alla scrivania col monitor acceso; quelli in pausa vanno a prendere il
-caffè, si siedono sul divano, guardano dalla finestra o chiacchierano tra loro; chi richiede
-attenzione corre alla scrivania e alza la mano con un ❗; i worker in background aspettano
-accanto al server; chi ha consegnato festeggia e chi è fallito si accascia con un ✕. Passa il
-mouse su un bot per nome, workspace e stato; un click apre il suo terminale. Ctrl+Maiusc+O (o
-"Torna ai terminali") chiude la vista. Rispetta il movimento ridotto del sistema (bot fermi nei
-loro posti) e con i bot spenti non c'è.
+Fino alla 0.31 ogni sessione aveva un nome preso da una pool modificabile e un avatar
+pixel-art, e il pulsante **Ufficio** mostrava i bot in una stanza disegnata. Nella 0.32 la
+pool dei nomi, le immagini e l'Ufficio sono stati tolti. All'aggiornamento `bots.json` perde
+la pool e le immagini; i Bot (agente, modello, skill, tipi di task) restano. Il motivo e i
+passi successivi sono nel piano
+[docs/design/piano-ui-essenziale.html](docs/design/piano-ui-essenziale.html).
 
 ## Integrazioni dei coding agent
 

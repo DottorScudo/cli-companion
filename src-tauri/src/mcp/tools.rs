@@ -19,8 +19,8 @@ use serde_json::{json, Value};
 mod planner;
 mod project;
 
-use planner::planner_instructions;
 pub use planner::planner_tools;
+use planner::PLANNER_INSTRUCTIONS;
 use project::{add_goal_fields, project_tools, PROJECT_INSTRUCTIONS};
 
 fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
@@ -597,7 +597,7 @@ pub fn reviewer_tools() -> Vec<Value> {
     tools
 }
 
-/// `ask_user`: condiviso da worker e pianificatore, esiste solo con l'Agents HUB.
+/// `ask_user`: condiviso da worker e pianificatore, sempre disponibile.
 fn ask_user_tool() -> Value {
     tool(
         "ask_user",
@@ -622,9 +622,9 @@ fn ask_user_tool() -> Value {
     )
 }
 
-/// I tool del ruolo. Quelli dietro un interruttore (`Method::gate`) compaiono
-/// solo con l'interruttore acceso in `gates` e se la tabella dei ruoli li
-/// concede: `ask_user` (Agents HUB) segue `complete_task`; i tool del Progetto
+/// I tool del ruolo. `ask_user` segue `complete_task` per i ruoli a cui la
+/// tabella dei ruoli lo concede. Quelli dietro un interruttore (`Method::gate`)
+/// compaiono solo con l'interruttore acceso in `gates`: i tool del Progetto
 /// chiudono l'elenco della sessione e aggiungono `goal` ai suoi task.
 pub fn tools_for(role: Role, gates: Gates) -> Vec<Value> {
     let mut tools = match role {
@@ -646,7 +646,7 @@ pub fn tools_for(role: Role, gates: Gates) -> Vec<Value> {
 
 /// Nomi di tutti i tool del server, di qualunque ruolo (ordinati, senza doppioni).
 pub fn all_tool_names() -> Vec<String> {
-    let every_gate = Gates { hub: true, project: true };
+    let every_gate = Gates { project: true };
     let mut names: Vec<String> = [Role::Session, Role::Worker, Role::Reviewer, Role::Planner]
         .into_iter()
         .flat_map(|role| tools_for(role, every_gate))
@@ -676,24 +676,16 @@ pub fn instructions(role: Option<Role>, workspace: Option<&str>, gates: Gates) -
             }
             text
         }
-        Some(Role::Worker) => {
-            let ask = if gates.hub {
-                "If a doubt blocks you, call ask_user and end your turn: the answer arrives in your terminal."
-            } else {
-                "If you need a decision from the user, ask in plain text and end your turn: the user answers in your \
-                 terminal."
-            };
-            format!(
-                "cli-companion: you are an automated worker. Call get_task first, deliver the work as the delivery steps \
-                 say and ALWAYS finish with complete_task. {ask}"
-            )
-        }
+        Some(Role::Worker) => "cli-companion: you are an automated worker. Call get_task first, deliver the work as \
+             the delivery steps say and ALWAYS finish with complete_task. If a doubt blocks you, call ask_user and end \
+             your turn: the answer arrives in your terminal."
+            .to_string(),
         Some(Role::Reviewer) => "cli-companion: you are an automated reviewer. Call get_task first and follow its instructions: verify \
              the integrated result without changing files; on problems call list_tasks, then propose_tasks (fixes + new \
              review: queued at once at the head, dependent tasks wait; `blocks` holds others). ALWAYS finish with complete_task \
              and a verdict. For a user decision, ask in plain text and end your turn."
             .to_string(),
-        Some(Role::Planner) => planner_instructions(gates.hub).to_string(),
+        Some(Role::Planner) => PLANNER_INSTRUCTIONS.to_string(),
         None => "cli-companion: tools are only available in cli-companion terminals with the app running.".to_string(),
     }
 }

@@ -11,20 +11,14 @@ import { isPlan } from "../../lib/plan";
 import { PlanBadge } from "./PlanBadge";
 import BotBadge from "./BotBadge";
 import type { AgentBot } from "../../bindings/AgentBot";
-import BotAvatar from "../BotAvatar";
-import type { BotImage } from "../../lib/bots";
 
 interface PanelRunningCardProps {
   task: Task;
   now: number;
   /** Bot disponibili: il nome di quello del task. */
   bots: readonly AgentBot[];
-  /** Nome del bot (se la funzione e' attiva) del tab del worker. */
-  bot?: string;
   /** Nome dell'agente da mostrare (null = niente badge: una sola integrazione, quella del workspace). */
   agent?: string | null;
-  /** Immagine del bot (se il suo nome ne ha una). */
-  botImage?: BotImage;
   onClick: () => void;
 }
 
@@ -33,15 +27,7 @@ interface PanelRunningCardProps {
  * arancione e "Richiede attenzione" (bordo evidenziato), oppure fumetto blu e
  * "In attesa di risposta" se il worker ha fatto una domanda. Un solo pulsante.
  */
-export default function PanelRunningCard({
-  task,
-  now,
-  bots,
-  agent = null,
-  bot,
-  botImage,
-  onClick,
-}: PanelRunningCardProps) {
+export default function PanelRunningCard({ task, now, bots, agent = null, onClick }: PanelRunningCardProps) {
   const shown = displayStatus(task);
   const attention = shown === "attention";
   const question = shown === "question";
@@ -54,7 +40,7 @@ export default function PanelRunningCard({
     <button
       type="button"
       onClick={onClick}
-      title={bot ? `${bot} · ${task.preparing ?? task.title}` : (task.preparing ?? task.title)}
+      title={task.preparing ?? task.title}
       className={cn(
         "flex w-full min-w-0 items-start gap-2.5 rounded-lg border bg-surface px-2.5 py-[9px] text-left transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
         attention && "border-status-attention/45",
@@ -73,15 +59,9 @@ export default function PanelRunningCard({
         />
       )}
       <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
-        {(bot || task.model) && (
+        {task.model && (
           <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-text-secondary">
-            {bot && <BotAvatar name={bot} size={14} image={botImage} />}
-            {bot && <span className="truncate">{bot}</span>}
-            {task.model && (
-              <span className={cn("truncate font-normal text-faint", !bot && "text-muted-foreground")}>
-                {bot ? `· ${task.model}` : task.model}
-              </span>
-            )}
+            <span className="truncate font-normal text-muted-foreground">{task.model}</span>
           </span>
         )}
         <span className="line-clamp-2 break-words text-[13px] font-medium">

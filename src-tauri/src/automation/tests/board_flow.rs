@@ -98,23 +98,23 @@ fn accept_queues_in_order_discard_removes_and_a_failed_accept_keeps_the_proposal
     let p1 = call(&st, &h, INTAKE, "propose_tasks", json!({"tasks": [spec("a", &[]), spec("b", &["a"])]})).unwrap();
     let p2 = call(&st, &h, INTAKE, "propose_tasks", json!({"tasks": [spec("c", &[])]})).unwrap();
     let (p1, p2) = (p1["proposal"].as_str().unwrap(), p2["proposal"].as_str().unwrap());
-    boards::proposal_decide(&st, &h, "ws-1", p2, false).unwrap();
-    let v = boards::proposal_decide(&st, &h, "ws-1", p1, true).unwrap();
+    proposal_decide(&st, &h, "ws-1", p2, false).unwrap();
+    let v = proposal_decide(&st, &h, "ws-1", p1, true).unwrap();
     assert!(v.proposals.is_empty());
     let order: Vec<&str> = v.tasks.iter().map(|t| t.task.id.as_str()).collect();
     assert_eq!(order, ["a", "b"]);
     assert_eq!(status_of(&st, &h, "a"), "running", "serial mode starts the first task");
     assert_eq!(task(&st, &h, "b")["waiting_on"], json!(["a"]));
     // Decidere due volte, o su una proposta ignota, e' un errore.
-    assert!(boards::proposal_decide(&st, &h, "ws-1", p1, true).unwrap_err().contains("proposal not found"));
-    assert!(boards::proposal_decide(&st, &h, "ws-1", "p-nope", false).is_err());
+    assert!(proposal_decide(&st, &h, "ws-1", p1, true).unwrap_err().contains("proposal not found"));
+    assert!(proposal_decide(&st, &h, "ws-1", "p-nope", false).is_err());
     // Rivalidazione all'accettazione: un id nel frattempo occupato la fa fallire.
     let p3 = call(&st, &h, INTAKE, "propose_tasks", json!({"tasks": [spec("d", &[])]})).unwrap();
     st.registry().boards.get_mut("ws-1").unwrap().tasks.push(Task::from_spec(
         TaskSpec { id: "d".into(), title: "D".into(), task: "x".into(), ..Default::default() },
         0,
     ));
-    let e = boards::proposal_decide(&st, &h, "ws-1", p3["proposal"].as_str().unwrap(), true).unwrap_err();
+    let e = proposal_decide(&st, &h, "ws-1", p3["proposal"].as_str().unwrap(), true).unwrap_err();
     assert!(e.contains("duplicate"), "{e}");
     assert_eq!(view(&st, &h).proposals.len(), 1);
     // Accettare rilegge anche i repository: se nel frattempo non sono piu' git, il task e' libero.
@@ -129,7 +129,7 @@ fn accept_queues_in_order_discard_removes_and_a_failed_accept_keeps_the_proposal
     h.dirs.lock().unwrap().push("C:\\p\\esiste-r".to_string());
     h.set_delivery(DeliveryMode::Pr, true);
     h.git_rule("rev-parse --is-inside-work-tree", false, "", "fatal");
-    boards::proposal_decide(&st, &h, "ws-1", p4["proposal"].as_str().unwrap(), true).unwrap();
+    proposal_decide(&st, &h, "ws-1", p4["proposal"].as_str().unwrap(), true).unwrap();
     assert_eq!(task(&st, &h, "e")["no_git"], true);
 }
 
@@ -892,10 +892,10 @@ fn e2e_flag_is_checked_again_when_a_proposal_is_accepted() {
     let p = call(&st, &h, INTAKE, "propose_tasks", json!({"tasks": [e2e_spec("a")]})).unwrap();
     let id = p["proposal"].as_str().unwrap();
     h.repo_cfg.lock().unwrap().clear();
-    let e = boards::proposal_decide(&st, &h, "ws-1", id, true).unwrap_err();
+    let e = proposal_decide(&st, &h, "ws-1", id, true).unwrap_err();
     assert!(e.contains("e2e requires an E2E command"), "{e}");
     assert_eq!(view(&st, &h).proposals.len(), 1, "the proposal stays pending");
     h.repo_cfg.lock().unwrap().insert(".".into(), e2e_config());
-    assert!(boards::proposal_decide(&st, &h, "ws-1", id, true).is_ok());
+    assert!(proposal_decide(&st, &h, "ws-1", id, true).is_ok());
     assert_eq!(task(&st, &h, "a")["e2e"], true);
 }

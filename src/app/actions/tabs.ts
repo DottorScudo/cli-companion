@@ -13,7 +13,6 @@ import { noticeStore } from "../../lib/notices";
 import { workspaceEnvKey } from "../../lib/usage";
 import { closeTabIn, openTab } from "../../lib/layout";
 import { botLaunchesFor, configStore, defaultLaunchFor, sharedLaunchesFor } from "../../stores/config";
-import { hubStore, reservedBotNames } from "../../stores/hub";
 import { layoutStore } from "../../stores/layout";
 import { paneDragStore } from "../../stores/paneDrag";
 import { paneViewStore } from "../../stores/paneView";
@@ -90,7 +89,6 @@ function openLaunchTab(ws: Workspace, chosen: Launch | BuiltinLaunch | undefined
   tabsStore.open(
     { key, workspaceId: ws.id, launchId: chosen?.id, agentId: launchAgentId(chosen), command, startCommand },
     config.botSettings.names,
-    reservedBotNames(hubStore.getState()),
   );
   layoutStore.apply((l) => openTab(l, ws.id, key));
 }
@@ -114,7 +112,7 @@ export function spawnFromMenu(ws: Workspace, launch: Launch | BuiltinLaunch): vo
 /**
  * Bot agente scelto da un menu: il backend costruisce il comando e prepara
  * l'ambiente del tab, che si apre solo se l'avvio riesce. Il tab prende il nome
- * del Bot (con suffisso se già in uso), mai quello di una segretaria.
+ * del Bot (con suffisso se già in uso).
  */
 export async function spawnBotFromMenu(ws: Workspace, entry: BotLaunch): Promise<void> {
   const readiness =
@@ -141,7 +139,7 @@ export async function spawnBotFromMenu(ws: Workspace, entry: BotLaunch): Promise
   showTerminalsOf(ws.id);
   runtimeStore.seed(key);
   // La pool è il solo nome del Bot: `open` aggiunge il suffisso sui doppioni.
-  tabsStore.open(botTabSpec(ws.id, key, entry, launch), [launch.name], reservedBotNames(hubStore.getState()));
+  tabsStore.open(botTabSpec(ws.id, key, entry, launch), [launch.name]);
   layoutStore.apply((l) => openTab(l, ws.id, key));
 }
 

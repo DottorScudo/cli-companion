@@ -2,7 +2,6 @@ import { useMemo, useRef } from "react";
 import { Plus, Sparkles } from "lucide-react";
 import { isParallel, queuedTasks, runningTasks, taskCounts } from "../../lib/board";
 import type { BoardView, TaskAction } from "../../lib/board";
-import type { BotImage } from "../../lib/bots";
 import type { NeedsYouItem } from "../../lib/needsYou";
 import { agentBadge } from "../../lib/taskAgent";
 import type { TaskAgents } from "../../lib/taskAgent";
@@ -33,8 +32,6 @@ interface TaskTabProps {
   onOpenIntake: () => void;
   onNewTask: () => void;
   onFocusTab: (tabId: string) => void;
-  botOf?: (tabId: string) => string | undefined;
-  botImageOf?: (tabId: string) => BotImage | undefined;
 }
 
 const FOOTER_BUTTON =
@@ -58,8 +55,6 @@ export default function TaskTab({
   onOpenIntake,
   onNewTask,
   onFocusTab,
-  botOf,
-  botImageOf,
 }: TaskTabProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const counts = useMemo(() => taskCounts(board), [board]);
@@ -114,8 +109,6 @@ export default function TaskTab({
               onRetry={onRetry}
               onOpenManager={onOpenManager}
               onFocusTab={onFocusTab}
-              botOf={botOf}
-              botImageOf={botImageOf}
             />
 
             {running.length > 0 && (
@@ -131,8 +124,6 @@ export default function TaskTab({
                     now={now}
                     bots={agents.bots}
                     agent={agentBadge(agents, t.agent)}
-                    bot={t.session ? botOf?.(t.session) : undefined}
-                    botImage={t.session ? botImageOf?.(t.session) : undefined}
                     onClick={() => (t.session ? onFocusTab(t.session) : onOpenManager(t.id))}
                   />
                 ))}

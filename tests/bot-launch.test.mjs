@@ -81,11 +81,6 @@ describe("nome del tab di un Bot", () => {
     assert.equal(store.open(spec("c"), ["Intake"]).bot, "Intake 3");
   });
 
-  it("un nome riservato a una segretaria prende il suffisso", () => {
-    const store = createTabsStore();
-    assert.equal(store.open(spec("a"), ["Intake"], ["intake"]).bot, "Intake 2");
-  });
-
   it("i nomi degli altri tab non confliggono", () => {
     const store = createTabsStore();
     store.open(spec("a"), ["Review"]);

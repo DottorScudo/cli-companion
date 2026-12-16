@@ -1,5 +1,5 @@
 import BotAvatar from "../BotAvatar";
-import { botById, botName } from "../../lib/taskBot";
+import { botName } from "../../lib/taskBot";
 import type { AgentBot } from "../../bindings/AgentBot";
 import { cn } from "../../lib/utils";
 
@@ -24,7 +24,7 @@ export default function BotBadge({ bots, id, className }: Props) {
       )}
       title={`Bot: ${name}`}
     >
-      <BotAvatar name={name} size={AVATAR_SIZE} image={botById(bots, id)?.image ?? undefined} />
+      <BotAvatar name={name} size={AVATAR_SIZE} />
       <span className="truncate">{name}</span>
     </span>
   );

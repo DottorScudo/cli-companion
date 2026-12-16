@@ -17,8 +17,7 @@ mod session;
 
 pub(super) use agents::ReadinessLookup;
 pub(super) use commands::{
-    board_set, proposal_decide, proposal_decide_selected, task_action, task_create, task_move, task_update,
-    task_update_check, workspace_of,
+    board_set, proposal_decide_selected, task_action, task_create, task_move, task_update, workspace_of,
 };
 #[cfg(test)]
 pub(super) use lifecycle::START_TIMEOUT_MS;
@@ -183,19 +182,6 @@ impl Registry {
         now: i64,
     ) -> Result<(), String> {
         self.edit(ws, |b| b.update_task(id, patch, ctx, now))
-    }
-
-    /// Prova `update_task` su una copia della board: l'errore che darebbe, senza cambiare nulla.
-    pub fn check_task_update(
-        &self,
-        ws: &str,
-        id: &str,
-        patch: &Value,
-        ctx: SpecContext<'_>,
-        now: i64,
-    ) -> Result<(), String> {
-        let board = self.boards.get(ws).ok_or_else(|| format!("task not found: {id}"))?;
-        board.clone().update_task(id, patch, ctx, now)
     }
 
     /// Toglie un task; se aveva un worktree lo fa ripulire.

@@ -11,7 +11,6 @@ import {
 import { useStore } from "../../hooks/useStore";
 import type { BoardView } from "../../lib/board";
 import type { Workspace } from "../../lib/tauri";
-import type { BotImage } from "../../lib/bots";
 import { agentBadge, taskAgents } from "../../lib/taskAgent";
 import { activityGroups, activityTotals, groupSummary, proposalsText } from "../../lib/taskPanel";
 import { configStore } from "../../stores/config";
@@ -36,10 +35,6 @@ export interface GlobalTaskPanelProps {
   onOpenWorkspace: (workspaceId: string) => void;
   /** Mette a fuoco un tab nella griglia (es. il worker di un task in corso). */
   onFocusTab: (tabId: string) => void;
-  /** Nome del bot di un tab (se la funzione e' attiva). */
-  botOf?: (tabId: string) => string | undefined;
-  /** Immagine del bot di un tab (se il suo nome ne ha una). */
-  botImageOf?: (tabId: string) => BotImage | undefined;
   collapsed: boolean;
   onToggleCollapsed: () => void;
 }
@@ -50,8 +45,6 @@ export default function GlobalTaskPanel({
   boards,
   onOpenWorkspace,
   onFocusTab,
-  botOf,
-  botImageOf,
   collapsed,
   onToggleCollapsed,
 }: GlobalTaskPanelProps) {
@@ -151,8 +144,6 @@ export default function GlobalTaskPanel({
                   now={now}
                   bots={bots}
                   agent={agentBadge(agents, t.agent)}
-                  bot={t.session ? botOf?.(t.session) : undefined}
-                  botImage={t.session ? botImageOf?.(t.session) : undefined}
                   onClick={() => (t.session ? onFocusTab(t.session) : onOpenWorkspace(ws.id))}
                 />
               ))}

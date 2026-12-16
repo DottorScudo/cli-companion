@@ -17,6 +17,7 @@ attempt: number, text: string,
  */
 options?: Array<string>, asked_at: number, answered_at?: number, 
 /**
- * Testo della risposta consegnata dall'app; assente con `answered_at` = l'utente ha risposto direttamente nel terminale.
+ * Testo della risposta consegnata dall'Agents HUB (fino alla 0.31): resta per i
+ * task salvati allora. Oggi l'utente risponde nel terminale e il campo e' assente.
  */
 answer?: string, };

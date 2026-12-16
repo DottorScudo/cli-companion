@@ -3,13 +3,11 @@ import assert from "node:assert/strict";
 import {
   DEFAULT_BOT_SETTINGS,
   INITIAL_CONFIG,
-  botImageResolver,
   createConfigStore,
   defaultIntegration,
   enabledEnvs,
   enabledIntegrations,
   patchConfig,
-  shownBot,
 } from "../src/stores/config.ts";
 import {
   INITIAL_UI,
@@ -23,21 +21,15 @@ import {
   setAddWorkspaceOpen,
   setLocationWorkspace,
   setNotice,
-  setOffice,
   setOutdatedPlugins,
   setSessionReady,
   setUpdateAvailable,
-  setWorld,
-  toggleOffice,
-  toggleWorld,
 } from "../src/stores/ui.ts";
-
-const IMAGE = { png: "AAAA", color: "#aabbcc" };
 
 describe("config: patchConfig", () => {
   it("stato iniziale", () => {
     assert.equal(INITIAL_CONFIG.botSettings, DEFAULT_BOT_SETTINGS);
-    assert.deepEqual(DEFAULT_BOT_SETTINGS, { enabled: true, names: [], images: {}, agents: [] });
+    assert.deepEqual(DEFAULT_BOT_SETTINGS, { names: [], agents: [] });
     assert.equal(INITIAL_CONFIG.profilesReady, false);
     assert.equal(INITIAL_CONFIG.showUsage, true);
   });
@@ -68,35 +60,6 @@ describe("config: patchConfig", () => {
     store.patch({ globalLaunch: "builtin:claude" });
     assert.equal(calls, 1);
     assert.equal(store.getState().globalLaunch, "builtin:claude");
-  });
-});
-
-describe("config: bot", () => {
-  const bots = (extra = {}) => ({ enabled: true, names: ["Bolt", "Nova"], images: { Bolt: IMAGE }, ...extra });
-
-  it("botImageResolver risolve per nome (anche col suffisso numerico)", () => {
-    const resolve = botImageResolver(bots());
-    assert.equal(resolve("Bolt"), IMAGE);
-    assert.equal(resolve("bolt 2"), IMAGE);
-    assert.equal(resolve("Nova"), undefined);
-    assert.equal(resolve("Sconosciuto"), undefined);
-  });
-
-  it("stessa funzione finché names e images sono gli stessi riferimenti", () => {
-    const b = bots();
-    assert.equal(botImageResolver(b), botImageResolver({ ...b, enabled: false }));
-    assert.notEqual(botImageResolver(b), botImageResolver({ ...b, images: { ...b.images } }));
-    assert.notEqual(botImageResolver(b), botImageResolver({ ...b, names: [...b.names] }));
-  });
-
-  it("l'immagine è sempre lo stesso oggetto (figli memoizzati)", () => {
-    const resolve = botImageResolver(bots());
-    assert.equal(resolve("Bolt"), resolve("Bolt"));
-  });
-
-  it("shownBot mostra il nome solo con la funzione attiva", () => {
-    assert.equal(shownBot(bots(), "Bolt"), "Bolt");
-    assert.equal(shownBot(bots({ enabled: false }), "Bolt"), undefined);
   });
 });
 
@@ -144,11 +107,10 @@ describe("ui: dialoghi", () => {
   });
 });
 
-describe("ui: Tasks Manager e Ufficio", () => {
-  it("openManager apre il manager del workspace e chiude l'Ufficio", () => {
-    const s = openManager(setOffice(INITIAL_UI, true), "w1");
+describe("ui: Tasks Manager", () => {
+  it("openManager apre il manager del workspace", () => {
+    const s = openManager(INITIAL_UI, "w1");
     assert.equal(s.managerOpen.w1, true);
-    assert.equal(s.officeOpen, false);
     assert.equal(s.managerIntent, null);
   });
 
@@ -167,7 +129,7 @@ describe("ui: Tasks Manager e Ufficio", () => {
     assert.equal(s.intentNonce, 1);
   });
 
-  it("openManager su un manager già aperto, senza richiesta né Ufficio = stesso stato", () => {
+  it("openManager su un manager già aperto, senza richiesta = stesso stato", () => {
     const s = openManager(INITIAL_UI, "w1");
     assert.equal(openManager(s, "w1"), s);
     assert.notEqual(openManager(s, "w2"), s);
@@ -187,46 +149,6 @@ describe("ui: Tasks Manager e Ufficio", () => {
     assert.equal(consumed.managerIntent, null);
     assert.equal(consumeIntent(consumed), consumed);
   });
-
-  it("setOffice e toggleOffice", () => {
-    assert.equal(setOffice(INITIAL_UI, false), INITIAL_UI);
-    const open = toggleOffice(INITIAL_UI);
-    assert.equal(open.officeOpen, true);
-    assert.equal(toggleOffice(open).officeOpen, false);
-  });
-
-  it("setWorld e toggleWorld: i terminali di default, a vuoto non cambiano nulla", () => {
-    assert.equal(INITIAL_UI.world, "terminals");
-    assert.equal(setWorld(INITIAL_UI, "terminals"), INITIAL_UI);
-    const hub = toggleWorld(INITIAL_UI);
-    assert.equal(hub.world, "hub");
-    assert.equal(setWorld(hub, "hub"), hub);
-    assert.equal(toggleWorld(hub).world, "terminals");
-  });
-
-  it("Ufficio e Agents HUB si escludono a vicenda", () => {
-    const hub = setWorld(INITIAL_UI, "hub");
-    const office = setOffice(hub, true);
-    assert.equal(office.officeOpen, true);
-    assert.equal(office.world, "terminals");
-    const back = setWorld(office, "hub");
-    assert.equal(back.world, "hub");
-    assert.equal(back.officeOpen, false);
-    assert.equal(toggleOffice(back).world, "terminals");
-  });
-
-  it("chiudere l'Ufficio o tornare ai terminali non tocca l'altro", () => {
-    const hub = setWorld(INITIAL_UI, "hub");
-    assert.equal(setOffice(hub, false), hub);
-    const office = setOffice(INITIAL_UI, true);
-    assert.equal(setWorld(office, "terminals"), office);
-  });
-
-  it("openManager riporta ai terminali", () => {
-    const s = openManager(setWorld(INITIAL_UI, "hub"), "w1");
-    assert.equal(s.managerOpen.w1, true);
-    assert.equal(s.world, "terminals");
-  });
 });
 
 describe("createUiStore", () => {
@@ -238,7 +160,6 @@ describe("createUiStore", () => {
     store.closeManager("w1");
     store.consumeIntent();
     store.setNotice(null);
-    store.setOffice(false);
     assert.equal(calls, 0);
     store.openManager("w1", { taskId: "t" });
     store.consumeIntent();

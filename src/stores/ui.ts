@@ -1,14 +1,10 @@
-// Stato dell'interfaccia: dialoghi, Tasks Manager, Ufficio, mondo attivo
-// (Terminali o Agents HUB), avviso della sidebar e flag di avvio. Ogni
-// transizione ritorna lo stesso stato se non cambia nulla.
+// Stato dell'interfaccia: dialoghi, Tasks Manager, avviso della sidebar e
+// flag di avvio. Ogni transizione ritorna lo stesso stato se non cambia nulla.
 
 import { createStore } from "../lib/store.ts";
 import type { OutdatedPlugin } from "../lib/tauri.ts";
 import type { SettingsTab } from "../components/SettingsDialog.tsx";
 import type { TasksManagerIntent } from "../components/tasks/TasksManager.tsx";
-
-/** I due mondi dell'app: i terminali dei workspace e l'Agents HUB (docs/HUB.MD). */
-export type World = "terminals" | "hub";
 
 export interface SettingsState {
   open: boolean;
@@ -28,13 +24,6 @@ export interface UiState {
   managerIntent: TasksManagerIntent | null;
   /** Ultimo `nonce` assegnato a una richiesta. */
   intentNonce: number;
-  /** L'Ufficio è globale (non per workspace). */
-  officeOpen: boolean;
-  /**
-   * Mondo scelto: "hub" vale solo con l'Agents HUB acceso (`activeWorld`) e
-   * si esclude con l'Ufficio. Non si salva nella sessione.
-   */
-  world: World;
   /** Avviso temporaneo (es. preset Task Intake non disponibile), mostrato nella sidebar. */
   notice: string | null;
   updateAvailable: boolean;
@@ -52,8 +41,6 @@ export const INITIAL_UI: UiState = {
   managerOpen: {},
   managerIntent: null,
   intentNonce: 0,
-  officeOpen: false,
-  world: "terminals",
   notice: null,
   updateAvailable: false,
   outdatedPlugins: [],
@@ -88,18 +75,13 @@ export function closeSettings(s: UiState): UiState {
 
 /**
  * Apre il Tasks Manager di un workspace, con un'eventuale richiesta (nuovo
- * `nonce`: serve a riarmare l'effetto del manager). Chiude l'Ufficio
- * e porta ai terminali, dove il manager vive. Senza richiesta azzera quella pendente.
+ * `nonce`: serve a riarmare l'effetto del manager). Senza richiesta azzera quella pendente.
  */
 export function openManager(s: UiState, id: string, intent?: Omit<TasksManagerIntent, "nonce">): UiState {
-  if (s.managerOpen[id] === true && !s.officeOpen && s.world === "terminals" && !intent && s.managerIntent === null) {
-    return s;
-  }
+  if (s.managerOpen[id] === true && !intent && s.managerIntent === null) return s;
   const nonce = intent ? s.intentNonce + 1 : s.intentNonce;
   return {
     ...s,
-    officeOpen: false,
-    world: "terminals",
     managerOpen: { ...s.managerOpen, [id]: true },
     managerIntent: intent ? { ...intent, nonce } : null,
     intentNonce: nonce,
@@ -114,26 +96,6 @@ export function closeManager(s: UiState, id: string): UiState {
 /** La richiesta di apertura vale una volta: il manager l'ha letta, poi si azzera. */
 export function consumeIntent(s: UiState): UiState {
   return s.managerIntent === null ? s : { ...s, managerIntent: null };
-}
-
-/** Aprire l'Ufficio riporta ai terminali, dove vive. */
-export function setOffice(s: UiState, open: boolean): UiState {
-  if (s.officeOpen === open && !(open && s.world === "hub")) return s;
-  return { ...s, officeOpen: open, world: open ? "terminals" : s.world };
-}
-
-export function toggleOffice(s: UiState): UiState {
-  return setOffice(s, !s.officeOpen);
-}
-
-/** Entrare nell'Agents HUB chiude l'Ufficio. */
-export function setWorld(s: UiState, world: World): UiState {
-  if (s.world === world && !(world === "hub" && s.officeOpen)) return s;
-  return { ...s, world, officeOpen: world === "hub" ? false : s.officeOpen };
-}
-
-export function toggleWorld(s: UiState): UiState {
-  return setWorld(s, s.world === "hub" ? "terminals" : "hub");
 }
 
 export function setNotice(s: UiState, text: string | null): UiState {
@@ -164,10 +126,6 @@ export function createUiStore() {
       store.update((s) => openManager(s, id, intent)),
     closeManager: (id: string) => store.update((s) => closeManager(s, id)),
     consumeIntent: () => store.update(consumeIntent),
-    setOffice: (open: boolean) => store.update((s) => setOffice(s, open)),
-    toggleOffice: () => store.update(toggleOffice),
-    setWorld: (world: World) => store.update((s) => setWorld(s, world)),
-    toggleWorld: () => store.update(toggleWorld),
     setNotice: (text: string | null) => store.update((s) => setNotice(s, text)),
     setUpdateAvailable: (available: boolean) => store.update((s) => setUpdateAvailable(s, available)),
     setOutdatedPlugins: (list: OutdatedPlugin[]) => store.update((s) => setOutdatedPlugins(s, list)),

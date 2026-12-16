@@ -45,6 +45,7 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
 pub(crate) use atomic::write_atomic;
+pub(crate) use backup::preserve;
 pub use file::{Decoded, JsonFile, Loaded};
 pub use json_store::JsonStore;
 pub use migrate::{adopt_envelope, Migration};

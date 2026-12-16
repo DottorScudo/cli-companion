@@ -271,7 +271,7 @@ impl Registry {
 
     /// `get_task`: istruzioni, ambiente e passi di consegna del task. La prima
     /// volta il worker passa a `running`.
-    pub fn get_task(&mut self, session: &str, ws: &Workspace, ask_user: bool, now: i64) -> Result<Value, String> {
+    pub fn get_task(&mut self, session: &str, ws: &Workspace, now: i64) -> Result<Value, String> {
         let w = self.live_worker(session)?;
         let (ws_id, tid, env) = (w.workspace_id.clone(), w.task_id.clone(), w.env.clone());
         let unassigned = || TASK_UNASSIGNED.to_string();
@@ -296,11 +296,11 @@ impl Registry {
         };
         let mut out = match t.kind {
             TaskKind::Review => review::get_task_json(&info, &ws.worker.rules, b),
-            TaskKind::Plan => planner::get_task_json(&info, &ws.worker.rules, ask_user),
+            TaskKind::Plan => planner::get_task_json(&info, &ws.worker.rules),
             TaskKind::Work => serde_json::json!({
                 "task": t.task,
                 "title": t.title,
-                "instructions": board::texts::instructions(&info, &ws.worker.rules, ask_user),
+                "instructions": board::texts::instructions(&info, &ws.worker.rules),
                 "environment": board::texts::environment(&info),
                 "delivery": board::texts::delivery_steps(&info),
             }),

@@ -22,8 +22,7 @@ progetto, [CONTRIBUTING.md](../CONTRIBUTING.md).
   (`conpty.dll` + `OpenConsole.exe` accanto all'eseguibile, vedi `src-tauri/windows/conpty/README.md`), non quello
   di sistema: su Windows 10 quest'ultimo ridisegna male le interfacce a schermo intero dei coding agent
 - Persistenza: **JSON** nella app-data dir di Tauri. Tutti i file strutturati (`workspaces.json`,
-  `launch_settings.json`, `bots.json`, `hub_settings.json`, `schedule.json`, `boards/<workspace_id>.json`,
-  `threads/<workspace_id>.json`, `threads/general.json`) passano da `store/`
+  `launch_settings.json`, `bots.json`, `schedule.json`, `boards/<workspace_id>.json`) passano da `store/`
   (busta `{schema_version, data}`, migrazioni, backup datati, avvisi). Fanno eccezione `session.json` e
   `scrollback/<tab_id>.txt` (blob del frontend, `session.rs`) e gli archivi dei task conclusi
    (`boards/archive/<workspace_id>.jsonl`, una riga per task), scritti con `write_atomic` / in coda al file.
@@ -88,9 +87,9 @@ avviare la GUI, smista i rami da riga di comando: `--help`, `--version`, `--noti
 
 ```text
  5  lib.rs · main.rs      composizione: plugin, stati gestiti, `setup`, comandi, rami da riga di comando
- 4  automation   mcp   connectors   orchestrazione dei worker (registro, scheduler, git, E2E) / shim MCP verso l'app / connettori esterni dell'HUB
+ 4  automation   mcp      orchestrazione dei worker (registro, scheduler, git, E2E) / shim MCP verso l'app
  3  pty          ipc      canali con terminali e agenti
- 2  board  workspaces  hub  project   dominio: coda dei task (pura) / cartelle di lavoro / thread dell'Agents HUB / roadmap del Progetto
+ 2  board  workspaces  project   dominio: coda dei task (pura) / cartelle di lavoro / roadmap del Progetto
  1  agents                integrazioni dei coding agent: contratti + registro + `claude_code/`
  0  platform  validate  store  secrets  wsl  net  ttl_cache  schedule  logging  ...   fondamenta
 ```
@@ -105,14 +104,12 @@ test esclusi) sono queste:
 | `agents` | `platform`, `validate`, `wsl`, `net`, `ttl_cache`, `chat` (solo i tipi del modello scambiati dal contratto `ChatBridge`) (+ `launch_settings` nei soli comandi Tauri) | `workspaces`, `board`, `automation`, `ipc` |
 | `workspaces` | `agents` (tipi dei contratti), `validate`, `platform`, `store`, `wsl` (+ `automation` nei soli comandi, per riallineare lo scheduler) | `board`, `ipc`, `pty` |
 | `board` | `workspaces` (`Delivery`, `Workspace`, `SettingsPatch`), `agents` (agente predefinito), `validate`, `store` | `automation`, `ipc`, `pty`, `mcp`, `tauri` |
-| `chat` | `agents` (contratto `ChatBridge` e `registry::find`), `pty` (`workspace_of_tab`), `workspaces` (`WorkspaceStore`, per il `Target` del tab), `ipc` (`is_valid_tab_id`) | `automation`, `board`, `hub` |
+| `chat` | `agents` (contratto `ChatBridge` e `registry::find`), `pty` (`workspace_of_tab`), `workspaces` (`WorkspaceStore`, per il `Target` del tab), `ipc` (`is_valid_tab_id`) | `automation`, `board` |
 | `ipc` | `agents` (contratto `HookEvents`, tipo `HookEventKind` e ricerca nel registro con `registry::find`), `platform` | `automation`, `board`, `workspaces` |
 | `pty` | `ipc` (nomi delle variabili e `is_valid_tab_id`), `platform`, `wsl`, `workspaces`, `automation` (credenziale di sessione e `user_input`), `chat` (solo `close_tab`, alla fine del flusso della shell) | `board` |
-| `automation` | `board`, `workspaces`, `agents`, `ipc` (tipi e trait), `platform`, `validate`, `wsl`, `schedule`, `user_skills`, `store`, `awake`, `project` (tool MCP del Progetto, obiettivo dei task ed esiti dei task conclusi; `TauriHost` lo legge e vi registra le proposte e gli esiti; `lib.rs` registra `goal_tasks` come sorgente dei task collegati), `pty` (solo `workspace_of_tab`, in `TauriHost`), `hub` (solo `board_published`, in `TauriHost`; `lib.rs` registra `board_views` come sorgente di `hub::set_board_source` e `queue_hub_plan_task` / `decide_hub_proposal` / `answer_question` come azioni di `hub::set_board_actions`) | — |
+| `automation` | `board`, `workspaces`, `agents`, `ipc` (tipi e trait), `platform`, `validate`, `wsl`, `schedule`, `user_skills`, `store`, `awake`, `project` (tool MCP del Progetto, obiettivo dei task ed esiti dei task conclusi; `TauriHost` lo legge e vi registra le proposte e gli esiti; `lib.rs` registra `goal_tasks` come sorgente dei task collegati), `pty` (solo `workspace_of_tab`, in `TauriHost`), `attachments` (cartelle degli allegati leggibili dai worker) | — |
 | `mcp` | `automation` (`Role`, `Gates`, `lock`, nomi dei metodi), `agents`, `workspaces`, `project` (nomi delle operazioni e limiti, nello schema di `propose_project_changes`), `ipc` (client RPC) | `tauri` |
-| `hub` | `store`, `secrets` (API key del provider nel portachiavi), `bots` (validazione delle immagini dei segretari), `board` (`valid_id` e `BoardView` per gli eventi della board), `validate` (+ `workspaces` nei comandi e negli eventi della board, per sapere se il canale di un workspace esiste, anche nei canali di un segretario; le viste correnti delle board all'accensione e per il tool `board_status` dei segretari arrivano da una sorgente `BoardSource` registrata da `lib.rs`, e le azioni dei segretari sulla board, task di pianificazione, decisione di una proposta e risposta a una domanda di un worker, da `BoardActions` registrate allo stesso modo); crate esterni `async-openai` e `reqwest` solo nel client del modello (`hub/engine/openai.rs`) | `automation`, `agents`, `ipc`, `pty`, `mcp` |
-| `project` | `store`, `validate` (errori tipizzati, `valid_workspace_id`), `board` (`valid_id`, `ID_MAX` e `id_from_title`: la regola degli id dei task; `TaskStatus` dei task collegati), `workspaces` (`Workspace` per l'interruttore, `WorkspaceStore` nei comandi per sapere se il workspace esiste, `now_millis`, `de_double_option`); i task collegati agli obiettivi arrivano da una sorgente `TaskSource` registrata da `lib.rs` (`automation::goal_tasks`) | `automation`, `agents`, `ipc`, `pty`, `mcp`, `hub`; dipendono da `project` solo `lib.rs`, `workspaces/commands.rs` (`project::forget_workspace` alla rimozione di un workspace), `automation` (tool MCP e obiettivo dei task, `automation/project.rs`) e `mcp` (schema dei tool) |
-| `connectors` | `hub` (solo la sua API pubblica: `ingress`, `send`, `attachments`, i tipi del modello, `HubNotice`, `HubLifecycle`, `thread_exists`, `Channel`), `store`, `secrets` (i segreti di ogni istanza nel portachiavi), `workspaces` (solo `WorkspaceStore`, nei comandi delle regole, per sapere se il canale esiste); crate esterni `reqwest` (solo il client del contesto, `connectors/runtime/http.rs`) e `tokio` (`time`, `sync`, `macros`) | `automation`, `agents`, `board`, `ipc`, `pty`, `mcp`; `hub` non dipende da `connectors` (gli arrivano solo il `NoticeSink` e il `HubLifecycle` registrati da `lib.rs`) |
+| `project` | `store`, `validate` (errori tipizzati, `valid_workspace_id`), `board` (`valid_id`, `ID_MAX` e `id_from_title`: la regola degli id dei task; `TaskStatus` dei task collegati), `workspaces` (`Workspace` per l'interruttore, `WorkspaceStore` nei comandi per sapere se il workspace esiste, `now_millis`, `de_double_option`); i task collegati agli obiettivi arrivano da una sorgente `TaskSource` registrata da `lib.rs` (`automation::goal_tasks`) | `automation`, `agents`, `ipc`, `pty`, `mcp`; dipendono da `project` solo `lib.rs`, `workspaces/commands.rs` (`project::forget_workspace` alla rimozione di un workspace), `automation` (tool MCP e obiettivo dei task, `automation/project.rs`) e `mcp` (schema dei tool) |
 
 Le regole che questa tabella racchiude, e come sono garantite:
 
@@ -133,8 +130,7 @@ Le regole che questa tabella racchiude, e come sono garantite:
 4. **Parti pure.** Hanno tempo e I/O iniettati e si provano senza finestra: `board/`, `automation::Registry`
    (`registry.rs`, `boards.rs`, `worker.rs`), `schedule.rs` (logica), `ipc/gate.rs`, `ipc/wire.rs`,
    `pty/env.rs` (`env_vars`, `merge_wslenv`), `user_skills`, `validate/`, `workspaces/settings_patch` e
-   `workspaces/validate`, `hub/threads` e gli eventi della board di `hub/events` (`snapshot`, `diff`, `route`),
-   `project/` (tutto salvo `files`, `state` e `commands`).
+   `workspaces/validate`, `project/` (tutto salvo `files`, `state` e `commands`).
 5. **Input validato al confine.** Ogni valore che finisce in una riga di comando (branch, modello,
    repository, regole, nomi) passa da `validate/` o dal modulo che lo possiede; i messaggi sono errori
    tipizzati (`ValidationError`), in italiano per l'interfaccia e in inglese per gli strumenti letti dal
@@ -143,21 +139,7 @@ Le regole che questa tabella racchiude, e come sono garantite:
 Cicli che esistono davvero (e perché): `workspaces/commands.rs` e `pty/mod.rs` chiamano `AutomationState`
 perché cambiare consegna, fasce o archiviazione di un workspace, o aprire una shell, riguarda anche
 lo scheduler e i segreti di sessione; `automation::TauriHost` chiede a `pty` il workspace di un tab.
-Restano confinati ai comandi Tauri e all'host reale; la logica pura non li attraversa. Dello stesso tipo è
-`workspaces/commands.rs` → `hub::forget_workspace` (la rimozione di un workspace cancella i suoi thread) e
-`automation::TauriHost::board_published` → `hub::board_published` (le viste pubblicate diventano eventi nei
-thread); `board` non dipende da `hub` e la logica di `automation` lo raggiunge solo dal trait `Host`.
-Nel verso opposto non c'è un ciclo: all'accensione l'HUB deve fissare la base degli eventi con la vista corrente
-di ogni board, ma `hub` non nomina `automation`. `lib.rs`, che compone già entrambi, registra in `setup`
-`automation::board_views` come `hub::BoardSource` (`hub::set_board_source`), e `hub_set_enabled` la chiama
-solo al passaggio da spento ad acceso. Una sorgente iniettata invece di un comando nel livello di composizione
-lascia `hub_set_enabled` dov'è (con l'impostazione) e invece di una ripubblicazione forzata di tutte le board non
-emette `board-update` né salva file. Allo stesso modo le **azioni** dei segretari sulla board (`hub::BoardActions`:
-creare un task `plan`, decidere una proposta, rispondere a una domanda) sono puntatori a funzione che `lib.rs`
-registra con `hub::set_board_actions` (`automation::queue_hub_plan_task`, `automation::decide_hub_proposal`,
-`automation::answer_question`, lo stesso codice dei pulsanti del pannello Task e delle risposte nel terminale):
-`hub` continua a non nominare `automation`. La terza azione ha due utilizzatori: la **risposta diretta** a una
-domanda (`hub/direct_answer.rs`, senza passare dal modello) e il tool `relay_answer` dei segretari (`hub/engine/relay.rs`).
+Restano confinati ai comandi Tauri e all'host reale; la logica pura non li attraversa.
 
 ### Dove sta cosa
 
@@ -179,12 +161,11 @@ domanda (`hub/direct_answer.rs`, senza passare dal modello) e il tool `relay_ans
 | `mcp.rs`, `mcp/` | server MCP su stdio (`--mcp`): inoltra le `tools/call` come RPC all'app |
 | `session.rs` | `session.json` e `scrollback/` |
 | `schedule.rs`, `awake.rs` | fasce orarie (logica pura + `schedule.json`) e blocco dello standby |
-| `launch_settings.rs`, `bots.rs` | impostazioni globali degli avvii e nomi/avatar dei bot (su `store/`) |
+| `launch_settings.rs`, `bots.rs` | impostazioni globali degli avvii e dei Bot (su `store/`) |
 | `launch_migration/` | migrazione dei vecchi id `builtin:preset:*` verso i Bot: tabella congelata (`ids.rs`), riconciliazione pura (`reconcile.rs`), passo all'avvio (`mod.rs`) |
 | `project.rs`, `project/` | Progetto (spento di default, `project_enabled` per workspace): roadmap di milestone, obiettivi, backlog, decisioni e storia sopra la coda dei task, senza toccarne l'esecuzione; proposte di modifica approvate dall'utente, una sola funzione pura che applica le operazioni (`apply_ops`), `projects/<workspace_id>.json` su `store/`, comandi `project_*` ed evento `project-update`; modello e regole in [PROJECT.MD](PROJECT.MD) |
-| `hub.rs`, `hub/` | Agents HUB (spento di default): impostazioni globali (provider del modello, lingua, sessioni, segretari), canali, thread e messaggi su `store/`, comandi ed evento `hub-update`, eventi della board nei thread, motore dei segretari (`hub/engine/`: menzioni, sessioni, tool calling verso un endpoint compatibile OpenAI, evento `hub-secretary-status`) |
-| `connectors.rs`, `connectors/` | connettori dell'Agents HUB, Fonti (`source`, es. Gmail) e Canali di contatto (`contact`, es. Telegram), compilati dietro contratti con registro, supervisori in background, comandi Tauri e configurazione in `connectors.json`; il registro di produzione è ancora vuoto (nessun connettore reale prima delle fasi 4 e 5); progetto e fasi in [CONNECTORS.MD](CONNECTORS.MD) |
-| `secrets.rs` | segreti nel portachiavi del sistema operativo (crate `keyring`) dietro il trait `SecretStore`; un finto in memoria per i test |
+| `attachments/` | i file allegati a una sessione: salvataggio, elenco e pulizia, in una cartella dei dati dell'app e mai nella repository dell'utente. Estratto nella 0.32 dagli allegati dell'Agents HUB, che non c'è più |
+| `secrets.rs` | segreti nel portachiavi del sistema operativo (crate `keyring`) dietro il trait `SecretStore`; un finto in memoria per i test. Nella 0.32 serve solo a cancellare all'avvio la chiave dell'Agents HUB e i segreti dei connettori rimossi; si toglie nella 0.33 |
 | `user_skills.rs`, `user_skills/` | skill globali dell'utente: archivio e sincronizzazione nelle cartelle degli agenti |
 | `toast.rs`, `updater.rs`, `net.rs`, `ttl_cache.rs`, `logging.rs` | toast cliccabile (Windows), controllo aggiornamenti da CLI, client HTTP via `curl`, cache con scadenza, log su file |
 
@@ -194,12 +175,13 @@ domanda (`hub/direct_answer.rs`, senza passare dal modello) e il tool `relay_ans
 
 1. `main.rs` esce subito per i rami da riga di comando; altrimenti `run()` (`lib.rs`) costruisce
    l'app: prima il plugin di log (`logging::plugin()`), poi opener, dialog, clipboard, notification,
-   updater, process, e gli stati gestiti (`WorkspaceStore`, `PtyState`, store delle impostazioni degli avvii, dei bot e
-   dell'HUB, `hub::ApiKey` sul portachiavi del sistema, `HubState`, `HubFeed`, `hub::HubBoardActions`, `hub::SecretaryEngine` con le sessioni dei segretari, `AutomationState`).
+   updater, process, e gli stati gestiti (`WorkspaceStore`, `PtyState`, store delle impostazioni degli avvii e dei bot,
+   `AutomationState`).
 2. `setup`, in quest'ordine: `store::install_emitter` (da qui un avviso dello store diventa un evento
    `store-warning`), `store::legacy::migrate_legacy_data` (copia dei vecchi identifier), caricamento di
-   `workspaces.json`, `launch_settings.json`, `bots.json`, `hub_settings.json` (i thread dell'HUB no: si leggono alla
-   prima richiesta), `launch_migration::reconcile_at_startup` (dopo workspace, impostazioni degli avvii, bot e HUB:
+   `workspaces.json`, `launch_settings.json`, `bots.json`, la pulizia dei dati dell'Agents HUB e dei connettori lasciati
+   dalla 0.31 (vedi "Dati dell'Agents HUB e dei connettori" in `store/`), `launch_migration::reconcile_at_startup`
+   (dopo workspace, impostazioni degli avvii e bot:
    crea una volta sola, in modo idempotente, il “Bot derivato” `<bot>-<agente>` a cui punta un avvio predefinito
    migrato, copia del Bot del preset con l'agente fissato e nome tipo “Intake (OpenCode)”, adattato a 24 caratteri e
    reso unico, `preset` = id del preset di base, costruito da `bots/derived.rs::derived_bot`; con un agente
@@ -275,9 +257,7 @@ ChatSession::send  ◀──── ChatHub ◀──── chat_send / chat_inte
 5. Dopo che il core ha elaborato l'hook, il server emette l'evento Tauri `agent-event` verso il frontend, se può
    arrivarci (`forwards_to_frontend`: non uno `finished` bloccato o con lavoro in background); il segreto è già stato
    tolto dal cancello. Lì `app/events.ts` (`onAgentEvent`) aggiorna lo stato del tab in
-   `tabRuntime`, suona e, a finestra senza focus, mostra la notifica di sistema. Con l'Agents HUB acceso e le sue
-   «Notifiche di sistema» attive (`hubCoversAgentEvent`, letto all'arrivo dell'evento) suono e notifica di sistema
-   non partono: restano lo stato del tab (✓/❗) e i contatori, e le notifiche sono solo quelle dell'HUB.
+   `tabRuntime`, suona e, a finestra senza focus, mostra la notifica di sistema.
 
 ### Task: dalla proposta alla consegna
 
@@ -321,11 +301,10 @@ ChatSession::send  ◀──── ChatHub ◀──── chat_send / chat_inte
 
 1. Ogni file strutturato è descritto da un `JsonFile<T>` statico (nome, catena di migrazioni, controllo semantico
    opzionale `validated`, lettura voce per voce opzionale `decoded_with`); `JsonFile::named` ne crea uno il cui nome è
-   noto solo a runtime (una board, i thread o il progetto di un workspace). Lo stato in memoria sta in un
+   noto solo a runtime (la board o il progetto di un workspace). Lo stato in memoria sta in un
    `JsonStore<T>` gestito da Tauri (`workspaces/store.rs`, `launch_settings.rs`, `bots.rs`) oppure, per le board, nel
-   `Registry` di `automation`, per i thread dell'HUB in `HubState` e per i progetti in `ProjectState`
-   (`project/state.rs`): questi ultimi due caricano un file la prima volta che serve e lo creano solo al primo
-   salvataggio.
+   `Registry` di `automation` e, per i progetti, in `ProjectState` (`project/state.rs`), che carica un file la prima
+   volta che serve e lo crea solo al primo salvataggio.
 2. Al caricamento: file assente → default; file senza busta → versione 0; si applicano i passi `steps[versione..]`
    (funzioni pure `Value -> Value`), poi la deserializzazione, `decoded_with` (le voci illeggibili si escludono e il file
    originale va in backup) e `validated`. Dopo la lettura le board applicano anche `Board::sanitize` e
@@ -358,10 +337,8 @@ dettagliati qui o, per la coda dei task, in [BOARD.MD](BOARD.MD).
   `list_wsl_distros`, `check_wsl_path` (verifica live del form di aggiunta).
 - `validate/`: predicati puri e `ValidationError` (vedi regola 5 della mappa). Un `ErrorCode` porta nella stessa riga
   della tabella il modello italiano e quello inglese: un codice senza i due messaggi non compila.
-- `net.rs` (HTTP via un sottoprocesso `curl`, senza un crate di rete in più: l'unica eccezione è il client del
-  modello dei segretari, `async-openai` sul reqwest 0.13 già presente per l'updater, vedi HUB.MD) e `ttl_cache.rs` (cache con scadenza per
-  risultati di processi lenti, come il rilevamento degli agenti) sono helper condivisi. I connettori fanno eccezione per la rete: il loro
-  client è un `reqwest` condiviso che passa solo da `connectors/runtime/http.rs` (allowlist degli host dichiarati).
+- `net.rs` (HTTP via un sottoprocesso `curl`, senza un crate di rete in più) e `ttl_cache.rs` (cache con scadenza per
+  risultati di processi lenti, come il rilevamento degli agenti) sono helper condivisi.
 
 ### `workspaces/` — i workspace
 
@@ -391,8 +368,8 @@ riportato senza far perdere gli altri).
   - `worker_agents[<agente>].allow` / `.deny`: regole di permesso pre-approvate / vietate, nella sintassi dell'agente
     (`Bash(git:*)`, `Edit`, ...), validate dal contratto `WorkerPermissions` (`agents/worker_rules.rs`). All'avvio
     di un worker la risorsa `<app_data>/worker-settings/<workspace_id>.json` viene scritta (solo se cambiata) e il
-    comando la riceve con `--settings` (con l'Agents HUB acceso il file c'è sempre: contiene anche la sola lettura
-    degli allegati del canale del workspace, vedi il punto 4 dell'avvio dei worker più sotto). Il rifiuto dell'agente prevale anche in `bypass`; le regole `deny` non sono
+    comando la riceve con `--settings` (contiene anche la sola lettura della cartella degli allegati del workspace,
+    vedi il punto 4 dell'avvio dei worker più sotto). Il rifiuto dell'agente prevale anche in `bypass`; le regole `deny` non sono
     un confine di sicurezza (altre forme di invocazione possono aggirarle): la UI lo avvisa.
   - `worker_agents[<agente>].model`: modello di default dei worker di quell'agente, usato quando il task non indica
     `model` (poi vale quello del catalogo dell'agente).
@@ -851,14 +828,13 @@ partono solo come Bot (`bot:<id>`, `bots/launches.rs`), che porta agente, modell
    utente mancante blocca l'avvio con una nota). Il modello è `task.model`, poi `Workspace.worker_agents[<agente>].model`,
    poi il predefinito del catalogo dell'agente (`None` = non si passa il modello); le regole allow/deny sono quelle di
    `worker_agents[<agente>]`, preparate dal contratto `WorkerPermissions` *dello stesso agente*
-   (`worker_permissions_file`), e il comando viene da `automation_command(agente del task, …)`. Con l'Agents HUB
-   acceso lo stesso contratto riceve anche le cartelle che il worker legge senza conferme (`readable`: solo
-   `hub_attachments/channels/<workspace_id>/`, da `hub::attachments::workers_readable_dir`), e ne concede la sola
-   lettura: Claude Code `Read(//<cartella>/**)` tra i consentiti e `Edit(//<cartella>/**)` tra i vietati del file
+   (`worker_permissions_file`), e il comando viene da `automation_command(agente del task, …)`. Lo stesso contratto
+   riceve anche le cartelle che il worker legge senza conferme (`readable`: la cartella degli allegati del workspace,
+   dal modulo `attachments/`), e ne concede la sola lettura: Claude Code `Read(//<cartella>/**)` tra i consentiti e `Edit(//<cartella>/**)` tra i vietati del file
    `--settings` (forma POSIX `/c/...` su Windows, `/mnt/c/...` in WSL; non `--add-dir`, che consentirebbe anche di
    modificare e carica la configurazione della cartella); OpenCode `external_directory(<cartella>/*)` consentita
    prima e `edit(<cartella>/*)` vietata dopo tutte le regole. Una cartella non esprimibile in modo sicuro (caratteri
-   jolly, percorso non su un drive) si salta con un avviso nel log. Con l'HUB spento il comando resta quello di prima.
+   jolly, percorso non su un drive) si salta con un avviso nel log.
 5. Il worker nasce con `agent_id` del task; il resto (hook, `get_task`, `complete_task`) non dipende dall'agente.
 
 ### `board/` — modello, ciclo di vita e scheduler della coda
@@ -955,7 +931,7 @@ dati, consegna, scheduler, tool, UI): [BOARD.MD](BOARD.MD). Struttura a strati, 
   |---|:-:|:-:|:-:|:-:|
   | `whoami` (handshake, non è un tool) | sì | sì | sì | sì |
   | `get_task`, `complete_task` | sì | sì | sì | no |
-  | `ask_user` (solo con l'Agents HUB acceso) | sì | no | sì | no |
+  | `ask_user` | sì | no | sì | no |
   | `run_e2e`, `get_e2e_result` | sì | sì | no | no |
   | `propose_tasks` | no | sì | sì | sì |
   | `get_task_details` | no | sì | sì | sì |
@@ -968,9 +944,9 @@ dati, consegna, scheduler, tool, UI): [BOARD.MD](BOARD.MD). Struttura a strati, 
   Il ruolo viene dal tab: il worker di un task `work` è `worker`, quello di un task `review` è `reviewer`, quello di
   un task `plan` è `planner`, ogni altro tab di cli-companion (Intake compreso, workspace = quello del tab) è
   `session`. Un tab di un workspace archiviato è
-  congelato. Un metodo può stare dietro un interruttore (`Method::gate`, `Gate::Hub` | `Gate::Project`): `ask_user`
-  richiede l'HUB, `get_project` e `propose_project_changes` il Progetto acceso nel workspace del tab. `whoami`
-  riporta `hub` e, solo se acceso, `project`; il server MCP ne fa i `Gates` e senza l'interruttore il tool non è
+  congelato. Un metodo può stare dietro un interruttore (`Method::gate`, `Gate::Project`): `get_project` e
+  `propose_project_changes` richiedono il Progetto acceso nel workspace del tab. `whoami` riporta `project` solo se
+  acceso; il server MCP ne fa i `Gates` e senza l'interruttore il tool non è
   nemmeno elencato (contratti in BOARD.MD, "Domanda all'utente", e in PROJECT.MD, "Tool MCP"). `project.rs`: i tool
   del Progetto, i task con un `goal` visti dal progetto (`task_links`), la verifica dell'obiettivo dei task
   (`check_task_goals`, in proposta, accettazione, creazione e modifica), l'esito dei task conclusi o segnati come fatti verso il
@@ -992,18 +968,18 @@ valido): `needs_input` (hook needs-input, tranne l'attesa `Idle`), `background`,
 con una domanda pendente (`ask_user`) -> `awaiting_answer`, senza bloccare lo Stop; altrimenti, con
 `stop_hook_active != true`, risposta `block` con `STOP_BLOCK_REASON` (promemoria in inglese);
 con `stop_hook_active == true` -> `idle`. `needs_input` e `idle` = "richiede attenzione" e
-mandano la notifica. `awaiting_answer` (worker fermo dopo `ask_user`) **non** richiede attenzione,
-perché l'utente risponde dall'HUB: la notifica è "<titolo> ha una domanda" (kind `question`).
+mandano la notifica. `awaiting_answer` (worker fermo dopo `ask_user`) **non** richiede attenzione come un
+permesso: la notifica è "<titolo> ha una domanda" (kind `question`) e l'utente risponde nella sessione del worker.
 Nessun hook segnala la risposta dell'utente: `pty_write` avvisa il backend
 quando nel terminale di un worker in attesa si preme Invio (`Registry::user_input`) e il worker
 torna `running`; in `awaiting_answer` Invio chiude anche la domanda, senza testo. Un permesso richiesto
 durante la domanda porta a `needs_input`: lì Invio approva il permesso e la domanda resta aperta.
 
-`automation::answer_question` (`automation/questions.rs`, azione dell'HUB e non un comando né un tool) consegna
-la risposta dell'utente: la segna sulla board sotto il lock e la scrive nel tab del worker **fuori dai lock**
-(`automation/answer_input.rs`: testo ripulito da caratteri di controllo ed ESC, una riga digitata com'è, più righe
-in bracketed paste, Invio differito di 150 ms). Rifiuta la risposta con un permesso in attesa o mentre il worker
-lavora; se il terminale non è raggiungibile la domanda torna in attesa. Errori e codifica in BOARD.MD.
+La domanda si chiude da sola quando l'utente risponde nel terminale del worker
+(`close_question_answered_in_terminal` in `automation/questions.rs`). Fino alla 0.31 c'era anche una risposta
+scritta dall'app (`automation::answer_question`), usata solo dall'Agents HUB: nella 0.32 è stata tolta con l'HUB,
+e `ask_user` non dipende più da nessun interruttore (vedi
+[design/piano-ui-essenziale.html](design/piano-ui-essenziale.html)).
 
 Sessione dell'agente (`agent_session.rs`). Un processo secondario avviato dal worker (un
 `claude` figlio, un subagent) eredita `CLI_COMPANION_SESSION` e gli hook del plugin: i suoi
@@ -1095,8 +1071,7 @@ finche' c'e' un task `running` in un workspace non archiviato. Comandi: `schedul
 ### `store/` — persistenza JSON comune
 
 Componente unico per tutti i file strutturati dell'app: `workspaces.json`, `launch_settings.json`,
-`bots.json`, `hub_settings.json`, `schedule.json`, una board per workspace (`boards/<workspace_id>.json`), i
-thread dell'Agents HUB (`threads/<workspace_id>.json`, `threads/general.json`) e il Progetto di un workspace
+`bots.json`, `schedule.json`, una board per workspace (`boards/<workspace_id>.json`) e il Progetto di un workspace
 (`projects/<workspace_id>.json`, solo se il Progetto e' stato acceso e modificato). Un file e'
 descritto da un `JsonFile<T>` statico (nome + catena di migrazioni, e opzionalmente
 `.validated(check)` per il controllo semantico e `.decoded_with(f)` per leggere un elenco voce per
@@ -1153,27 +1128,30 @@ testo in memoria, senza I/O. `JsonStore<T>` tiene il dato in memoria come stato 
   corrotto/incompleto e messo da parte nel backup. Non si torna a una versione precedente
   senza ripristinare a mano i dati.
 
-### `bots.rs` — nomi dei bot (impostazioni globali)
+**Dati dell'Agents HUB e dei connettori.** Agents HUB, segretari e connettori sono stati tolti nella 0.32 (vedi
+[design/piano-ui-essenziale.html](design/piano-ui-essenziale.html)). Chi aggiorna dalla 0.31 non deve trovare errori
+né perdere dati senza saperlo, quindi all'avvio:
 
-Ogni sessione (tab) è un "bot" con un nome e un avatar: tocco puramente visivo.
-File `bots.json` nella cartella dati: `{ enabled, names, images }`, con `images` =
-`{ nome: { png, color } }` (`#[serde(default)]`: i file vecchi restano validi). File assente o campo
-mancante = `enabled: true` e la pool predefinita (`DEFAULT_NAMES`, unica fonte: il
-frontend la riceve da `get_bot_settings`). Stesso schema di `launch_settings.rs`: un
-`JsonFile` statico (`store/`) e un `JsonStore` gestito da Tauri; un file corrotto non viene
-cancellato ma messo da parte come `bots.json.bak-<timestamp>`, `update()` salva (scrittura
-atomica) prima di aggiornare la memoria. Comandi `get_bot_settings`, `set_bot_settings(enabled,
-names)` (ritorna le impostazioni salvate), `reset_bot_names`, `set_bot_image(name, png,
-color)` e `remove_bot_image(name)` (ritornano anch'essi le impostazioni salvate). Validazione
-dei nomi: trim, 1-24 caratteri, niente caratteri di controllo, niente duplicati (senza
-maiuscole), al massimo 200 nomi; la lista vuota è ammessa. Validazione delle immagini:
-il nome deve essere nella pool (senza maiuscole; si salva con l'ortografia della pool),
-`png` base64 valido con firma PNG e IHDR al massimo 64x64, al massimo 32 KB, `color` nel
-formato `#rrggbb`. Le immagini dei nomi che escono dalla pool sono eliminate da
-`set_bot_settings` e `reset_bot_names`.
+- `hub_settings.json`, `threads/*.json` e `connectors.json` si copiano in un backup datato con
+  `store::backup::preserve` e poi si cancellano. L'app non li legge più;
+- la cartella `hub_attachments/` si svuota e si rimuove;
+- la chiave API dell'HUB e i segreti dei connettori si cancellano dal portachiavi (le istanze si leggono da
+  `connectors.json` prima del backup). Il backup non li contiene, perché non stanno su disco. Su Linux passa dal
+  Secret Service: se il servizio manca, l'avvio prosegue con una riga nel log;
+- la pool dei nomi e le immagini escono da `bots.json` con un passo di migrazione; i Bot restano.
+
+Chi torna alla 0.31 trova l'HUB vuoto: il downgrade resta non supportato.
+
+### `bots.rs` — Bot (impostazioni globali)
+
+File `bots.json` nella cartella dati, con lo stesso schema di `launch_settings.rs`: un `JsonFile` statico
+(`store/`) e un `JsonStore` gestito da Tauri; un file corrotto non viene cancellato ma messo da parte come
+`bots.json.bak-<timestamp>`, `update()` salva (scrittura atomica) prima di aggiornare la memoria. Fino alla 0.31 il
+file teneva anche la pool dei nomi delle sessioni e le immagini pixel-art dei bot: nella 0.32 sono state tolte e un
+passo di migrazione le rimuove dal file.
 
 **Bot-agente** (`agents`, schema v2). Nello stesso file stanno i Bot come agenti specializzati e
-globali: `AgentBot { id, name, task, agent, model, effort, skill, enabled, image, preset }`
+globali: `AgentBot { id, name, task, agent, model, effort, skill, enabled, preset }`
 (`bots/agent.rs`). `agent: null` = l'agente del workspace; `model` è `ModelChoice` (`default`: decide
 la CLI; `tier`: `standard|strong`, risolto sull'agente effettivo con `tier_models`; `id`: un modello
 concreto, ammesso solo con l'agente fissato); `skill` è `SkillRef` (`plugin`: id di
@@ -1183,8 +1161,8 @@ l'agente del workspace) arrivano con passi di migrazione additivi e congelati (`
 v1→v2): saltano gli id presenti e girano una volta sola, quindi un Bot cancellato non ricompare. Il
 Bot `general` è configurabile ma non si può eliminare né disattivare; se manca da un file scritto a
 mano lo rimette la lettura (`decode_settings`). Gli id dei Bot dell'utente cominciano con `custom-`.
-Validazione al salvataggio (`bots/validate.rs`, pura, con gli agenti da `AgentCatalog`): nome come
-la pool e unico fra i Bot e i nomi dei segretari dell'HUB, compito di 1-300 caratteri su una riga,
+Validazione al salvataggio (`bots/validate.rs`, pura, con gli agenti da `AgentCatalog`): nome di
+1-24 caratteri senza caratteri di controllo e unico fra i Bot, compito di 1-300 caratteri su una riga,
 agente fissato registrato e abilitato, modello `id` valido per l'agente fissato, effort supportato
 dall'agente fissato (con l'agente del workspace si ammette), skill del plugin esistente e nome di
 skill utente valido. `bots/resolve.rs::resolve_bot` (pura) traduce un Bot in agente, modello,
@@ -1229,69 +1207,14 @@ l'esito di un task concluso (`Host::record_task_outcome`). I tool `get_project` 
 `project-manager`). La rimozione di un workspace cancella il suo file come la sua board (`project::forget_workspace`, chiamato da `remove_workspace`). Modello, stati e regole:
 [PROJECT.MD](PROJECT.MD).
 
-### `hub/` — Agents HUB
+### `attachments/` — allegati delle sessioni
 
-Modalità opzionale, spenta di default (`hub_settings.json`: `enabled`, `provider`, `language`, `session`,
-`secretaries`): un canale per workspace più il
-Generale, e in ogni canale thread di messaggi. Spenta, non crea file e non cambia nulla nel resto dell'app. Un
-file per responsabilità: `channel` (`general` o l'id di un workspace, stringa semplice sul filo), `model` (DTO
-con prefisso `Hub` nei bindings), `text` (validazione, messaggi in italiano), `threads` (operazioni pure e
-limiti; `threads/lifecycle.rs` per chiusura, collegamenti e ricerca del thread di un task o di una proposta),
-`waiting` (`waiting_user` calcolato dagli eventi), `files` (`threads/<canale>.json` su `store/`), `state`
-(`HubState`: caricamento pigro, un `JsonFile` vivo per canale), `settings` (con `settings/`: `provider`, `language`,
-`session`, `secretary`, `secretaries` puri, `tolerant` per leggere i valori di una versione futura senza perdere il
-file, `commands`), `api_key` (la API key del provider nel portachiavi, tramite `secrets::SecretStore`; il frontend
-ne vede solo la presenza), `commands` ed `events` (eventi della
-board nei thread: istantanea compatta, diff e instradamento puri, `HubFeed` con un thread dedicato che riceve le
-viste da `Host::board_published` e scrive fuori dai lock della board; all'accensione fissa come base le viste
-correnti di tutte le board, chieste alla sorgente registrata da `lib.rs`; l'instradamento porta la proposta di un
-piano nel thread del piano e indica quali eventi svegliano il segretario titolare del thread), `actions` (le azioni
-sulla board registrate da `lib.rs`), `append` (un messaggio di testo con
-salvataggio ed evento, per `hub_send` e per il motore), `attachments` (gli allegati dei messaggi dell'utente: metadati
-nel messaggio, file in `hub_attachments/`, caricamento in due fasi con lo staging, pulizia dei file di messaggi e
-thread potati calcolata da `HubState::update_when` con una funzione pura, comandi) ed `engine` (il motore dei segretari: menzioni e titolare,
-risvegli da evento della board, sessioni in memoria con una coda per thread e uno schedulatore unico delle scadenze,
-ciclo di tool calling con i tool `board_status`, `thread_read`, `post_message`, `open_plan_task` e `decide_proposal`
-(`engine/planning.rs`: la proposta si lega solo alla risposta dell'utente al suo evento), riassunto del thread alla
-chiusura; logica pura o generica sui trait `ChatModel`, `TurnHost` e `ProposalBoard`, con un modello e una board
-finti nei test; client reale `async-openai`). Comandi
-`hub_get_settings`, `hub_set_enabled`, `hub_set_provider`, `hub_set_api_key`, `hub_clear_api_key`,
-`hub_set_language`, `hub_set_session`, `hub_create_secretary`, `hub_update_secretary`, `hub_delete_secretary`,
-`hub_set_secretary_image`, `hub_remove_secretary_image`, `hub_list_threads`, `hub_get_thread`, `hub_create_thread`, `hub_send`,
-`hub_stage_attachment_file`, `hub_stage_attachment_bytes`, `hub_read_attachment`, `hub_attachment_path`,
-`hub_secretary_status`; eventi `hub-update` (riassunto del thread toccato) e `hub-secretary-status` (segretari svegli).
-Spegnere l'HUB chiude le sessioni dei segretari e annulla i loro lavori. La rimozione di un workspace cancella il suo file dei thread e i suoi allegati
-(`hub::forget_workspace`, chiamato da `remove_workspace` dopo la board), l'istantanea della sua board e le sessioni dei
-segretari nel suo canale. Modello, file, limiti e scelte:
-[HUB.MD](HUB.MD).
-
-### `connectors/` — connettori dell'Agents HUB
-
-Estende l'HUB con due tipi di connettori: le **Fonti** (`source`), che portano elementi esterni (es. email di Gmail
-filtrate da una regola) nei thread di un canale e possono svegliare un segretario, e i **Canali di contatto**
-(`contact`, es. Telegram), che portano fuori le notifiche dei thread e riportano dentro i messaggi dell'utente.
-Consegnati le fondamenta nell'HUB e il runtime (fasi 1 e 2); i connettori reali e l'interfaccia generica seguono.
-Livello 4 accanto ad `automation` e `mcp`: dipende da `hub` solo attraverso la sua API pubblica (`hub::ingress`,
-`hub::send`, `HubLifecycle`, `thread_exists`) e riceve le notifiche come `NoticeSink` registrato da `lib.rs` in `setup`
-(`connectors::start`); `hub` non dipende da `connectors`. Come per gli agenti, nessun file fuori da
-`connectors/<id>/` nomina un connettore, salvo il registro (`connectors/architecture.rs` e `tests/architecture.test.mjs`).
-
-- **Un supervisore per istanza** (`runtime/supervisor.rs`): un task su `tauri::async_runtime`, solo con l'HUB acceso e
-  l'istanza abilitata, fermato con `JoinHandle::abort`. `ConnectorsRuntime` (`runtime/manager.rs`, stato gestito)
-  tiene `connectors.json` in memoria, gli stati di salute e i task; il suo `reconcile` allinea i task al file.
-- **File**: `connectors.json` (istanze, regole, collegamenti) e `connector_state/<istanza>.json` (cursori, id visti,
-  mappe, tutto limitato) su `store/`; i segreti solo nel portachiavi, mai nei file né nei DTO.
-- **Pura e I/O separate**: backoff, stato, validazione, decisioni dei comandi (`commands/checks.rs`), un giro di
-  una fonte (`runtime/round.rs`) sono generici su `HubPort`, `Clock` e `Sleeper`; i test li guidano con finti
-  (`connectors/testing.rs`), senza rete né `AppHandle`.
-- **`tokio` come dipendenza diretta** (`default-features = false`, `time`, `sync`, `macros`): serve a `sleep` e
-  `timeout` dei supervisori, ai canali limitati delle notifiche e a `select!`. È già nel grafo via tauri e reqwest:
-  non aggiunge nessun crate.
-- **Comandi Tauri** in `connectors/commands/` (istanze, segreti, azioni, regole, collegamenti, stato) ed evento
-  `connector-status`; frontend in `src/stores/connectors.ts`.
-
-Contratti, file, affidabilità, comandi, sicurezza, alternative valutate e fasi: [CONNECTORS.MD](CONNECTORS.MD);
-ricetta per un connettore nuovo: [wiki/integrare-un-connettore.md](wiki/integrare-un-connettore.md).
+Salva, elenca e ripulisce i file allegati a una sessione. I file stanno in una cartella dei dati dell'app, mai nella
+repository dell'utente; i worker la leggono senza conferme ma non la modificano (punto 4 dell'avvio dei worker).
+Modulo neutro, estratto nella 0.32 dagli allegati dell'Agents HUB prima di togliere l'HUB. Il resto dell'HUB
+(canali, thread, segretari, eventi della board nei thread) e i connettori (Fonti come Gmail, Canali di contatto come
+Telegram) non ci sono più: i loro documenti di progetto sono in [archivio/HUB.MD](archivio/HUB.MD) e
+[archivio/CONNECTORS.MD](archivio/CONNECTORS.MD).
 
 ### Altri moduli
 
@@ -1378,22 +1301,11 @@ src/
 
 ### Funzionalità e componenti
 
-- **Bot** (`lib/bots.ts`, zero-dep, `tests/bots.test.mjs`): `pickBotName(pool, taken)`
-  sceglie a caso un nome non usato dai tab aperti (pool esaurita: suffisso numerico,
-  "Bolt 2"; pool vuota: "Bot 1"...); `botLook(name)` ricava l'aspetto dell'avatar da un
-  hash stabile del nome (colore, testa, antenna, occhi, accessorio) e `botPixels(look)`
-  lo disegna su una griglia 12x12; `assignRestoredNames` assegna i nomi dei tab
-  ripristinati (il secondo con lo stesso nome ne riceve uno nuovo). Il campo `bot` di
-  `TabEntry` (`stores/tabs.ts`) è assegnato all'apertura di ogni tab (shell, Claude, Intake,
-  worker `automation-spawn`) anche a funzione spenta, e si libera alla chiusura. `components/BotAvatar.tsx` è l'SVG
-  `crispEdges` scalabile (riusabile più grande); avatar e nome compaiono, solo con
-  `enabled`, in `PaneHeader`, nella lista terminali della `Sidebar` e in
-  `PanelRunningCard` (`botOf(tab)` da `components/workbench/TaskPanelArea.tsx`, che li legge dagli
-  archivi). Pagina Impostazioni › Generale › Bot
-  (`settings/BotsPage.tsx`): interruttore, elenco con rimozione, aggiunta, ripristino
-  con conferma; ogni modifica è salvata subito e scritta in `configStore` (`app/actions/settings.ts`).
-  **Impostazioni › Generale › Bot** ospita anche i Bot-agente (`settings/bots/`: `AgentBotsSection` elenco, `AgentBotRow`,
-  `AgentBotEditor` con `BotAgentFields`; la pool dei nomi sta in `BotNamePoolSection`). La logica del form è pura in
+- **Bot**. Fino alla 0.31 ogni tab riceveva un nome preso da una pool e un avatar pixel-art, con immagini
+  personalizzate per nome e la vista Ufficio. Nella 0.32 pool, avatar, immagini e Ufficio sono stati tolti (vedi
+  [design/piano-ui-essenziale.html](design/piano-ui-essenziale.html)).
+  **Impostazioni › Generale › Bot** ospita i Bot-agente (`settings/bots/`: `AgentBotsSection` elenco, `AgentBotRow`,
+  `AgentBotEditor` con `BotAgentFields`). La logica del form è pura in
   `lib/botEditor.ts` (`tests/bot-editor.test.mjs`): compito, agente (“Segue il workspace” o un agente fissato), modello
   (predefinito, fascia o id concreto solo con l'agente fissato), effort (solo i livelli dichiarati dall'agente; con
   “Segue il workspace” la nota avverte che altrove viene ignorato) e skill (`useBotSkills`: plugin e utente). `general` non
@@ -1401,7 +1313,7 @@ src/
   task** del Bot (Lavoro, Review, Pianificazione; nessuno = «Solo terminali interattivi», mai scelto per i task);
   `Reviewer` e `Planner` sono predefiniti con `[review]` e `[plan]` (dettagli in BOARD.MD, “Tipi di task dei Bot”). Gli errori del backend si
   attribuiscono al campo (`fieldOfBackendError`).
-  **Bot nei task** (`lib/taskBot.ts`, `tests/task-bot.test.mjs`): `BotBadge` (avatar e nome) su `KanbanCard`, `ListRow`,
+  **Bot nei task** (`lib/taskBot.ts`, `tests/task-bot.test.mjs`): `BotBadge` (nome del Bot) su `KanbanCard`, `ListRow`,
   `ProposalCard` e `DetailFacts`; selettore “Bot” in `NewTaskDialog` e `DetailTaskFields` (`botOptions`: solo i Bot
   abilitati, più il Bot corrente se non è più scegliibile; “Nessun Bot” solo per i task vecchi; `defaultBotChoice`
   preseleziona `general` se esegue il tipo, altrimenti il primo Bot che lo esegue; cambiando il tipo `botAfterKindChange`
@@ -1409,46 +1321,6 @@ src/
   esegue il tipo). Mappa dei badge (Review, Pianificazione, verdetto, E2E, Bot, Agente) in BOARD.MD, “Badge dei task”. Con un Bot il selettore dell'agente sparisce (l'agente è del Bot), il modello è un override
   facoltativo per l'agente del Bot e cambiando Bot il modello si svuota (`botChange` in `lib/taskForm.ts`). Agente,
   modello, effort e skill dello snapshot li risolve il backend al salvataggio, non l'interfaccia.
-  **Immagini dei bot**: l'utente associa un'immagine a un nome della pool e il bot con
-  quel nome la usa come corpo. `lib/botImage.ts` (zero-dep, `tests/bot-image.test.mjs`) è
-  la pipeline di pixelazione, pura: ritaglio dei margini trasparenti, adattamento in
-  24x34 (`fitSize`), ricampionamento a media d'area, alfa binario con soglia al 50% e
-  colore dominante; decodifica del file (`createImageBitmap`, pre-scala a 512 px) ed
-  esportazione PNG stanno nello strato canvas `settings/pixelateFile.ts`. `botImageOf(settings,
-  name)` risolve l'immagine di un bot ("Bolt 2" usa quella di "Bolt") e `botImageHref`
-  ne fa l'URL `data:`. `botImageResolver(bots)` (`stores/config.ts`, con cache: stesso oggetto
-  finché le impostazioni non cambiano) è il risolutore che i componenti passano come prop `botImage` accanto a `bot`:
-  `TerminalView` → `PaneHeader`, `SidebarTerminal`, `botImageOf(tab)` dei pannelli Task →
-  `PanelRunningCard`, `OfficeSession.botImage` → `OfficeRoom` → `OfficeBot` → `BotSprite`.
-  `BotAvatar` disegna l'immagine in un'`<image>` 12x12 (`contain`, `image-rendering:
-  pixelated`) al posto della testa. `BotSprite` la disegna al posto di busto e testa nella
-  zona del corpo (x 2-14, y 0-17, appoggiata sulle gambe e centrata, `imageBodyBox`);
-  braccia e gambe restano, nell'ombra del colore dominante, e le braccia (`armShiftOf`)
-  si spostano verso il centro e in basso (al massimo 3 px) per restare attaccate a
-  immagini strette o basse. Nella pagina Bot ogni riga ha i bottoni scegli/cambia/rimuovi
-  immagine; dopo la scelta compare l'anteprima (sprite e avatar) con conferma.
-- **Vista Ufficio** (`lib/office.ts` + `officeLayout.ts` + `officePlacement.ts`, zero-dep,
-  `tests/office.test.mjs`; `components/office/`): una stanza per workspace (nell'ordine della
-  Sidebar), un bot per ogni tab aperto. La logica pura copre la mappatura dell'attivita'
-  (working / idle / attention / background / completed / failed), le scrivanie stabili
-  (`assignDesks`; la mappa la tiene `Workbench` con `useStableDesks(tabs)`, su tutti i tab anche ad
-  Ufficio chiuso, quindi le scrivanie restano le stesse tra le aperture e si azzerano solo al
-  riavvio dell'app), le stanze, la geometria (`roomLayout`: mobili, scrivanie, spot, aree
-  di chiacchiera, server), la pianificazione dell'idle con `random` e orologio iniettati
-  (`planIdle`: mete di 4-10 s, chiacchiere di 2-3 bot della stessa stanza, mai due bot sullo
-  stesso posto), i posti fissi per il movimento ridotto (`restingGoals`) e posizione/posa di
-  ogni bot (`botPlacement`). `OfficeView` e' un overlay z-30 sopra pannello Task, griglia e
-  Tasks Manager (z-20), montato solo mentre e' aperto (i `TerminalView` non si toccano; pannello
-  e griglia sono `inert` come col manager e l'`.xterm` col focus viene sfocato). L'unico timer
-  e' un `setInterval` da 1 s in `useIdleGoals`, attivo solo ad Ufficio aperto, senza movimento
-  ridotto e con almeno un bot in idle; le mete vivono li' (mai in un archivio). Niente
-  `requestAnimationFrame`: i bot si spostano con una transizione CSS su left/top (durata =
-  distanza / velocita') e posa e camminata sono animazioni CSS (`office.css`, spente con
-  `prefers-reduced-motion`). Ctrl+Maiusc+O (`useOfficeShortcut`, fase di cattura come
-  Ctrl+Maiusc+B) e il pulsante "Ufficio" (nel footer della Sidebar, o nella barra dei mondi con l'Agents HUB acceso) lo aprono/chiudono; non fa
-  nulla con un dialogo aperto o con i bot spenti (che lo chiudono). Il click su un bot chiama
-  `focusTerminal`; anche il click su un terminale della Sidebar, una notifica o l'apertura del
-  Tasks Manager lo chiudono.
 - `lib/layout.ts`: funzioni pure zero-dep, testate da `tests/layout.test.mjs`.
   `gridRects(n)` = griglia automatica (cols = ceil(sqrt n), rows = ceil(n/cols), ultima
   riga incompleta allargata a tutta larghezza, rettangoli in %), `reorderIds`,
@@ -1518,17 +1390,9 @@ src/
   `components/workspace-location/`), Archivia, Elimina
   (`DropdownMenu modal={false}`; le Impostazioni si aprono con un `setTimeout` a menu
   chiuso). Rinomina inline, elimina con doppia conferma. Footer: Impostazioni (pallino
-  accent se c'e' un update), pulsante "Ufficio" (solo con i bot attivi) e versione (`getVersion()`); con l'Agents HUB
-  acceso il footer non c'e': Impostazioni, Ufficio e versione stanno nella barra dei mondi (`components/rail/WorldRail.tsx`,
-  64px a sinistra, con Terminali e HUB). Ctrl+Maiusc+H (`useShortcuts`) passa dal mondo Terminali al mondo Agents HUB
-  (`UiState.world`, `stores/view.ts` `activeWorld`; non persistito): la colonna di 260px mostra `AppSidebar` o `HubSidebar`
-  e l'overlay `HubOverlay` copre i terminali (che restano montati). I segretari: sezione SEGRETARI nella colonna
-  (`components/hub/HubSecretaryList.tsx`), messaggi, menzioni e compositore in `components/hub/`, logica pura in
-  `lib/hubSecretaries.ts`, domande dei worker in `HubQuestionCard` (con `HubDeliveryFailure` per la risposta non
-  consegnata), `lib/hubQuestions.ts` (stato di una domanda ricavato dal thread) e `answerQuestion` / `openTaskThread`
-  in `app/actions/hub.ts`, impostazioni in `components/settings/HubPage.tsx` e `components/settings/hub/` (con
-  `lib/hubSettings.ts` e `app/actions/hubSettings.ts`), nomi riservati ai terminali in `lib/bots.ts`. Dettagli in
-  [HUB.MD](HUB.MD), "Interfaccia".
+  accent se c'e' un update) e versione (`getVersion()`). Fino alla 0.31 c'erano anche il pulsante "Ufficio" e, con
+  l'Agents HUB acceso, la barra dei mondi (Terminali e HUB, Ctrl+Maiusc+H): nella 0.32 sono stati tolti con l'HUB e
+  l'Ufficio (vedi [design/piano-ui-essenziale.html](design/piano-ui-essenziale.html)).
 - `components/PaneHeader.tsx` (30px): stato, etichetta mono (prefisso "workspace /" nella vista
   globale), parola di stato dell'agente, pin / massimizza / chiudi. Area dei pannelli su
   `--pane-area` con 6px di margine; pannello attivo col bordo accent; bersaglio di
@@ -1596,13 +1460,11 @@ src/
   PR aperte della root è quello di `gitStore`; "Aggiorna" rilegge storia, branch e PR saltando la cache di 60 s del
   backend (`app/git.ts::refreshOpenPullRequests`). La tab **File** (`components/files/FileTab.tsx`, solo lettura, solo nel pannello del workspace) mostra l'albero del checkout di ogni repository o del worktree di un task attivo (selettore Vista): le cartelle si leggono una per volta (`useFileTree`, `files_list`), le righe sono virtualizzate (`hooks/useWindowedList.ts`), `lib/fileTree.ts` costruisce le righe e applica il filtro, `lib/fileGit.ts` propaga i badge git alle cartelle, `lib/fileTreeNav.ts` gestisce le frecce. Un clic su un file allarga il pannello e mostra l'anteprima (`FilePreview`, `files_read`); copia percorso, apri e mostra nella cartella passano dal backend (`files_open`); "Apri" e' disattivato per i tipi che il backend non apre (`openable` di `files_read`). `TasksManager`
   (Ctrl+Maiusc+B o pulsante "Tasks" della sidebar) copre pannello e griglia: i `TerminalView` restano
-  montati (regola del DOM sopra); la Vista Ufficio (z-30) sta sopra di lui, e aprire il manager con
-  l'Ufficio aperto chiude l'Ufficio. `DependencyGraph` = React Flow (`@xyflow/react`) + auto-layout con
+  montati (regola del DOM sopra). `DependencyGraph` = React Flow (`@xyflow/react`) + auto-layout con
   `@dagrejs/dagre` (`boardLayout.ts`). "Task Intake" (`openIntake` in `app/actions/tabs.ts`) apre un nuovo tab del
   primo Bot abilitato con la skill `task-intake` (`spawnBotFromMenu`) a ogni richiesta (più chat in parallelo);
   `isIntakeLaunch(launchId, agentBots)` (`lib/automation.ts`) è vero quando il Bot del tab (`bot:<id>`) ha quella skill
-  (`INTAKE_SKILL`), e guida il badge INTAKE di `PaneHeader` (prop `intake`, `tabBadge({automation, intake})`) e la
-  cartella dell'Ufficio (`officeSession(tab, busy, label, agentBots, botImage?)`). Nello store di configurazione
+  (`INTAKE_SKILL`), e guida il badge INTAKE di `PaneHeader` (prop `intake`, `tabBadge({automation, intake})`). Nello store di configurazione
   `sharedLaunchesFor(s, ws)` (integrati + avvii dei Bot del workspace) e `defaultLaunchFor(s, ws)` sostituiscono
   `agentLaunches`/`launchesFor`; `spawnTab` con un avvio predefinito Bot passa da `spawnBotFromMenu`, e le pagine delle
   impostazioni offrono i Bot in un gruppo “Bot” (`components/settings/DefaultLaunchOptions.tsx`). I tab ripristinati con

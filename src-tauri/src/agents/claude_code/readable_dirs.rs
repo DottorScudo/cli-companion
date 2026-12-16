@@ -1,5 +1,5 @@
 //! Cartelle fuori dalla cartella di lavoro che un worker legge senza conferme
-//! (gli allegati dell'Agents HUB del suo workspace), come regole del file
+//! (per esempio gli allegati di una sessione), come regole del file
 //! `--settings`: `Read(//<cartella>/**)` fra i consentiti e
 //! `Edit(//<cartella>/**)` fra i vietati, cosi' la cartella resta in sola
 //! lettura in ogni modalita'. Non `--add-dir` ne'
@@ -77,7 +77,7 @@ fn pattern(dir: &Path, env_kind: TargetKind) -> Result<String, String> {
 mod tests {
     use super::*;
 
-    const CHANNEL_DIR: &str = r"C:\Users\Mario Rossi\AppData\Roaming\cli-companion\hub_attachments\channels\ws-1";
+    const SESSION_DIR: &str = r"C:\Users\Mario Rossi\AppData\Roaming\cli-companion\attachments\sessions\tab-1";
 
     fn dirs(items: &[&str]) -> Vec<PathBuf> {
         items.iter().map(PathBuf::from).collect()
@@ -85,24 +85,24 @@ mod tests {
 
     #[test]
     fn windows_workers_read_the_posix_form_and_never_edit() {
-        let g = grants(&dirs(&[CHANNEL_DIR]), TargetKind::Windows);
-        let pattern = "//c/Users/Mario Rossi/AppData/Roaming/cli-companion/hub_attachments/channels/ws-1/**";
+        let g = grants(&dirs(&[SESSION_DIR]), TargetKind::Windows);
+        let pattern = "//c/Users/Mario Rossi/AppData/Roaming/cli-companion/attachments/sessions/tab-1/**";
         assert_eq!(g, Grants { allow: vec![format!("Read({pattern})")], deny: vec![format!("Edit({pattern})")] });
     }
 
     #[test]
     fn wsl_workers_read_the_mounted_drive() {
-        let g = grants(&dirs(&[CHANNEL_DIR]), TargetKind::Wsl);
-        let pattern = "//mnt/c/Users/Mario Rossi/AppData/Roaming/cli-companion/hub_attachments/channels/ws-1/**";
+        let g = grants(&dirs(&[SESSION_DIR]), TargetKind::Wsl);
+        let pattern = "//mnt/c/Users/Mario Rossi/AppData/Roaming/cli-companion/attachments/sessions/tab-1/**";
         assert_eq!(g.allow, [format!("Read({pattern})")]);
         assert_eq!(g.deny, [format!("Edit({pattern})")]);
     }
 
     #[test]
     fn the_grant_covers_only_the_given_folder() {
-        let g = grants(&dirs(&[&format!(r"{CHANNEL_DIR}\")]), TargetKind::Windows);
+        let g = grants(&dirs(&[&format!(r"{SESSION_DIR}\")]), TargetKind::Windows);
         let rule = &g.allow[0];
-        assert!(rule.ends_with("/hub_attachments/channels/ws-1/**)"), "{rule}");
+        assert!(rule.ends_with("/attachments/sessions/tab-1/**)"), "{rule}");
         // Mai la cartella dati intera o il drive.
         assert!(!rule.contains("/cli-companion/**") && !rule.starts_with("Read(//c/**"), "{rule}");
     }

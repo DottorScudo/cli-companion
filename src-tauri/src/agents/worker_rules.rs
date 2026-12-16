@@ -86,7 +86,7 @@ mod tests {
         let data_dir = std::env::temp_dir();
         let allow = rules(&["Bash(git:*)"]);
         let deny = rules(&["Edit"]);
-        let readable = [PathBuf::from("hub_attachments")];
+        let readable = [PathBuf::from("attachments")];
         assert_eq!(prepare_with(&bare, &data_dir, "ws-1", TargetKind::Windows, (&allow, &deny), &readable), Ok(None));
         assert_eq!(validate_with(&bare, &[]), Ok(Vec::new()));
         assert_eq!(validate_with(&bare, &rules(&["  ", ""])), Ok(Vec::new()));
@@ -105,7 +105,7 @@ mod tests {
         );
         assert_eq!(prepare_with(&full, &std::env::temp_dir(), "ws-1", TargetKind::Wsl, (&[], &[]), &[]), Ok(None));
         // Le sole cartelle da leggere passano al contratto.
-        let readable = [PathBuf::from("hub_attachments")];
+        let readable = [PathBuf::from("attachments")];
         let only_readable = prepare_with(&full, &std::env::temp_dir(), "ws-1", TargetKind::Wsl, (&[], &[]), &readable);
         assert_eq!(only_readable, Ok(Some("rules/ws-1.json".to_string())));
     }

@@ -1,20 +1,14 @@
 import { Maximize2, Minimize2, Pin, PinOff, X } from "lucide-react";
 import type { TabStatus } from "../lib/agents";
 import { tabBadge, statusWord as workerStatusWord } from "../lib/automation";
-import type { BotImage } from "../lib/bots";
 import type { BranchLabel } from "../lib/gitInfo";
 import { cn } from "../lib/utils";
 import type { PaneView } from "../stores/paneView";
-import BotAvatar from "./BotAvatar";
 import BranchChip from "./BranchChip";
 import StatusIcon from "./StatusIcon";
 
 interface Props {
   label: string;
-  /** Nome del bot della sessione; assente = funzione spenta. */
-  bot?: string;
-  /** Immagine del bot (se il suo nome ne ha una). */
-  botImage?: BotImage;
   /** Nome del workspace, mostrato come prefisso "workspace / label" nella vista globale. */
   prefix?: string;
   status: TabStatus;
@@ -81,8 +75,6 @@ const BTN =
 /** Intestazione (30px) di un pannello: trascinabile per riordinare i pannelli. */
 export default function PaneHeader({
   label,
-  bot,
-  botImage,
   prefix,
   status,
   automation,
@@ -103,7 +95,7 @@ export default function PaneHeader({
   const word = automation ? workerStatusWord(automation.status) : statusWord(status);
   const badge = tabBadge({ automation, intake });
   const tabTitle = prefix ? `${prefix} / ${label}` : label;
-  const baseTitle = bot ? `${bot} · ${tabTitle}` : tabTitle;
+  const baseTitle = tabTitle;
   return (
     <div
       draggable
@@ -121,15 +113,6 @@ export default function PaneHeader({
           <span className="max-w-[40%] flex-shrink truncate text-xs text-muted-foreground">{prefix}</span>
           <span className="text-faint" aria-hidden="true">
             /
-          </span>
-        </>
-      )}
-      {bot && (
-        <>
-          <BotAvatar name={bot} size={18} image={botImage} />
-          <span className="max-w-[30%] flex-shrink-0 truncate text-xs font-medium">{bot}</span>
-          <span className="text-faint" aria-hidden="true">
-            ·
           </span>
         </>
       )}

@@ -41,35 +41,8 @@ import type { TodoStatus } from "../bindings/TodoStatus.ts";
 import type { ToolStatus } from "../bindings/ToolStatus.ts";
 import type { TurnOutcome } from "../bindings/TurnOutcome.ts";
 import type { BuiltinLaunch } from "../bindings/BuiltinLaunch.ts";
-import type { ConnectorActionId } from "../bindings/ConnectorActionId.ts";
-import type { ConnectorActionOutcome } from "../bindings/ConnectorActionOutcome.ts";
-import type { ConnectorConfigField } from "../bindings/ConnectorConfigField.ts";
-import type { ConnectorDeleteOutcome } from "../bindings/ConnectorDeleteOutcome.ts";
-import type { ConnectorDescriptor } from "../bindings/ConnectorDescriptor.ts";
-import type { ConnectorInstanceView } from "../bindings/ConnectorInstanceView.ts";
-import type { ConnectorLink } from "../bindings/ConnectorLink.ts";
-import type { ConnectorRoute } from "../bindings/ConnectorRoute.ts";
-import type { ConnectorRouteInput } from "../bindings/ConnectorRouteInput.ts";
-import type { ConnectorStatus } from "../bindings/ConnectorStatus.ts";
 import type { Delivery } from "../bindings/Delivery.ts";
 import type { E2eEvent as E2eUpdateEvent } from "../bindings/E2eEvent.ts";
-import type { HubActionRequest } from "../bindings/HubActionRequest.ts";
-import type { HubAttachment } from "../bindings/HubAttachment.ts";
-import type { HubEvent } from "../bindings/HubEvent.ts";
-import type { HubLanguage } from "../bindings/HubLanguage.ts";
-import type { HubMessage } from "../bindings/HubMessage.ts";
-import type { HubMessageOrigin } from "../bindings/HubMessageOrigin.ts";
-import type { HubNotice } from "../bindings/HubNotice.ts";
-import type { HubSecretary } from "../bindings/HubSecretary.ts";
-import type { HubSecretaryChannels } from "../bindings/HubSecretaryChannels.ts";
-import type { HubSecretaryPreset } from "../bindings/HubSecretaryPreset.ts";
-import type { HubSecretaryStatus } from "../bindings/HubSecretaryStatus.ts";
-import type { HubSecretaryTool } from "../bindings/HubSecretaryTool.ts";
-import type { HubSettings } from "../bindings/HubSettings.ts";
-import type { HubSettingsView } from "../bindings/HubSettingsView.ts";
-import type { HubThread } from "../bindings/HubThread.ts";
-import type { HubThreadRef } from "../bindings/HubThreadRef.ts";
-import type { HubThreadSummary } from "../bindings/HubThreadSummary.ts";
 import type { IntegrationEnv } from "../bindings/IntegrationEnv.ts";
 import type { IntegrationInfo } from "../bindings/IntegrationInfo.ts";
 import type { IntegrationsState } from "../bindings/IntegrationsState.ts";
@@ -114,34 +87,8 @@ export type {
   ChatItem,
   ChatOrigin,
   ChatUsage,
-  ConnectorActionId,
-  ConnectorActionOutcome,
-  ConnectorConfigField,
-  ConnectorDeleteOutcome,
-  ConnectorDescriptor,
-  ConnectorInstanceView,
-  ConnectorLink,
-  ConnectorRoute,
-  ConnectorRouteInput,
-  ConnectorStatus,
   Delivery,
   FileDiff,
-  HubAttachment,
-  HubEvent,
-  HubLanguage,
-  HubMessage,
-  HubMessageOrigin,
-  HubNotice,
-  HubSecretary,
-  HubSecretaryChannels,
-  HubSecretaryPreset,
-  HubSecretaryStatus,
-  HubSecretaryTool,
-  HubSettings,
-  HubSettingsView,
-  HubThread,
-  HubThreadRef,
-  HubThreadSummary,
   IntegrationEnv,
   IntegrationInfo,
   IntegrationsState,
@@ -173,9 +120,6 @@ export interface NewWorkspace {
   distro?: string;
   shell?: string;
 }
-
-/** Header con il nome del file di `hub_stage_attachment_bytes` (`FILE_NAME_HEADER` in `hub/attachments/commands.rs`). */
-const HUB_FILE_NAME_HEADER = "x-hub-file-name";
 
 export const api = {
   listWorkspaces: () => invoke<Workspace[]>("list_workspaces"),
@@ -342,21 +286,9 @@ export const api = {
   showAgentNotification: (tabId: string, title: string, body: string) =>
     invoke<void>("show_agent_notification", { tabId, title, body }),
 
-  /** Toast cliccabile di un thread dell'HUB (solo Windows): al click focus + `hub-notification-activated`. */
-  showHubNotification: (channel: string, threadId: string, title: string, body: string) =>
-    invoke<void>("show_hub_notification", { channel, threadId, title, body }),
-
   setShowUsage: (enabled: boolean) => invoke<LaunchSettings>("set_show_usage", { enabled }),
 
   getBotSettings: () => invoke<BotSettings>("get_bot_settings"),
-
-  setBotSettings: (enabled: boolean, names: string[]) => invoke<BotSettings>("set_bot_settings", { enabled, names }),
-
-  resetBotNames: () => invoke<BotSettings>("reset_bot_names"),
-
-  setBotImage: (name: string, png: string, color: string) => invoke<BotSettings>("set_bot_image", { name, png, color }),
-
-  removeBotImage: (name: string) => invoke<BotSettings>("remove_bot_image", { name }),
 
   // Bot-agente (backend: src-tauri/src/bots/commands.rs): globali, salvati in bots.json.
   // Le modifiche restituiscono le impostazioni dei bot salvate.
@@ -369,7 +301,7 @@ export const api = {
   /** Rifiutato per il Bot `general`. */
   deleteAgentBot: (id: string) => invoke<BotSettings>("delete_agent_bot", { id }),
 
-  /** Compito, modello, effort e skill tornano quelli del predefinito; nome e immagine restano. */
+  /** Compito, modello, effort e skill tornano quelli del predefinito; il nome resta. */
   restoreAgentBotPreset: (id: string) => invoke<BotSettings>("restore_agent_bot_preset", { id }),
 
   /** Ricrea i Bot predefiniti che mancano. */
@@ -377,112 +309,6 @@ export const api = {
 
   /** Skill selezionabili per un Bot: del plugin, poi dell'utente. */
   listBotSkills: () => invoke<BotSkillOption[]>("list_bot_skills"),
-
-  // Agents HUB (backend: src-tauri/src/hub). `channel` = "general" o l'id di un workspace.
-  // Le impostazioni si leggono e scrivono anche con l'HUB spento; ogni comando
-  // ritorna quelle salvate con la sola presenza della API key (mai la chiave).
-  hubGetSettings: () => invoke<HubSettingsView>("hub_get_settings"),
-
-  hubSetEnabled: (enabled: boolean) => invoke<HubSettingsView>("hub_set_enabled", { enabled }),
-
-  /** Endpoint compatibile OpenAI e modello; stringhe vuote = non configurato. */
-  hubSetProvider: (baseUrl: string, model: string) => invoke<HubSettingsView>("hub_set_provider", { baseUrl, model }),
-
-  /** Salva la API key nel portachiavi del sistema. */
-  hubSetApiKey: (key: string) => invoke<HubSettingsView>("hub_set_api_key", { key }),
-
-  hubClearApiKey: () => invoke<HubSettingsView>("hub_clear_api_key"),
-
-  hubSetLanguage: (language: HubLanguage) => invoke<HubSettingsView>("hub_set_language", { language }),
-
-  hubSetNotifications: (enabled: boolean) => invoke<HubSettingsView>("hub_set_notifications", { enabled }),
-
-  hubSetSession: (idleMinutes: number, maxSteps: number) =>
-    invoke<HubSettingsView>("hub_set_session", { idleMinutes, maxSteps }),
-
-  /** I segretari predefiniti, con i testi per l'interfaccia. */
-  hubListSecretaryPresets: () => invoke<HubSecretaryPreset[]>("hub_list_secretary_presets"),
-
-  /** `channels` null = tutti i canali; altrimenti "general" o id di workspace. `preset` = id del preset da cui nasce. */
-  hubCreateSecretary: (
-    name: string,
-    systemPrompt: string,
-    tools: HubSecretaryTool[],
-    channels: string[] | null,
-    preset: string | null,
-  ) => invoke<HubSettingsView>("hub_create_secretary", { name, systemPrompt, tools, channels, preset }),
-
-  /** Riporta prompt e tool del segretario a quelli del suo preset; nome, immagine e canali restano. */
-  hubRestoreSecretaryPreset: (name: string) => invoke<HubSettingsView>("hub_restore_secretary_preset", { name }),
-
-  /** Sostituisce i campi del segretario `name` (anche il nome); l'immagine resta. */
-  hubUpdateSecretary: (
-    name: string,
-    newName: string,
-    systemPrompt: string,
-    tools: HubSecretaryTool[],
-    channels: string[] | null,
-  ) => invoke<HubSettingsView>("hub_update_secretary", { name, newName, systemPrompt, tools, channels }),
-
-  hubDeleteSecretary: (name: string) => invoke<HubSettingsView>("hub_delete_secretary", { name }),
-
-  hubSetSecretaryImage: (name: string, png: string, color: string) =>
-    invoke<HubSettingsView>("hub_set_secretary_image", { name, png, color }),
-
-  hubRemoveSecretaryImage: (name: string) => invoke<HubSettingsView>("hub_remove_secretary_image", { name }),
-
-  hubListThreads: (channel: string) => invoke<HubThreadSummary[]>("hub_list_threads", { channel }),
-
-  hubGetThread: (channel: string, threadId: string) => invoke<HubThread>("hub_get_thread", { channel, threadId }),
-
-  hubCreateThread: (channel: string, title: string) => invoke<HubThread>("hub_create_thread", { channel, title }),
-
-  /**
-   * Messaggio dell'utente; `replyTo` = id di un messaggio dello stesso thread; `attachments` = id degli allegati
-   * già caricati con `hubStageAttachment*` (con almeno uno il testo può essere vuoto).
-   */
-  hubSend: (
-    channel: string,
-    threadId: string,
-    body: string,
-    replyTo: string | null = null,
-    attachments: string[] = [],
-  ) => invoke<HubMessage>("hub_send", { channel, threadId, body, replyTo, attachments }),
-
-  /**
-   * Decide la richiesta di azione di un segretario (la scheda nel thread): `confirm` la esegue,
-   * altrimenti la annulla. Una richiesta scaduta o non più valida torna aggiornata (stato e nota)
-   * senza errore; una già decisa è un errore.
-   */
-  hubResolveActionRequest: (channel: string, threadId: string, messageId: string, confirm: boolean) =>
-    invoke<HubActionRequest>("hub_resolve_action_request", { channel, threadId, messageId, confirm }),
-
-  /** Chiude (`closed`) o riapre il thread; riaprire non sveglia nessun segretario. Torna il thread aggiornato. */
-  hubSetThreadState: (channel: string, threadId: string, closed: boolean) =>
-    invoke<HubThreadSummary>("hub_set_thread_state", { channel, threadId, closed }),
-
-  /** Elimina il thread (aperto o chiuso) e i suoi allegati; i task collegati restano sulla board. */
-  hubDeleteThread: (channel: string, threadId: string) => invoke<void>("hub_delete_thread", { channel, threadId }),
-
-  /** Carica nello staging il file scelto con il dialog (percorso assoluto); poi l'id va a `hubSend`. */
-  hubStageAttachmentFile: (path: string) => invoke<HubAttachment>("hub_stage_attachment_file", { path }),
-
-  /** Carica nello staging i byte di un file senza percorso (immagine incollata, file trascinato). */
-  hubStageAttachmentBytes: (name: string, bytes: Uint8Array) =>
-    invoke<HubAttachment>("hub_stage_attachment_bytes", bytes, {
-      headers: { [HUB_FILE_NAME_HEADER]: encodeURIComponent(name) },
-    }),
-
-  /** I byte di un allegato (per l'anteprima con un Blob URL). */
-  hubReadAttachment: (channel: string, threadId: string, attachmentId: string) =>
-    invoke<ArrayBuffer>("hub_read_attachment", { channel, threadId, attachmentId }),
-
-  /** Percorso assoluto di un allegato (per aprirlo con l'app predefinita). */
-  hubAttachmentPath: (channel: string, threadId: string, attachmentId: string) =>
-    invoke<string>("hub_attachment_path", { channel, threadId, attachmentId }),
-
-  /** Segretari svegli adesso, per canale e thread (poi `hub-secretary-status`). */
-  hubSecretaryStatus: () => invoke<HubSecretaryStatus[]>("hub_secretary_status"),
 
   // Progetto del workspace (backend: src-tauri/src/project/commands.rs). Si legge anche spento;
   // ogni modifica emette `project-update`.
@@ -498,57 +324,6 @@ export const api = {
 
   projectBacklogClose: (workspaceId: string, itemId: string) =>
     invoke<ProjectView>("project_backlog_close", { workspaceId, itemId }),
-
-  // Connettori dell'Agents HUB (backend: src-tauri/src/connectors/commands). I segreti
-  // passano solo da `connectorSetSecret` e non tornano mai: si vede se uno slot è impostato.
-  connectorListDescriptors: () => invoke<ConnectorDescriptor[]>("connector_list_descriptors"),
-
-  connectorListInstances: () => invoke<ConnectorInstanceView[]>("connector_list_instances"),
-
-  /** Lo stato di salute di tutte le istanze (poi `connector-status`). */
-  connectorStatus: () => invoke<ConnectorStatus[]>("connector_status"),
-
-  /** Crea un'istanza disabilitata; i segreti si impostano dopo. */
-  connectorCreateInstance: (connector: string, label: string, config: Record<string, unknown>) =>
-    invoke<ConnectorInstanceView>("connector_create_instance", { connector, label, config }),
-
-  connectorUpdateInstance: (id: string, label: string, config: Record<string, unknown>) =>
-    invoke<ConnectorInstanceView>("connector_update_instance", { id, label, config }),
-
-  connectorDeleteInstance: (id: string) => invoke<ConnectorDeleteOutcome>("connector_delete_instance", { id }),
-
-  connectorSetEnabled: (id: string, enabled: boolean) =>
-    invoke<ConnectorInstanceView>("connector_set_enabled", { id, enabled }),
-
-  connectorSetSecret: (id: string, slot: string, value: string) =>
-    invoke<ConnectorInstanceView>("connector_set_secret", { id, slot, value }),
-
-  connectorClearSecret: (id: string, slot: string) =>
-    invoke<ConnectorInstanceView>("connector_clear_secret", { id, slot }),
-
-  /** Prova di credenziali e rete (azione `test`, se il connettore la dichiara). */
-  connectorTest: (id: string) => invoke<ConnectorActionOutcome>("connector_test", { id }),
-
-  /** Un'azione dichiarata dal connettore; con `pair` l'esito porta il codice di abbinamento. */
-  connectorRunAction: (id: string, action: ConnectorActionId) =>
-    invoke<ConnectorActionOutcome>("connector_run_action", { id, action }),
-
-  /** Le regole, filtrabili per canale e per thread (quelle che puntano a quel thread). */
-  connectorListRoutes: (channel: string | null, threadId: string | null) =>
-    invoke<ConnectorRoute[]>("connector_list_routes", { channel, threadId }),
-
-  connectorCreateRoute: (instance: string, route: ConnectorRouteInput) =>
-    invoke<ConnectorRoute>("connector_create_route", { instance, route }),
-
-  connectorUpdateRoute: (id: string, route: ConnectorRouteInput) =>
-    invoke<ConnectorRoute>("connector_update_route", { id, route }),
-
-  connectorDeleteRoute: (id: string) => invoke<void>("connector_delete_route", { id }),
-
-  /** Gli account esterni collegati a un'istanza di contatto. */
-  connectorListLinks: (instance: string) => invoke<ConnectorLink[]>("connector_list_links", { instance }),
-
-  connectorDeleteLink: (id: string) => invoke<void>("connector_delete_link", { id }),
 
   agentUsageLimits: (agentId: string, env: string) => invoke<UsageLimitsReply>("agent_usage_limits", { agentId, env }),
 
@@ -667,11 +442,5 @@ export interface TauriEvents {
   "agent-event": AgentEvent;
   "integrations-changed": IntegrationsState;
   "store-warning": StoreWarning;
-  "hub-update": HubThreadSummary;
-  "hub-notify": HubNotice;
-  "hub-notification-activated": HubThreadRef;
-  "hub-thread-removed": HubThreadRef;
-  "hub-secretary-status": HubSecretaryStatus[];
-  "connector-status": ConnectorStatus[];
   "project-update": ProjectView;
 }

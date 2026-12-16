@@ -15,13 +15,10 @@ import { BOT_NAME_MAX } from "../../../lib/bots";
 import type { AgentBot, AgentBotDraft, BotSkillOption, IntegrationInfo } from "../../../lib/tauri";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
-import SecretaryImageField from "../hub/SecretaryImageField";
 import { Field } from "../shared";
 import BotAgentFields from "./BotAgentFields";
 import BotKindsField from "./BotKindsField";
 import ConfirmButton from "./ConfirmButton";
-
-const NEW_BOT_FALLBACK_NAME = "Nuovo Bot";
 
 interface Props {
   /** Il Bot in modifica, `null` per uno nuovo. */
@@ -52,7 +49,7 @@ function touchedFields(form: BotForm, saved: BotForm): Set<keyof BotFormErrors> 
   return touched;
 }
 
-/** Editor di un Bot: compito, agente, modello, effort, skill, immagine e abilitazione. */
+/** Editor di un Bot: compito, agente, modello, effort, skill e abilitazione. */
 export default function AgentBotEditor({
   bot,
   integrations,
@@ -70,7 +67,6 @@ export default function AgentBotEditor({
   const savedKey = JSON.stringify(saved);
   const [form, setForm] = useState(saved);
   const [attempted, setAttempted] = useState(false);
-  const [imageError, setImageError] = useState<string | null>(null);
 
   // Il Bot salvato è cambiato davvero (ripristino, modifica altrove): il modulo riparte da lì.
   useEffect(() => setForm(JSON.parse(savedKey) as BotForm), [savedKey]);
@@ -83,7 +79,6 @@ export default function AgentBotEditor({
   );
   const backendField = error === null ? null : fieldOfBackendError(error);
   if (error !== null && backendField !== null) shown[backendField] = error;
-  const imageMessage = imageError ?? (backendField === "image" ? error : null);
 
   const change = (next: BotForm) => {
     setForm(next);
@@ -141,17 +136,6 @@ export default function AgentBotEditor({
 
       <BotKindsField kinds={form.kinds} disabled={busy} onChange={(kinds) => change({ ...form, kinds })} />
 
-      <SecretaryImageField
-        name={form.name}
-        fallbackName={NEW_BOT_FALLBACK_NAME}
-        image={form.image}
-        disabled={busy}
-        onPick={(image) => change({ ...form, image })}
-        onRemove={() => change({ ...form, image: null })}
-        onError={setImageError}
-      />
-      {imageMessage && <p className="text-[11px] text-destructive">{imageMessage}</p>}
-
       {!general && (
         <label className="flex items-center gap-2 text-[13px]">
           <input
@@ -177,7 +161,7 @@ export default function AgentBotEditor({
         {bot !== null && bot.preset !== null && (
           <ConfirmButton
             label="Ripristina predefinito"
-            question="Compito, modello, effort, skill e tipi di task tornano quelli predefiniti; nome, agente e immagine restano."
+            question="Compito, modello, effort, skill e tipi di task tornano quelli predefiniti; nome e agente restano."
             confirmLabel="Ripristina"
             disabled={busy}
             onConfirm={onRestore}

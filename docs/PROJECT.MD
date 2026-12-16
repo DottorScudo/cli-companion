@@ -269,8 +269,7 @@ Il progetto resta aggiornato **senza che nessuno debba ricordarselo**: alla conc
 l'agente, a portarne l'esito nel progetto. Vale solo con il Progetto **acceso**; da spento nulla cambia.
 
 Ogni conclusione passa di qui: `complete_task` (`completed` o `failed`), ogni altro passaggio a `failed` ("Ferma",
-avvio fallito, worker uscito) e "Segna come fatto" su un task fallito (`TaskAction::MarkDone`, dalla board o
-confermato dall'HUB). Il registro dell'automazione accoda `Effect::ProjectOutcome` con il task (id,
+avvio fallito, worker uscito) e "Segna come fatto" su un task fallito (`TaskAction::MarkDone`, dalla board). Il registro dell'automazione accoda `Effect::ProjectOutcome` con il task (id,
 titolo, `goal`, esito, riepilogo e `follow_ups` del report); l'effetto si applica fuori dal lock, su un thread
 dell'host, con `Host::record_task_outcome` → `project::commands::record_task_outcome`, che passa dalla persistenza
 di ogni altra modifica ed emette `project-update`. Un task senza `goal` e senza `follow_ups` non produce nulla. Il

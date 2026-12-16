@@ -39,8 +39,8 @@ pub fn valid_branch(s: &str) -> bool {
         && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/'))
 }
 
-/// Id di un workspace usabile come nome di file nella cartella dati (board,
-/// thread dell'HUB): non vuoto, solo lettere e cifre ASCII, `-` e `_`, quindi
+/// Id di un workspace usabile come nome di file nella cartella dati (board):
+/// non vuoto, solo lettere e cifre ASCII, `-` e `_`, quindi
 /// nessun separatore ne' `..` che lo facciano uscire dalla cartella.
 pub fn valid_workspace_id(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')

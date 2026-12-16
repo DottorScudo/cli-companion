@@ -52,33 +52,12 @@ impl Task {
         Ok(())
     }
 
-    pub(super) fn question_answered(
-        &mut self,
-        session: &str,
-        id: &str,
-        answer: Option<String>,
-        now: i64,
-    ) -> Result<(), LifecycleError> {
+    /// L'utente ha risposto nel terminale: la domanda si chiude senza testo.
+    pub(super) fn question_answered(&mut self, session: &str, id: &str, now: i64) -> Result<(), LifecycleError> {
         self.live_worker_mut(session)?;
         let q = self.pending_with_id(id)?;
         q.answered_at = Some(now);
-        q.answer = answer;
         *self.live_worker_mut(session)? = WorkerActivity::Running;
-        self.updated_at = now;
-        Ok(())
-    }
-
-    pub(super) fn answer_undelivered(&mut self, session: &str, id: &str, now: i64) -> Result<(), LifecycleError> {
-        self.live_worker_mut(session)?;
-        let attempt = self.attempts;
-        let q = self
-            .questions
-            .last_mut()
-            .filter(|q| q.id == id && q.attempt == attempt && q.answered_at.is_some() && q.answer.is_some())
-            .ok_or(LifecycleError::Stale)?;
-        q.answered_at = None;
-        q.answer = None;
-        *self.live_worker_mut(session)? = WorkerActivity::AwaitingAnswer;
         self.updated_at = now;
         Ok(())
     }

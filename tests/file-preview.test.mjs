@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { clipLine, gutterDigits, MAX_LINE_CHARS, openButton, splitLines } from "../src/lib/filePreview.ts";
+import { clipLine, formatSize, gutterDigits, MAX_LINE_CHARS, openButton, splitLines } from "../src/lib/filePreview.ts";
 
 describe("filePreview: splitLines", () => {
   it("divide LF e CRLF allo stesso modo", () => {
@@ -59,5 +59,23 @@ describe("filePreview: openButton", () => {
     assert.equal(button.disabled, true);
     assert.match(button.title, /non si apre da qui.*Mostra nella cartella/);
     assert.ok(button.label.startsWith("Apri") && button.label.includes(button.title));
+  });
+});
+
+describe("filePreview: formatSize", () => {
+  it("byte, KB, MB e GB con una cifra decimale sotto le dieci unità", () => {
+    assert.equal(formatSize(0), "0 B");
+    assert.equal(formatSize(512), "512 B");
+    assert.equal(formatSize(1023), "1023 B");
+    assert.equal(formatSize(1024), "1 KB");
+    assert.equal(formatSize(1536), "1,5 KB");
+    assert.equal(formatSize(20 * 1024), "20 KB");
+    assert.equal(formatSize(10 * 1024 * 1024), "10 MB");
+    assert.equal(formatSize(3.25 * 1024 * 1024), "3,3 MB");
+    assert.equal(formatSize(5 * 1024 ** 4), "5120 GB");
+  });
+
+  it("un valore negativo vale zero", () => {
+    assert.equal(formatSize(-5), "0 B");
   });
 });

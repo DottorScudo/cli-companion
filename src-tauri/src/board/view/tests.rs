@@ -251,7 +251,7 @@ fn the_pending_question_is_in_the_view_and_does_not_need_attention() {
 #[test]
 fn an_answered_question_leaves_the_view() {
     let mut b = board_with_a_question();
-    let answered = TaskEvent::QuestionAnswered { session: "w1".into(), question_id: "q-1-1".into(), answer: None };
+    let answered = TaskEvent::QuestionAnswered { session: "w1".into(), question_id: "q-1-1".into() };
     b.task_mut("a").unwrap().apply(answered, 9).unwrap();
     let v = view(&b, "a");
     assert!(v.question.is_none());

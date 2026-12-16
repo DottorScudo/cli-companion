@@ -1,21 +1,17 @@
 import { Gauge, SlidersHorizontal } from "lucide-react";
 import { Button } from "../ui/button";
-import OfficeButton from "../office/OfficeButton";
 import UpdateDot from "../UpdateDot";
 import { useStore } from "../../hooks/useStore";
-import { useHeadroomEnabled, useOfficeShown } from "../../hooks/useView";
+import { useHeadroomEnabled } from "../../hooks/useView";
 import { openHeadroomDashboard } from "../../app/actions/headroom";
 import { openSettings } from "../../app/actions/settings";
-import { toggleOffice } from "../../app/actions/view";
 import { configStore } from "../../stores/config";
 import { uiStore } from "../../stores/ui";
 
-/** Piede della sidebar (senza la barra dei mondi): Impostazioni (con il pallino se c'è un aggiornamento), Ufficio e versione. */
+/** Piede della sidebar: Impostazioni (con il pallino se c'è un aggiornamento), Headroom e versione. */
 export default function SidebarFooter() {
   const updateAvailable = useStore(uiStore, (s) => s.updateAvailable);
-  const botsEnabled = useStore(configStore, (s) => s.botSettings.enabled);
   const appVersion = useStore(configStore, (s) => s.appVersion);
-  const officeShown = useOfficeShown();
   const headroomEnabled = useHeadroomEnabled();
 
   return (
@@ -42,7 +38,6 @@ export default function SidebarFooter() {
           <Gauge className="!size-[15px]" />
         </Button>
       )}
-      {botsEnabled && <OfficeButton shown={officeShown} onToggle={toggleOffice} />}
       {appVersion && <span className="font-mono text-[11px] text-faint">v{appVersion}</span>}
     </div>
   );

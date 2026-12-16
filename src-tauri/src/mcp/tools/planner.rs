@@ -5,25 +5,11 @@
 use super::{get_task_details_tool, list_tasks_tool, propose_tasks_tool, read_settings_tool, tool};
 use serde_json::{json, Value};
 
-/// Istruzioni generali del server per il pianificatore (Agents HUB spento).
-const PLANNER_INSTRUCTIONS: &str = "cli-companion: you are an automated planner. Call get_task first and \
+/// Istruzioni generali del server per il pianificatore: un dubbio si chiede con `ask_user`.
+pub(super) const PLANNER_INSTRUCTIONS: &str = "cli-companion: you are an automated planner. Call get_task first and \
     follow its instructions: explore the repository without changing anything, propose the tasks with a single \
-    propose_tasks call (or list your questions for the user in the summary) and ALWAYS finish with complete_task. \
-    Nobody reads your terminal: never wait for an answer.";
-
-/// Le stesse con l'Agents HUB acceso: un dubbio si chiede con `ask_user`.
-const PLANNER_INSTRUCTIONS_HUB: &str = "cli-companion: you are an automated planner. Call get_task first and follow its \
-    instructions: explore the repository without changing anything, propose the tasks with a single propose_tasks call \
-    and ALWAYS finish with complete_task. If a doubt blocks the plan, call ask_user and end your turn: the answer arrives \
-    in this terminal.";
-
-pub(super) fn planner_instructions(hub: bool) -> &'static str {
-    if hub {
-        PLANNER_INSTRUCTIONS_HUB
-    } else {
-        PLANNER_INSTRUCTIONS
-    }
-}
+    propose_tasks call and ALWAYS finish with complete_task. If a doubt blocks the plan, call ask_user and end your \
+    turn: the answer arrives in this terminal.";
 
 pub fn planner_tools() -> Vec<Value> {
     vec![
@@ -64,19 +50,17 @@ pub fn planner_tools() -> Vec<Value> {
 mod tests {
     use super::*;
     use crate::automation::Role;
-    use crate::mcp::tests::{gates, HUB, NO_GATES};
+    use crate::mcp::tests::NO_GATES;
     use crate::mcp::tools::{instructions, tools_for};
 
-    /// The planner set (measured 4_117): its own get_task and complete_task plus the shared
+    /// The planner's own set (measured 4_117): its own get_task and complete_task plus the shared
     /// propose_tasks, list_tasks, get_task_details and a shorter get_workspace_settings.
     /// Do not raise it to fit new text, shorten the text.
     const PLANNER_TOOLS_CEILING: usize = 4_150;
-    /// The planner server instructions (measured 339).
+    /// The listed planner set: the set above plus ask_user, always on (measured 4_813).
+    const PLANNER_LISTED_TOOLS_CEILING: usize = 4_850;
+    /// The planner server instructions (measured 342).
     const PLANNER_INSTRUCTIONS_CEILING: usize = 400;
-    /// The planner set with the Agents HUB on: the set above plus ask_user (measured 4_813).
-    const PLANNER_HUB_TOOLS_CEILING: usize = 4_850;
-    /// The planner server instructions with the Agents HUB on (measured 342).
-    const PLANNER_HUB_INSTRUCTIONS_CEILING: usize = 400;
 
     fn tool_named(name: &str) -> Value {
         planner_tools().into_iter().find(|t| t["name"] == name).unwrap()
@@ -86,20 +70,20 @@ mod tests {
     fn size_budget_of_the_planner_text() {
         let tools = serde_json::to_string(&planner_tools()).unwrap().chars().count();
         assert!(tools <= PLANNER_TOOLS_CEILING, "planner tools are {tools} chars, ceiling {PLANNER_TOOLS_CEILING}");
-        let hub_tools = serde_json::to_string(&tools_for(Role::Planner, HUB)).unwrap().chars().count();
+        let listed = serde_json::to_string(&tools_for(Role::Planner, NO_GATES)).unwrap().chars().count();
         assert!(
-            hub_tools <= PLANNER_HUB_TOOLS_CEILING,
-            "planner tools with the hub are {hub_tools} chars, ceiling {PLANNER_HUB_TOOLS_CEILING}"
+            listed <= PLANNER_LISTED_TOOLS_CEILING,
+            "listed planner tools are {listed} chars, ceiling {PLANNER_LISTED_TOOLS_CEILING}"
         );
-        for (hub, ceiling) in [(false, PLANNER_INSTRUCTIONS_CEILING), (true, PLANNER_HUB_INSTRUCTIONS_CEILING)] {
-            let text = instructions(Some(Role::Planner), None, gates(hub));
-            let n = text.chars().count();
-            assert!(n <= ceiling, "planner instructions (hub {hub}) are {n} chars, ceiling {ceiling}");
-            assert!(!text.contains('\n') && !text.contains("  "), "one line with single spaces");
-            assert!(
-                text.contains("automated planner") && text.contains("propose_tasks") && text.contains("complete_task")
-            );
-        }
+        let text = instructions(Some(Role::Planner), None, NO_GATES);
+        let n = text.chars().count();
+        assert!(
+            n <= PLANNER_INSTRUCTIONS_CEILING,
+            "planner instructions are {n} chars, ceiling {PLANNER_INSTRUCTIONS_CEILING}"
+        );
+        assert!(!text.contains('\n') && !text.contains("  "), "one line with single spaces");
+        assert!(text.contains("automated planner") && text.contains("propose_tasks") && text.contains("complete_task"));
+        assert!(text.contains("call ask_user"));
     }
 
     #[test]
@@ -116,7 +100,15 @@ mod tests {
             tools_for(Role::Planner, NO_GATES).iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
         assert_eq!(
             names,
-            ["get_task", "complete_task", "propose_tasks", "list_tasks", "get_task_details", "get_workspace_settings"]
+            [
+                "get_task",
+                "complete_task",
+                "ask_user",
+                "propose_tasks",
+                "list_tasks",
+                "get_task_details",
+                "get_workspace_settings"
+            ]
         );
     }
 }

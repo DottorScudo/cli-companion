@@ -1,10 +1,9 @@
-//! Validazione dei campi di un Bot (e dei nomi della pool): il frontend non e'
+//! Validazione dei campi di un Bot: il frontend non e'
 //! fidato. Pura: gli agenti arrivano con `AgentCatalog`. Gli errori sono in
 //! italiano (li mostra l'interfaccia). Unicita' dei nomi e degli id: `agent_bots`.
 
 use super::agent::{AgentBotDraft, ModelChoice, SkillRef};
 use super::catalog::AgentCatalog;
-use super::image::validate_image;
 use crate::agents::presets::PRESETS as PLUGIN_SKILLS;
 use crate::agents::{effort_is_supported, model_is_valid, AgentIntegration, AgentUnavailable};
 use crate::board::TaskKind;
@@ -12,7 +11,7 @@ use crate::board::TaskKind;
 pub const NAME_MAX_CHARS: usize = 24;
 pub const TASK_MAX_CHARS: usize = 300;
 
-/// Nome di un Bot o della pool: trim, 1-24 caratteri, niente caratteri di controllo.
+/// Nome di un Bot: trim, 1-24 caratteri, niente caratteri di controllo.
 pub fn normalize_name(raw: &str) -> Result<String, String> {
     let name = raw.trim();
     let chars = name.chars().count();
@@ -34,7 +33,6 @@ pub fn validate_draft(draft: AgentBotDraft, catalog: &AgentCatalog) -> Result<Ag
             return Err(format!("{} non supporta l'effort “{}”", agent.display_name(), effort.as_str()));
         }
     }
-    let image = draft.image.map(|img| validate_image(&img.png, &img.color)).transpose()?;
     Ok(AgentBotDraft {
         name: normalize_name(&draft.name)?,
         task: normalize_task(&draft.task)?,
@@ -44,7 +42,6 @@ pub fn validate_draft(draft: AgentBotDraft, catalog: &AgentCatalog) -> Result<Ag
         skill: draft.skill.map(validate_skill).transpose()?,
         kinds: normalize_kinds(draft.kinds),
         enabled: draft.enabled,
-        image,
     })
 }
 
@@ -106,7 +103,6 @@ mod tests {
     use super::*;
     use crate::agents::testing::{FakeIntegration, FAKE_MODEL_LARGE};
     use crate::agents::{Capability, Effort, ModelTier};
-    use crate::bots::BotImage;
 
     const FULL: &str = "fake-full";
     const PLAIN: &str = "fake-plain";
@@ -130,7 +126,6 @@ mod tests {
             skill: None,
             kinds: vec![TaskKind::Work],
             enabled: true,
-            image: None,
         }
     }
 
@@ -231,11 +226,5 @@ mod tests {
         assert_eq!(kinds(TaskKind::ALL.to_vec()), all);
         // Nessun tipo = Bot solo interattivo: ammesso.
         assert!(kinds(Vec::new()).is_empty());
-    }
-
-    #[test]
-    fn the_image_is_validated() {
-        let bad = AgentBotDraft { image: Some(BotImage { png: "AAAA".into(), color: "#112233".into() }), ..draft() };
-        assert!(check(bad).is_err());
     }
 }

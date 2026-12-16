@@ -14,9 +14,6 @@ import {
 const BUILTINS = [
   { id: "builtin:claude", name: "Claude Code", command: "claude", restore_command: "claude", agent_id: "claude-code" },
 ];
-const IMAGE = { png: "AAAA", color: "#112233" };
-const BOTS = { enabled: true, names: ["Bolt"], images: { Bolt: IMAGE } };
-const imageOf = (name) => (name === "Bolt" ? IMAGE : undefined);
 
 const ws = (id, extra = {}) => ({
   id,
@@ -168,8 +165,6 @@ describe("sidebarTerminals", () => {
       over.runtime ?? {},
       over.workspaces ?? WORKSPACES,
       BUILTINS,
-      over.bots ?? BOTS,
-      imageOf,
     );
 
   it("terminali del workspace nell'ordine della griglia, con etichetta e stato", () => {
@@ -202,14 +197,10 @@ describe("sidebarTerminals", () => {
     assert.deepEqual([byKey.a.pinned, byKey.b.pinned, byKey.c.pinned], [false, false, true]);
   });
 
-  it("bot e immagine solo con la funzione attiva", () => {
-    const [on] = derive("w2");
-    assert.equal(on.bot, "Bolt");
-    assert.equal(on.botImage, IMAGE);
-    const [off] = derive("w2", { bots: { ...BOTS, enabled: false } });
-    assert.equal(off.bot, undefined);
-    assert.equal(off.botImage, undefined);
-    assert.equal(derive("w2", { tabs: [tab("d", "w2", { bot: "Nova" })] })[0].botImage, undefined);
+  it("il nome interno della sessione (bot) non si mostra", () => {
+    const [terminal] = derive("w2");
+    assert.equal("bot" in terminal, false);
+    assert.equal(terminal.label, "WS w2");
   });
 
   it("workspace senza gruppo: elenco vuoto; tab sparito dai tab: saltato", () => {
@@ -227,18 +218,16 @@ describe("sidebarTerminals", () => {
 });
 
 describe("sameSidebarTerminals", () => {
-  const list = (runtime = {}, bots = BOTS) =>
-    sidebarTerminals("w1", layout(), TABS, runtime, WORKSPACES, BUILTINS, bots, imageOf);
+  const list = (runtime = {}) => sidebarTerminals("w1", layout(), TABS, runtime, WORKSPACES, BUILTINS);
 
   it("elenchi ricalcolati con gli stessi dati sono uguali", () => {
     assert.ok(sameSidebarTerminals(list({ a: { busy: true } }), list({ a: { busy: true } })));
   });
 
-  it("cambia con stato, etichetta, bot, lunghezza", () => {
+  it("cambia con stato, etichetta, lunghezza", () => {
     const base = list();
     assert.ok(!sameSidebarTerminals(base, list({ a: { busy: true } })));
     assert.ok(!sameSidebarTerminals(base, list({ a: { busy: false, title: "x" } })));
-    assert.ok(!sameSidebarTerminals(base, list({}, { ...BOTS, enabled: false })));
     assert.ok(!sameSidebarTerminals(base, base.slice(1)));
   });
 

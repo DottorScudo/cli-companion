@@ -1,23 +1,18 @@
 import { AlertTriangle, MessageCircleQuestion } from "lucide-react";
 import type { Task } from "../../lib/board";
 import { attentionInfo } from "../../lib/needsYou";
-import type { BotImage } from "../../lib/bots";
 import { cn } from "@/lib/utils";
-import BotAvatar from "../BotAvatar";
 
 interface AttentionCardProps {
   task: Task;
   /** Domanda del worker (blu, decide l'utente) invece di semplice attenzione (arancione). */
   question: boolean;
-  /** Nome del bot del tab del worker (se la funzione e' attiva). */
-  bot?: string;
-  botImage?: BotImage;
   /** Porta al terminale del worker, o al Tasks Manager se il task non ha un tab. */
   onGo: () => void;
 }
 
-/** Card di un task in corso che aspetta l'utente: tipo, bot, titolo, testo disponibile e "Vai al terminale". */
-export default function AttentionCard({ task, question, bot, botImage, onGo }: AttentionCardProps) {
+/** Card di un task in corso che aspetta l'utente: tipo, titolo, testo disponibile e "Vai al terminale". */
+export default function AttentionCard({ task, question, onGo }: AttentionCardProps) {
   const Icon = question ? MessageCircleQuestion : AlertTriangle;
   const info = attentionInfo(task);
   const tone = question ? "text-primary" : "text-status-attention";
@@ -32,13 +27,6 @@ export default function AttentionCard({ task, question, bot, botImage, onGo }: A
       <div className={cn("flex min-w-0 items-center gap-1.5 text-[11px] font-semibold", tone)}>
         <Icon className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
         <span className="flex-shrink-0">{info.label}</span>
-        {bot && (
-          <>
-            <span aria-hidden="true">·</span>
-            <BotAvatar name={bot} size={14} image={botImage} />
-            <span className="truncate uppercase">{bot}</span>
-          </>
-        )}
       </div>
       <div className="line-clamp-2 break-words text-[13px] font-medium">{task.title}</div>
       {info.text && (

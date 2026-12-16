@@ -4,12 +4,10 @@
 
 import { GROUP_STATUS, countNeedingInput } from "../lib/agents.ts";
 import type { TabStatus } from "../lib/agents.ts";
-import type { BotImage } from "../lib/bots.ts";
 import { GLOBAL_ID, groupIndicator } from "../lib/layout.ts";
 import type { LayoutState } from "../lib/layout.ts";
 import { allLaunches } from "../lib/launch.ts";
-import type { BotSettings, BuiltinLaunch, Workspace } from "../lib/tauri.ts";
-import { shownBot } from "./config.ts";
+import type { BuiltinLaunch, Workspace } from "../lib/tauri.ts";
 import { sameStatus, statusOf } from "./tabRuntime.ts";
 import type { RuntimeState, TabRuntime } from "./tabRuntime.ts";
 import type { TabEntry, TabsState } from "./tabs.ts";
@@ -31,10 +29,6 @@ export interface TitleTab {
 export interface SidebarTerminal {
   key: string;
   label: string;
-  /** Nome del bot della sessione; assente = funzione spenta. */
-  bot?: string;
-  /** Immagine del bot (se il suo nome ne ha una). */
-  botImage?: BotImage;
   status: TabStatus;
   pinned: boolean;
   /** È il pannello attivo del gruppo mostrato. */
@@ -114,10 +108,7 @@ export function sameTitleTabs(a: TitleBarTabs, b: TitleBarTabs): boolean {
   return sameGlobal && a.groups.length === b.groups.length && a.groups.every((g, i) => sameTitleTab(g, b.groups[i]));
 }
 
-/**
- * Terminali di un workspace per la sidebar, nell'ordine della griglia. Il bot
- * (nome e immagine) compare solo con la funzione attiva.
- */
+/** Terminali di un workspace per la sidebar, nell'ordine della griglia. */
 export function sidebarTerminals(
   workspaceId: string,
   layout: LayoutState,
@@ -125,37 +116,13 @@ export function sidebarTerminals(
   runtime: RuntimeState,
   workspaces: readonly Workspace[],
   builtins: BuiltinLaunch[],
-  bots: BotSettings,
-  botImageOf: (name: string) => BotImage | undefined,
 ): SidebarTerminal[] {
   const group = layout.groups.find((g) => g.workspaceId === workspaceId);
   if (!group) return [];
   const tabByKey = new Map(tabs.map((t) => [t.key, t]));
   return group.order.flatMap((key) => {
     const tab = tabByKey.get(key);
-    return tab
-      ? [terminalOf(tab, group.activeTabId === key, layout, runtime, workspaces, builtins, bots, botImageOf)]
-      : [];
-  });
-}
-
-/** Terminali con le chiavi date (nell'ordine delle chiavi); una chiave senza tab aperto è saltata. */
-export function terminalsByKey(
-  keys: readonly string[],
-  layout: LayoutState,
-  tabs: TabsState,
-  runtime: RuntimeState,
-  workspaces: readonly Workspace[],
-  builtins: BuiltinLaunch[],
-  bots: BotSettings,
-  botImageOf: (name: string) => BotImage | undefined,
-): SidebarTerminal[] {
-  const tabByKey = new Map(tabs.map((t) => [t.key, t]));
-  return keys.flatMap((key) => {
-    const tab = tabByKey.get(key);
-    if (!tab) return [];
-    const active = layout.groups.find((g) => g.workspaceId === tab.workspaceId)?.activeTabId === key;
-    return [terminalOf(tab, active, layout, runtime, workspaces, builtins, bots, botImageOf)];
+    return tab ? [terminalOf(tab, group.activeTabId === key, layout, runtime, workspaces, builtins)] : [];
   });
 }
 
@@ -166,16 +133,12 @@ function terminalOf(
   runtime: RuntimeState,
   workspaces: readonly Workspace[],
   builtins: BuiltinLaunch[],
-  bots: BotSettings,
-  botImageOf: (name: string) => BotImage | undefined,
 ): SidebarTerminal {
   const rt = runtime[tab.key];
   const ws = workspaces.find((w) => w.id === tab.workspaceId);
   return {
     key: tab.key,
     label: tabLabel(tab, rt, ws, builtins),
-    bot: shownBot(bots, tab.bot),
-    botImage: bots.enabled ? botImageOf(tab.bot) : undefined,
     status: statusOf(rt),
     pinned: layout.global.order.includes(tab.key),
     active,
@@ -191,8 +154,6 @@ export function sameSidebarTerminals(a: SidebarTerminal[], b: SidebarTerminal[])
       return (
         t.key === u.key &&
         t.label === u.label &&
-        t.bot === u.bot &&
-        t.botImage === u.botImage &&
         t.pinned === u.pinned &&
         t.active === u.active &&
         sameStatus(t.status, u.status)

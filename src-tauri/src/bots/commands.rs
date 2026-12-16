@@ -12,7 +12,6 @@ use super::skills::{selectable_skills, BotSkillOption};
 use super::validate::validate_draft;
 use super::{update, BotSettings, BotSettingsStore};
 use crate::agents::registry;
-use crate::hub::settings::HubSettingsStore;
 use crate::store::data_dir;
 use crate::workspaces::{Workspace, WorkspaceStore};
 use tauri::{AppHandle, Manager, State};
@@ -26,8 +25,7 @@ pub fn list_agent_bots(state: State<BotSettingsStore>) -> Vec<AgentBot> {
 pub async fn create_agent_bot(app: AppHandle, draft: AgentBotDraft) -> Result<BotSettings, String> {
     crate::blocking(move || {
         let draft = validate_draft(draft, &AgentCatalog::current())?;
-        let taken = secretary_names(&app);
-        update(&app, |s| agent_bots::create(&mut s.agents, draft, &taken).map(drop))
+        update(&app, |s| agent_bots::create(&mut s.agents, draft).map(drop))
     })
     .await
 }
@@ -36,8 +34,7 @@ pub async fn create_agent_bot(app: AppHandle, draft: AgentBotDraft) -> Result<Bo
 pub async fn update_agent_bot(app: AppHandle, id: String, draft: AgentBotDraft) -> Result<BotSettings, String> {
     crate::blocking(move || {
         let draft = validate_draft(draft, &AgentCatalog::current())?;
-        let taken = secretary_names(&app);
-        update(&app, |s| agent_bots::update(&mut s.agents, &id, draft, &taken))
+        update(&app, |s| agent_bots::update(&mut s.agents, &id, draft))
     })
     .await
 }
@@ -64,9 +61,8 @@ pub async fn restore_agent_bot_preset(app: AppHandle, id: String) -> Result<BotS
 #[tauri::command]
 pub async fn restore_agent_bot_presets(app: AppHandle) -> Result<BotSettings, String> {
     crate::blocking(move || {
-        let taken = secretary_names(&app);
         update(&app, |s| {
-            agent_bots::restore_presets(&mut s.agents, &taken);
+            agent_bots::restore_presets(&mut s.agents);
             Ok(())
         })
     })
@@ -81,11 +77,6 @@ pub async fn list_bot_skills(app: AppHandle) -> Result<Vec<BotSkillOption>, Stri
         Ok(selectable_skills(crate::user_skills::list(&store)?))
     })
     .await
-}
-
-/// I nomi dei segretari dell'HUB, in minuscolo: un Bot non li puo' prendere.
-pub(crate) fn secretary_names(app: &AppHandle) -> Vec<String> {
-    app.state::<HubSettingsStore>().read(|s| s.secretaries.iter().map(|sec| sec.name.to_lowercase()).collect())
 }
 
 /// L'agente del workspace: quello scelto o il predefinito globale. Se e'

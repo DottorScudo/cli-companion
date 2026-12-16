@@ -265,7 +265,7 @@ fn a_planner_proposes_once_with_its_task_as_source() {
     let e = call(&st, &h, &p, "propose_tasks", json!({"tasks": [spec("c", &[])]})).unwrap_err();
     assert_eq!(e, PLAN_PROPOSED_ONCE);
     // Anche dopo la decisione dell'utente.
-    boards::proposal_decide(&st, &h, "ws-1", &proposals[0].id, false).unwrap();
+    proposal_decide(&st, &h, "ws-1", &proposals[0].id, false).unwrap();
     assert_eq!(call(&st, &h, &p, "propose_tasks", json!({"tasks": [spec("c", &[])]})).unwrap_err(), PLAN_PROPOSED_ONCE);
     assert!(view(&st, &h).proposals.is_empty());
     // Le regole dell'Intake valgono anche qui.

@@ -27,7 +27,7 @@ export default function AgentBotRow({ bot, integrations, skills, editing, disabl
         !bot.enabled && "opacity-60",
       )}
     >
-      <BotAvatar name={bot.name} size={AVATAR_SIZE} image={bot.image ?? undefined} />
+      <BotAvatar name={bot.name} size={AVATAR_SIZE} />
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2 text-[13px] font-medium">
           <span className="truncate" title={bot.name}>

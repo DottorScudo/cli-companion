@@ -837,7 +837,7 @@ fn free_mode_texts_have_no_git_and_keep_the_security_rules() {
         let t = Task::from_spec(spec("a", &[]), 0);
         let e = EnvInfo { free: true, workdir: "C:\\proj", branch: None, base: None, ..env(&d, &t, None) };
         let label = "free mode (the folder is not a git repository)";
-        let instr = texts::instructions(&e, "Use tabs.", false);
+        let instr = texts::instructions(&e, "Use tabs.");
         assert!(instr.contains("Work only inside C:\\proj; never touch other folders."), "{instr}");
         assert!(instr
             .contains("This folder is not a git repository: work directly in it, there is nothing to commit or push"));
@@ -1258,7 +1258,7 @@ fn reviewer_environment_does_not_ask_to_commit_or_branch() {
 fn instructions_carry_rules_guardrails_and_the_working_folder() {
     let d = delivery(DeliveryMode::Commit, false);
     let t = worktree_task(&d);
-    let text = texts::instructions(&env(&d, &t, None), "  never run the e2e suite  ", false);
+    let text = texts::instructions(&env(&d, &t, None), "  never run the e2e suite  ");
     for m in [
         "Work only inside C:\\proj",
         "Commit only the files you changed",
@@ -1282,14 +1282,14 @@ fn instructions_carry_rules_guardrails_and_the_working_folder() {
     assert_eq!(standard, texts::ENGINEERING_STANDARD.as_str());
     assert!(standard.starts_with("1. Project first.") && standard.contains("Security is a blocker"));
     // Senza regole niente blocco.
-    assert!(!texts::instructions(&env(&d, &t, None), "  ", false).contains("Workspace rules"));
+    assert!(!texts::instructions(&env(&d, &t, None), "  ").contains("Workspace rules"));
 }
 
 #[test]
 fn worker_and_reviewer_instructions_carry_every_rule_of_the_engineering_standard() {
     let d = delivery(DeliveryMode::Commit, false);
     let t = worktree_task(&d);
-    let text = texts::instructions(&env(&d, &t, None), "", false);
+    let text = texts::instructions(&env(&d, &t, None), "");
     let reviewer = texts::reviewer_instructions(&env(&d, &t, None), "", false);
     for rule in [
         "Concurrency, only when the change touches shared state",
@@ -1365,41 +1365,30 @@ fn the_generic_model_shape_leaves_the_agent_rule_to_the_resolved_agent() {
 fn the_handoff_line_is_added_to_the_common_instructions_only_when_there_is_a_handoff() {
     let d = delivery(DeliveryMode::Commit, false);
     let t = worktree_task(&d);
-    let plain = texts::instructions(&env(&d, &t, None), "rules", false);
+    let plain = texts::instructions(&env(&d, &t, None), "rules");
     assert!(!plain.contains("`dependencies`"));
-    let with = texts::instructions(&EnvInfo { handoff: true, ..env(&d, &t, None) }, "rules", false);
+    let with = texts::instructions(&EnvInfo { handoff: true, ..env(&d, &t, None) }, "rules");
     assert_eq!(with.matches(texts::HANDOFF_NOTE).count(), 1);
     assert!(texts::HANDOFF_NOTE.is_ascii());
     assert_eq!(with.replace(&format!("- {}\n", texts::HANDOFF_NOTE), ""), plain);
 }
 
 #[test]
-fn ask_user_replaces_the_plain_text_question_line_and_nothing_else() {
+fn the_worker_asks_blocking_doubts_with_ask_user_and_never_in_plain_text() {
     let d = delivery(DeliveryMode::Commit, false);
     let t = worktree_task(&d);
-    let plain = texts::instructions(&env(&d, &t, None), "rules", false);
-    let tool = texts::instructions(&env(&d, &t, None), "rules", true);
-    assert!(plain.contains("- If you need a decision from the user, ask the question in plain text and end your turn: the user answers in your terminal. Do not guess.\n"));
-    assert!(!plain.contains("ask_user"));
-    assert!(tool.contains(&format!("- {}\n", texts::ASK_WITH_TOOL)));
-    assert!(tool.contains("call ask_user with one clear question") && !tool.contains("ask the question in plain text"));
-    let swapped = plain.replace(
-        "If you need a decision from the user, ask the question in plain text and end your turn: the user answers in your terminal. Do not guess.",
-        texts::ASK_WITH_TOOL,
-    );
-    assert_eq!(swapped, tool);
+    let text = texts::instructions(&env(&d, &t, None), "rules");
+    assert!(text.contains(&format!("- {}\n", texts::ASK_WITH_TOOL)));
+    assert!(text.contains("call ask_user with one clear question") && !text.contains("ask the question in plain text"));
 }
 
 #[test]
-fn the_planner_gets_the_ask_user_section_before_the_workspace_rules_only_with_the_tool() {
+fn the_planner_gets_the_ask_user_section_before_the_workspace_rules() {
     let d = delivery(DeliveryMode::Commit, true);
     let t = worktree_task(&d);
-    let plain = texts::planner_instructions(&env(&d, &t, None), "specs in Italian", false);
-    let tool = texts::planner_instructions(&env(&d, &t, None), "specs in Italian", true);
-    assert!(!plain.contains("ask_user") && !plain.contains("## Asking the user"));
+    let text = texts::planner_instructions(&env(&d, &t, None), "specs in Italian");
     let section = texts::PLANNER_ASK_USER.trim_end();
-    assert!(tool.contains(section) && section.starts_with("## Asking the user"));
-    assert!(tool.find(section).unwrap() < tool.find("Workspace rules (always apply").unwrap());
-    assert!(tool.ends_with("specs in Italian"));
-    assert_eq!(tool.replace(&format!("\n\n{section}"), ""), plain);
+    assert!(text.contains(section) && section.starts_with("## Asking the user"));
+    assert!(text.find(section).unwrap() < text.find("Workspace rules (always apply").unwrap());
+    assert!(text.ends_with("specs in Italian"));
 }

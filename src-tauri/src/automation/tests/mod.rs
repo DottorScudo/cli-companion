@@ -24,12 +24,12 @@ mod e2e_cancel;
 mod e2e_manual;
 mod free_mode;
 mod handoff;
-mod hub_hook;
 mod partial_accept;
 mod plan;
 mod project;
 mod project_flow;
 mod proposals;
+mod publish;
 mod questions;
 mod ready;
 mod reconcile;
@@ -44,7 +44,6 @@ mod session_end;
 mod settings;
 mod skills;
 mod task_agent;
-mod task_update_check;
 mod worker;
 mod worker_model;
 mod worker_state;
@@ -69,9 +68,6 @@ type SkillDir = (String, Result<std::path::PathBuf, String>);
 /// Variabili d'ambiente preparate per un tab: (tab, variabili).
 type StagedEnv = (String, Vec<(String, String)>);
 
-/// Scrittura in un terminale: (tab, byte).
-type TabWrite = (String, Vec<u8>);
-
 /// Lavoro differito di `Host::defer`.
 type Job = Box<dyn FnOnce() + Send>;
 
@@ -90,8 +86,6 @@ struct FakeHost {
     /// Board salvate (ultima per workspace) e viste emesse.
     saved: Arc<Mutex<HashMap<String, Board>>>,
     board_events: Arc<Mutex<Vec<BoardView>>>,
-    /// Revisioni passate a `board_published`, in ordine (per workspace e revisione).
-    published: Arc<Mutex<Vec<(String, u64)>>>,
     deleted: Arc<Mutex<Vec<String>>>,
     /// Task archiviati (workspace, task) e l'errore forzato di `archive_tasks`.
     archive_log: Arc<Mutex<Vec<(String, Task)>>>,
@@ -146,11 +140,6 @@ struct FakeHost {
     readiness: Arc<Mutex<HashMap<String, Option<Readiness>>>>,
     /// Agenti di cui `probe_agent` e' stato chiesto.
     probed: Arc<Mutex<Vec<String>>>,
-    /// Agents HUB acceso (spento di default).
-    hub: Arc<std::sync::atomic::AtomicBool>,
-    /// Scritture nei terminali (tab, byte) e interruttore che le fa fallire.
-    tab_writes: Arc<Mutex<Vec<TabWrite>>>,
-    write_fails: Arc<std::sync::atomic::AtomicBool>,
     /// I Bot-agente (di default i predefiniti).
     bots: FakeBots,
     /// Il Progetto di "ws-1" (vuoto di default) e le proposte registrate finora.
@@ -273,17 +262,6 @@ impl FakeHost {
     fn probed(&self) -> Vec<String> {
         self.probed.lock().unwrap().clone()
     }
-    fn set_hub(&self, on: bool) {
-        self.hub.store(on, std::sync::atomic::Ordering::SeqCst);
-    }
-    /// Da ora le scritture nei terminali falliscono.
-    fn fail_tab_writes(&self) {
-        self.write_fails.store(true, std::sync::atomic::Ordering::SeqCst);
-    }
-    /// Scritture riuscite nei terminali, in ordine.
-    fn tab_writes(&self) -> Vec<TabWrite> {
-        self.tab_writes.lock().unwrap().clone()
-    }
     /// Modifica i Bot dell'host (aggiungerne, disabilitarli, cambiarli).
     fn edit_bots(&self, f: impl FnOnce(&mut Vec<AgentBot>)) {
         f(&mut self.bots.0.lock().unwrap());
@@ -369,16 +347,6 @@ impl Host for FakeHost {
     fn emit_spawn(&self, ev: &SpawnEvent) {
         self.spawns.lock().unwrap().push(ev.clone());
         self.log.lock().unwrap().push(format!("spawn:{}:{}", ev.tab_id, ev.command));
-    }
-    fn hub_enabled(&self) -> bool {
-        self.hub.load(std::sync::atomic::Ordering::SeqCst)
-    }
-    fn write_to_tab(&self, tab_id: &str, data: &[u8]) -> Result<(), String> {
-        if self.write_fails.load(std::sync::atomic::Ordering::SeqCst) {
-            return Err("sessione chiusa".to_string());
-        }
-        self.tab_writes.lock().unwrap().push((tab_id.to_string(), data.to_vec()));
-        Ok(())
     }
     fn emit_close(&self, tab_id: &str) {
         self.log.lock().unwrap().push(format!("close:{tab_id}"));
@@ -496,9 +464,6 @@ impl Host for FakeHost {
     }
     fn emit_board(&self, view: &BoardView) {
         self.board_events.lock().unwrap().push(view.clone());
-    }
-    fn board_published(&self, view: &BoardView) {
-        self.published.lock().unwrap().push((view.workspace_id.clone(), view.rev));
     }
     fn emit_e2e(&self, ev: &crate::automation::e2e::E2eEvent) {
         self.e2e_events.lock().unwrap().push(ev.clone());
@@ -621,11 +586,35 @@ fn spec(id: &str, deps: &[&str]) -> Value {
     json!({"id": id, "title": format!("Task {id}"), "task": format!("do {id}"), "depends_on": deps, "model": "sonnet", "bot": "general"})
 }
 
+/// Accetta o scarta (come l'utente) un'intera proposta.
+fn proposal_decide(
+    st: &AutomationState,
+    h: &FakeHost,
+    ws_id: &str,
+    proposal_id: &str,
+    accept: bool,
+) -> Result<BoardView, String> {
+    boards::proposal_decide_selected(st, h, ws_id, proposal_id, accept, None)
+}
+
+/// Un task `plan` in coda nella radice, pianificato dal Bot `bot`.
+fn plan_with_bot(
+    st: &AutomationState,
+    h: &FakeHost,
+    ws_id: &str,
+    title: &str,
+    task: &str,
+    bot: &str,
+) -> Result<String, String> {
+    let req = PlanRequest { title: title.into(), task: task.into(), bot: Some(bot.into()), ..PlanRequest::default() };
+    create_plan_task(st, h, ws_id, &req)
+}
+
 /// Propone e accetta (come l'utente) i task: finiscono in coda e, se lo
 /// scheduler li sceglie, partono.
 fn queue(st: &AutomationState, h: &FakeHost, tasks: Vec<Value>) {
     let r = call(st, h, INTAKE, "propose_tasks", json!({"tasks": tasks})).unwrap();
-    boards::proposal_decide(st, h, "ws-1", r["proposal"].as_str().unwrap(), true).unwrap();
+    proposal_decide(st, h, "ws-1", r["proposal"].as_str().unwrap(), true).unwrap();
 }
 
 fn view(st: &AutomationState, h: &FakeHost) -> BoardView {

@@ -238,7 +238,7 @@ vanno scritte qui sotto, per versione, prima del tag.
   invece che con gli asterischi a vista; il testo semplice dell'app arriva come prima. I messaggi
   lunghi restano divisi in al più 3 parti, misurate sul testo visibile, e la formattazione
   prosegue da una parte all'altra. Se Telegram rifiuta una parte per la formattazione, la stessa
-  parte si rimanda una volta in testo semplice. Dettagli in `docs/CONNECTORS.MD`, «Invio».
+  parte si rimanda una volta in testo semplice. Dettagli in `docs/archivio/CONNECTORS.MD`, «Invio».
 - **Pannello del thread più snello.** Nell'Agents HUB la sezione Task del pannello a destra del
   thread mostra solo i task in corso e in coda; quelli conclusi o falliti non compaiono più
   (senza task attivi: «Nessun task in corso o in coda»).

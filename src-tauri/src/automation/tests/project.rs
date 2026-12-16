@@ -203,7 +203,7 @@ fn the_goal_is_checked_again_when_the_proposal_is_accepted() {
     let pid = r["proposal"].as_str().unwrap().to_string();
     let id = propose(&st, &h, json!([{"op": "update_goal", "id": "login", "set": {"state": "dropped"}}])).unwrap();
     approve(&st, &h, &id).unwrap();
-    let e = boards::proposal_decide(&st, &h, "ws-1", &pid, true).unwrap_err();
+    let e = proposal_decide(&st, &h, "ws-1", &pid, true).unwrap_err();
     assert_eq!(e, "task 'a': goal login is not open: link tasks only to open goals");
     assert_eq!(view(&st, &h).proposals.len(), 1, "the proposal stays: the user can discard it");
     assert!(task(&st, &h, "a").is_null());

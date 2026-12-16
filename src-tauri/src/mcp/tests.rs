@@ -40,30 +40,21 @@ const WORKER_TOOLS_CEILING: usize = 3_050;
 /// The read-only get_workspace_settings joined the set under the same ceiling: other descriptions were shortened.
 /// 5_850 = 5_300 plus the reviewer-only propose_tasks (accepted at once, `blocks`) and a short list_tasks (measured 5_809).
 const REVIEWER_TOOLS_CEILING: usize = 5_850;
-/// The worker set with the Agents HUB on: the hub-off set plus ask_user (measured 3_698).
-const WORKER_HUB_TOOLS_CEILING: usize = 3_750;
+/// The listed worker set: the set above plus ask_user, always on (measured 3_698).
+const WORKER_LISTED_TOOLS_CEILING: usize = 3_750;
 /// 800 = 700 plus the pending-proposal tools (measured 762).
 const SESSION_INSTRUCTIONS_CEILING: usize = 800;
-/// The worker server instructions with the Agents HUB on (measured 238).
-const WORKER_HUB_INSTRUCTIONS_CEILING: usize = 300;
+/// The worker server instructions, with ask_user (measured 238).
+const WORKER_INSTRUCTIONS_CEILING: usize = 300;
 /// The reviewer server instructions (measured 345).
 const REVIEWER_INSTRUCTIONS_CEILING: usize = 400;
 
 /// Nessun interruttore acceso.
-pub(super) const NO_GATES: Gates = Gates { hub: false, project: false };
-/// Solo l'Agents HUB acceso.
-pub(super) const HUB: Gates = Gates { hub: true, project: false };
-
-/// Solo l'HUB, acceso o spento.
-pub(super) fn gates(hub: bool) -> Gates {
-    Gates { hub, project: false }
-}
+pub(super) const NO_GATES: Gates = Gates { project: false };
 
 /// Backend finto: registra le chiamate (con l'attesa concessa) e risponde con `reply`.
 struct Fake {
     role: &'static str,
-    /// L'Agents HUB che `whoami` dichiara.
-    hub: bool,
     /// Il Progetto acceso che `whoami` dichiara.
     project: bool,
     reply: Result<Value, String>,
@@ -75,7 +66,6 @@ impl Fake {
     fn new(role: &'static str) -> Self {
         Self {
             role,
-            hub: false,
             project: false,
             reply: Ok(json!({ "ok": 1 })),
             calls: Mutex::default(),
@@ -86,11 +76,6 @@ impl Fake {
     /// Come `new`, ma `whoami` dichiara il Progetto acceso.
     fn with_project(role: &'static str) -> Self {
         Self { project: true, ..Self::new(role) }
-    }
-
-    /// Come `new`, ma `whoami` dichiara l'Agents HUB acceso.
-    fn with_hub(role: &'static str) -> Self {
-        Self { hub: true, ..Self::new(role) }
     }
 
     fn calls(&self) -> Vec<(String, Value)> {
@@ -108,9 +93,6 @@ impl Backend for Fake {
         self.timeouts.lock().unwrap().push((method.to_string(), timeout));
         if method == "whoami" {
             let mut v = json!({ "role": self.role, "session": "t1" });
-            if self.hub {
-                v["hub"] = json!(true);
-            }
             if self.project {
                 v["project"] = json!(true);
             }
@@ -150,15 +132,15 @@ fn size_budget_of_the_model_facing_text() {
         instr <= SESSION_INSTRUCTIONS_CEILING,
         "session instructions are {instr} chars, ceiling {SESSION_INSTRUCTIONS_CEILING}"
     );
-    let worker_hub = serde_json::to_string(&tools_for(Role::Worker, HUB)).unwrap().chars().count();
-    let worker_hub_instr = instructions(Some(Role::Worker), None, HUB).chars().count();
+    let worker_listed = serde_json::to_string(&tools_for(Role::Worker, NO_GATES)).unwrap().chars().count();
+    let worker_instr = instructions(Some(Role::Worker), None, NO_GATES).chars().count();
     assert!(
-        worker_hub <= WORKER_HUB_TOOLS_CEILING,
-        "worker tools with the hub are {worker_hub} chars, ceiling {WORKER_HUB_TOOLS_CEILING}"
+        worker_listed <= WORKER_LISTED_TOOLS_CEILING,
+        "listed worker tools are {worker_listed} chars, ceiling {WORKER_LISTED_TOOLS_CEILING}"
     );
     assert!(
-        worker_hub_instr <= WORKER_HUB_INSTRUCTIONS_CEILING,
-        "worker instructions with the hub are {worker_hub_instr} chars, ceiling {WORKER_HUB_INSTRUCTIONS_CEILING}"
+        worker_instr <= WORKER_INSTRUCTIONS_CEILING,
+        "worker instructions are {worker_instr} chars, ceiling {WORKER_INSTRUCTIONS_CEILING}"
     );
     assert!(
         reviewer <= REVIEWER_TOOLS_CEILING,
@@ -281,7 +263,7 @@ fn tools_list_depends_on_role() {
     );
     let s = Server::default();
     let r = send(&s, &Fake::new("worker"), json!({"jsonrpc":"2.0","id":2,"method":"tools/list"})).unwrap();
-    assert_eq!(names(&r), ["get_task", "complete_task", "run_e2e", "get_e2e_result"]);
+    assert_eq!(names(&r), ["get_task", "complete_task", "ask_user", "run_e2e", "get_e2e_result"]);
     let s = Server::default();
     let r = send(&s, &Fake::new("reviewer"), json!({"jsonrpc":"2.0","id":3,"method":"tools/list"})).unwrap();
     assert_eq!(
@@ -305,7 +287,15 @@ fn tools_list_depends_on_role() {
     let r = send(&s, &Fake::new("planner"), json!({"jsonrpc":"2.0","id":4,"method":"tools/list"})).unwrap();
     assert_eq!(
         names(&r),
-        ["get_task", "complete_task", "propose_tasks", "list_tasks", "get_task_details", "get_workspace_settings"]
+        [
+            "get_task",
+            "complete_task",
+            "ask_user",
+            "propose_tasks",
+            "list_tasks",
+            "get_task_details",
+            "get_workspace_settings"
+        ]
     );
     let r = send(&s, &Fake::new("planner"), json!({"jsonrpc":"2.0","id":5,"method":"initialize"})).unwrap();
     assert!(r["result"]["instructions"].as_str().unwrap().contains("automated planner"));
@@ -792,24 +782,22 @@ fn tool_names(tools: &[Value]) -> Vec<String> {
 
 #[test]
 fn every_mcp_tool_is_a_method_allowed_for_its_role() {
-    for hub in [true, false] {
-        for project in [true, false] {
-            let gates = Gates { hub, project };
-            for role in Role::ALL {
-                let listed = tool_names(&tools_for(role, gates));
-                let unique: HashSet<&String> = listed.iter().collect();
-                assert_eq!(unique.len(), listed.len(), "{}: duplicate tool names {listed:?}", role.as_str());
-                for name in &listed {
-                    assert!(Method::parse(name).is_some(), "{}: tool {name} is not an RPC method", role.as_str());
-                }
-                let expected: HashSet<&str> = Method::ALL
-                    .into_iter()
-                    .filter(|m| m.allows(role) && !m.is_handshake() && gates.open(m.gate()))
-                    .map(|m| m.name())
-                    .collect();
-                let actual: HashSet<&str> = listed.iter().map(String::as_str).collect();
-                assert_eq!(actual, expected, "{} ({gates:?}): the tools differ from the role table", role.as_str());
+    for project in [true, false] {
+        let gates = Gates { project };
+        for role in Role::ALL {
+            let listed = tool_names(&tools_for(role, gates));
+            let unique: HashSet<&String> = listed.iter().collect();
+            assert_eq!(unique.len(), listed.len(), "{}: duplicate tool names {listed:?}", role.as_str());
+            for name in &listed {
+                assert!(Method::parse(name).is_some(), "{}: tool {name} is not an RPC method", role.as_str());
             }
+            let expected: HashSet<&str> = Method::ALL
+                .into_iter()
+                .filter(|m| m.allows(role) && !m.is_handshake() && gates.open(m.gate()))
+                .map(|m| m.name())
+                .collect();
+            let actual: HashSet<&str> = listed.iter().map(String::as_str).collect();
+            assert_eq!(actual, expected, "{} ({gates:?}): the tools differ from the role table", role.as_str());
         }
     }
 }
@@ -817,7 +805,7 @@ fn every_mcp_tool_is_a_method_allowed_for_its_role() {
 #[test]
 fn the_handshake_has_no_tool_for_any_role() {
     for role in Role::ALL {
-        let listed = tool_names(&tools_for(role, Gates { hub: true, project: true }));
+        let listed = tool_names(&tools_for(role, Gates { project: true }));
         for m in Method::ALL.into_iter().filter(|m| m.is_handshake()) {
             assert!(!listed.iter().any(|n| n == m.name()), "{}: {}", role.as_str(), m.name());
         }
@@ -829,15 +817,10 @@ fn list_for(b: &Fake) -> Vec<String> {
 }
 
 #[test]
-fn ask_user_is_listed_only_with_the_hub_and_only_for_worker_and_planner() {
-    assert_eq!(list_for(&Fake::new("worker")), ["get_task", "complete_task", "run_e2e", "get_e2e_result"]);
+fn ask_user_is_always_listed_but_only_for_worker_and_planner() {
+    assert_eq!(list_for(&Fake::new("worker")), ["get_task", "complete_task", "ask_user", "run_e2e", "get_e2e_result"]);
     assert_eq!(
-        list_for(&Fake::with_hub("worker")),
-        ["get_task", "complete_task", "ask_user", "run_e2e", "get_e2e_result"]
-    );
-    assert!(!list_for(&Fake::new("planner")).contains(&"ask_user".to_string()));
-    assert_eq!(
-        list_for(&Fake::with_hub("planner")),
+        list_for(&Fake::new("planner")),
         [
             "get_task",
             "complete_task",
@@ -849,39 +832,29 @@ fn ask_user_is_listed_only_with_the_hub_and_only_for_worker_and_planner() {
         ]
     );
     for role in ["reviewer", "session"] {
-        assert!(!list_for(&Fake::with_hub(role)).contains(&"ask_user".to_string()), "{role}");
+        assert!(!list_for(&Fake::new(role)).contains(&"ask_user".to_string()), "{role}");
     }
 }
 
 #[test]
-fn whoami_without_the_hub_field_means_the_hub_is_off() {
-    let server = Server::default();
-    server.role(&Fake::new("worker")).unwrap();
-    assert!(!server.gates().hub);
-    let server = Server::default();
-    server.role(&Fake::with_hub("worker")).unwrap();
-    assert!(server.gates().hub);
-}
-
-#[test]
-fn ask_user_is_unknown_without_the_hub_and_forwarded_with_it() {
+fn ask_user_is_forwarded_for_a_worker_and_unknown_for_a_reviewer() {
     let args = json!({"question":"Which one?","options":["a","b"]});
     let msg = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ask_user","arguments":args}});
-    let off = Fake::new("worker");
-    let r = send(&Server::default(), &off, msg.clone()).unwrap();
+    let reviewer = Fake::new("reviewer");
+    let r = send(&Server::default(), &reviewer, msg.clone()).unwrap();
     assert_eq!(r["result"]["isError"], true);
     assert_eq!(r["result"]["content"][0]["text"], "unknown tool, or not available for this session: ask_user");
-    assert!(off.calls().iter().all(|(m, _)| m == "whoami"));
-    let on = Fake::with_hub("worker");
-    let r = send(&Server::default(), &on, msg).unwrap();
+    assert!(reviewer.calls().iter().all(|(m, _)| m == "whoami"));
+    let worker = Fake::new("worker");
+    let r = send(&Server::default(), &worker, msg).unwrap();
     assert!(r["result"].get("isError").is_none());
-    assert!(on.calls().contains(&("ask_user".to_string(), args)));
+    assert!(worker.calls().contains(&("ask_user".to_string(), args)));
 }
 
 #[test]
 fn the_ask_user_schema_limits_are_the_board_ones() {
     use crate::board::{OPTIONS_MAX, OPTION_MAX, QUESTION_MAX};
-    let tools = tools_for(Role::Worker, HUB);
+    let tools = tools_for(Role::Worker, NO_GATES);
     let t = tools.iter().find(|t| t["name"] == "ask_user").unwrap();
     let props = &t["inputSchema"]["properties"];
     assert_eq!(keys(props), ["options", "question"]);
@@ -894,21 +867,16 @@ fn the_ask_user_schema_limits_are_the_board_ones() {
 }
 
 #[test]
-fn the_instructions_of_worker_and_planner_follow_the_hub() {
+fn the_instructions_of_worker_and_planner_point_to_ask_user() {
     let worker = instructions(Some(Role::Worker), None, NO_GATES);
-    let worker_hub = instructions(Some(Role::Worker), None, HUB);
-    assert!(worker.ends_with("ask in plain text and end your turn: the user answers in your terminal."));
-    assert!(worker_hub.ends_with("call ask_user and end your turn: the answer arrives in your terminal."));
-    assert_eq!(worker.split(" If ").next(), worker_hub.split(" If ").next());
+    assert!(worker.ends_with("call ask_user and end your turn: the answer arrives in your terminal."));
+    assert!(!worker.contains("plain text"));
     let planner = instructions(Some(Role::Planner), None, NO_GATES);
-    let planner_hub = instructions(Some(Role::Planner), None, HUB);
-    assert!(planner.contains("list your questions for the user in the summary"));
-    assert!(planner_hub.contains("call ask_user") && !planner_hub.contains("Nobody reads"));
-    for role in [Role::Reviewer, Role::Session] {
-        assert_eq!(instructions(Some(role), Some("W"), NO_GATES), instructions(Some(role), Some("W"), HUB));
-    }
-    let r = send(&Server::default(), &Fake::with_hub("worker"), json!({"jsonrpc":"2.0","id":1,"method":"initialize"}));
-    assert_eq!(r.unwrap()["result"]["instructions"], worker_hub);
+    assert!(planner.contains("call ask_user") && !planner.contains("Nobody reads"));
+    let reviewer = instructions(Some(Role::Reviewer), None, NO_GATES);
+    assert!(!reviewer.contains("ask_user") && reviewer.contains("ask in plain text"));
+    let r = send(&Server::default(), &Fake::new("worker"), json!({"jsonrpc":"2.0","id":1,"method":"initialize"}));
+    assert_eq!(r.unwrap()["result"]["instructions"], worker);
 }
 
 #[test]

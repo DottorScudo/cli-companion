@@ -4,7 +4,7 @@
 use super::*;
 
 /// Solo il Progetto acceso.
-const PROJECT: Gates = Gates { hub: false, project: true };
+const PROJECT: Gates = Gates { project: true };
 /// The session set with the Project on: the SESSION_TOOLS_CEILING set plus get_project, propose_project_changes (the
 /// flat schema of the thirteen operations) and the `goal` field of the tasks (measured 14_726).
 const SESSION_PROJECT_TOOLS_CEILING: usize = 14_800;
@@ -52,8 +52,8 @@ fn the_project_tools_and_the_goal_field_exist_only_for_a_session_with_the_projec
     }
     // Worker, revisore e pianificatore non li vedono mai.
     for role in [Role::Worker, Role::Reviewer, Role::Planner] {
-        let every = Gates { hub: true, project: true };
-        assert_eq!(tools_for(role, every), tools_for(role, HUB), "{}", role.as_str());
+        let every = Gates { project: true };
+        assert_eq!(tools_for(role, every), tools_for(role, NO_GATES), "{}", role.as_str());
         assert_eq!(goal_fields(&tools_for(role, every)), (None, None), "{}", role.as_str());
     }
     for role in ["worker", "reviewer", "planner"] {

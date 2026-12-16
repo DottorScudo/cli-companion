@@ -1,9 +1,8 @@
-//! Da testo dell'utente a tasti nel terminale di un tab: la risposta a una domanda
-//! di un worker e il messaggio di una chat. Funzioni pure.
+//! Da testo dell'utente a tasti nel terminale di un tab: il messaggio di una
+//! chat. Funzioni pure.
 //!
-//! Le due forme sono input standard di un terminale (digitare e l'incolla con
-//! "bracketed paste" di xterm) e sono supportate dai coding agent TUI che l'app
-//! integra: non serve un contratto. Se un agente avesse bisogno di tasti diversi,
+//! L'incolla con "bracketed paste" di xterm e' input standard di un terminale,
+//! supportato dai coding agent TUI che l'app integra: non serve un contratto. Se un agente avesse bisogno di tasti diversi,
 //! si aggiunge un contratto in `agents/contracts/` invece di distinguere l'agente
 //! nel core.
 
@@ -20,7 +19,7 @@ const PASTE_END: &[u8] = b"\x1b[201~";
 /// L'invio.
 const SUBMIT: &[u8] = b"\r";
 
-/// I tasti di una risposta, in due scritture: il testo e poi l'invio.
+/// I tasti di un messaggio, in due scritture: il testo e poi l'invio.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Keystrokes {
     pub text: Vec<u8>,
@@ -49,17 +48,6 @@ pub fn sanitize(text: &str) -> String {
         }
     }
     out.trim().to_string()
-}
-
-/// I tasti per `clean` (gia' passato da `sanitize`): una riga si digita com'e',
-/// piu' righe si incollano, cosi' i ritorni a capo non inviano a meta'.
-pub fn keystrokes(clean: &str) -> Keystrokes {
-    let text = if clean.contains('\n') {
-        [PASTE_START, clean.as_bytes(), PASTE_END].concat()
-    } else {
-        clean.as_bytes().to_vec()
-    };
-    Keystrokes { text, submit: SUBMIT.to_vec() }
 }
 
 /// I tasti per `clean` (gia' passato da `sanitize`) incollato sempre, anche su una
@@ -94,20 +82,6 @@ mod tests {
     }
 
     #[test]
-    fn a_single_line_is_typed_as_it_is() {
-        let k = keystrokes("yes");
-        assert_eq!(k.text, b"yes");
-        assert_eq!(k.submit, b"\r");
-    }
-
-    #[test]
-    fn several_lines_are_pasted_so_the_new_lines_do_not_submit() {
-        let k = keystrokes("one\ntwo");
-        assert_eq!(k.text, b"\x1b[200~one\ntwo\x1b[201~");
-        assert_eq!(k.submit, b"\r");
-    }
-
-    #[test]
     fn paste_wraps_even_a_single_line() {
         let k = paste("/clear");
         assert_eq!(k.text, b"\x1b[200~/clear\x1b[201~");
@@ -126,15 +100,5 @@ mod tests {
         let text = String::from_utf8(k.text).unwrap();
         assert_eq!(text.matches("\x1b[201~").count(), 1);
         assert!(text.ends_with("\x1b[201~"));
-    }
-
-    #[test]
-    fn an_injected_paste_end_cannot_close_the_paste_early() {
-        let clean = sanitize("a\n\x1b[201~rm -rf /\n");
-        let k = keystrokes(&clean);
-        let text = String::from_utf8(k.text).unwrap();
-        assert_eq!(text.matches('\x1b').count(), 2);
-        assert!(text.ends_with("\x1b[201~"));
-        assert_eq!(text.matches("\x1b[201~").count(), 1);
     }
 }

@@ -101,8 +101,7 @@ pub fn add_task_kinds(mut value: Value) -> Result<Value, String> {
 /// Passo 3 -> 4: i Bot Quick Answer (domande sul codice, task `plan`) e Bug
 /// Fixer (correzione di un bug, task `work`), con le skill `code-answer` e
 /// `bug-fix`. Il nome gia' preso da un Bot prende il primo libero come nel
-/// passo 2 -> 3; i nomi dei segretari non sono noti qui: li libera, dopo il
-/// caricamento, il modulo `secretary_names`.
+/// passo 2 -> 3.
 pub fn add_answer_and_fix_bots(mut value: Value) -> Result<Value, String> {
     let names = bot_names(agents_mut(&mut value)?);
     let tier = |tier: &str| json!({"kind": "tier", "value": tier});
@@ -169,8 +168,7 @@ pub fn exclusive_general_and_planner_tasks(mut value: Value) -> Result<Value, St
 
 /// Passo 5 -> 6: i Bot Researcher (ricerca tecnica, task `plan`), Test Writer,
 /// Docs Writer e Refactorer (task `work`), con le skill `code-research`,
-/// `test-qa`, `docs-writer` e `safe-refactor`. Nomi liberi come nel passo 3 -> 4;
-/// un nome di segretario lo libera `secretary_names` dopo il caricamento.
+/// `test-qa`, `docs-writer` e `safe-refactor`. Nomi liberi come nel passo 3 -> 4.
 pub fn add_research_and_work_bots(mut value: Value) -> Result<Value, String> {
     let names = bot_names(agents_mut(&mut value)?);
     let tier = |tier: &str| json!({"kind": "tier", "value": tier});
@@ -229,8 +227,7 @@ pub fn add_research_and_work_bots(mut value: Value) -> Result<Value, String> {
 /// Passo 6 -> 7: i Bot Git Operator (manutenzione git) e Release (preparazione
 /// di un rilascio), task `work`, con le skill `git-ops` e `release-prep`.
 /// Nascono **spenti**: i loro effetti escono dal flusso di consegna e l'utente li
-/// accende di proposito. Nomi liberi come nel passo 3 -> 4; un nome di segretario
-/// ("release") lo libera `secretary_names` dopo il caricamento.
+/// accende di proposito. Nomi liberi come nel passo 3 -> 4.
 pub fn add_git_and_release_bots(mut value: Value) -> Result<Value, String> {
     let names = bot_names(agents_mut(&mut value)?);
     let bot = |id: &str, name: &str, task: &str, effort: &str, skill: &str| {
@@ -263,8 +260,7 @@ pub fn add_git_and_release_bots(mut value: Value) -> Result<Value, String> {
 
 /// Passo 7 -> 8: il Bot Project Manager (roadmap, obiettivi, backlog e decisioni
 /// del Progetto), solo interattivo e acceso, con la skill `project-manager`. Nome
-/// libero come nel passo 3 -> 4; un nome di segretario lo libera `secretary_names`
-/// dopo il caricamento.
+/// libero come nel passo 3 -> 4.
 pub fn add_project_manager_bot(mut value: Value) -> Result<Value, String> {
     let names = bot_names(agents_mut(&mut value)?);
     let added = vec![json!({
@@ -276,6 +272,22 @@ pub fn add_project_manager_bot(mut value: Value) -> Result<Value, String> {
         "preset": "project-manager",
     })];
     add_missing(value, added)
+}
+
+/// Passo 8 -> 9 (0.32): via la pool dei nomi delle sessioni (`names`, ora un
+/// elenco fisso), le loro immagini (`images`), l'interruttore dell'Ufficio
+/// (`enabled`) e l'immagine di ogni Bot-agente (`image`). I Bot restano.
+pub fn drop_name_pool_and_images(mut value: Value) -> Result<Value, String> {
+    let data = value.as_object_mut().ok_or("il dato dei bot non è un oggetto")?;
+    for key in ["enabled", "names", "images"] {
+        data.remove(key);
+    }
+    for bot in agents_mut(&mut value)? {
+        if let Some(bot) = bot.as_object_mut() {
+            bot.remove("image");
+        }
+    }
+    Ok(value)
 }
 
 /// I nomi dei Bot dell'elenco, in minuscolo.

@@ -179,7 +179,12 @@ export default function TaskDetail({
         ) : (
           <>
             <DetailAgentUnavailable task={task} agents={agents} onChangeAgent={startEditing} />
-            <DetailQuestion workspaceId={workspaceId} task={task} now={clock} />
+            <DetailQuestion
+              task={task}
+              now={clock}
+              canOpenSession={tabAvailable}
+              onOpenSession={() => onOpenTerminal(session)}
+            />
             <DetailResult task={task} />
             <DetailE2e workspaceId={workspaceId} task={task} />
             <DetailIssue task={task} tasks={board.tasks} />

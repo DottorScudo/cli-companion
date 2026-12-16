@@ -1,6 +1,6 @@
 use super::*;
 use crate::bots::presets::default_bots;
-use crate::bots::{AgentBot, BotSettings};
+use crate::bots::{AgentBot, BotsFile};
 
 fn ids(value: &Value) -> Vec<&str> {
     value[AGENTS_KEY].as_array().unwrap().iter().map(|b| b["id"].as_str().unwrap()).collect()
@@ -29,12 +29,14 @@ fn the_steps_match_the_presets_of_the_current_release() {
         add_research_and_work_bots,
         add_git_and_release_bots,
         add_project_manager_bot,
+        drop_name_pool_and_images,
     ];
     let current = steps.iter().try_fold(json!({}), |value, step| step(value)).unwrap();
     let bots: Vec<AgentBot> = serde_json::from_value(current[AGENTS_KEY].clone()).unwrap();
     assert_eq!(bots, default_bots());
-    let settings: BotSettings = serde_json::from_value(current).unwrap();
-    assert_eq!(settings.agents, default_bots());
+    assert_eq!(serde_json::to_value(&bots).unwrap(), current[AGENTS_KEY], "no field left over");
+    let file: BotsFile = serde_json::from_value(current).unwrap();
+    assert_eq!(file.agents, default_bots());
 }
 
 #[test]
@@ -55,6 +57,7 @@ fn malformed_data_is_an_error() {
         add_research_and_work_bots,
         add_git_and_release_bots,
         add_project_manager_bot,
+        drop_name_pool_and_images,
     ] {
         assert!(step(json!([1, 2])).is_err());
         assert!(step(json!({"agents": "nope"})).is_err());
@@ -216,4 +219,25 @@ fn the_v8_step_skips_a_present_id_frees_a_taken_name_and_is_idempotent() {
     assert_eq!(ids(&v8), ["custom-pm", "project-manager"]);
     assert_eq!(v8[AGENTS_KEY][1]["name"], "Project Manager 2");
     assert_eq!(add_project_manager_bot(v8.clone()).unwrap(), v8);
+}
+
+#[test]
+fn the_v9_step_drops_the_name_pool_the_images_and_the_office_switch_and_keeps_the_bots() {
+    let mine = json!({"id": "custom-mine", "name": "Mine", "kinds": ["work"], "enabled": false, "image": {"png": "AAAA", "color": "#112233"}});
+    let v8 = json!({
+        "enabled": false,
+        "names": ["Ada", "Bob"],
+        "images": {"Ada": {"png": "AAAA", "color": "#112233"}},
+        "agents": [{"id": "general", "name": "General", "enabled": true, "image": null}, mine],
+    });
+    let v9 = drop_name_pool_and_images(v8).unwrap();
+    assert_eq!(
+        v9,
+        json!({"agents": [
+            {"id": "general", "name": "General", "enabled": true},
+            {"id": "custom-mine", "name": "Mine", "kinds": ["work"], "enabled": false},
+        ]})
+    );
+    assert_eq!(drop_name_pool_and_images(v9.clone()).unwrap(), v9, "idempotent");
+    assert_eq!(drop_name_pool_and_images(json!({})).unwrap(), json!({"agents": []}));
 }

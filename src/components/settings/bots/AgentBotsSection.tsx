@@ -1,13 +1,11 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Plus } from "lucide-react";
 import { reloadLaunchDefaults } from "../../../app/actions/settings";
 import { useBotSkills } from "../../../hooks/useBotSkills";
 import { useStore } from "../../../hooks/useStore";
-import { secretaryNames } from "../../../lib/hubSecretaries";
 import { api } from "../../../lib/tauri";
 import type { AgentBotDraft } from "../../../lib/tauri";
 import { configStore } from "../../../stores/config";
-import { hubStore } from "../../../stores/hub";
 import { Button } from "../../ui/button";
 import { Section } from "../shared";
 import AgentBotEditor from "./AgentBotEditor";
@@ -22,15 +20,10 @@ type Editing = string | typeof NEW | null;
 export default function AgentBotsSection() {
   const bots = useStore(configStore, (s) => s.botSettings.agents);
   const integrations = useStore(configStore, (s) => s.integrations);
-  const hubSettings = useStore(hubStore, (s) => s.settings);
   const { skills, error: skillsError } = useBotSkills();
   const { busy, error, setError, run } = useBotOp();
   const [editing, setEditing] = useState<Editing>(null);
 
-  const secretaries = useMemo(
-    () => (hubSettings === null ? [] : secretaryNames(hubSettings.secretaries)),
-    [hubSettings],
-  );
   const editedBot = typeof editing === "string" ? (bots.find((b) => b.id === editing) ?? null) : null;
 
   const open = (next: Editing) => {
@@ -58,7 +51,7 @@ export default function AgentBotsSection() {
       bot={editedBot}
       integrations={integrations}
       skills={skills}
-      taken={{ bots: bots.filter((b) => b.id !== editedBot?.id).map((b) => b.name), secretaries }}
+      taken={{ bots: bots.filter((b) => b.id !== editedBot?.id).map((b) => b.name) }}
       busy={busy}
       error={error}
       onSave={save}
@@ -74,8 +67,7 @@ export default function AgentBotsSection() {
       <div>
         <h3 className="text-xs font-semibold">Bot</h3>
         <p className="mt-0.5 text-[11px] text-muted-foreground">
-          Ogni Bot ha un compito, un agente e, se vuoi, un modello, un effort e una skill. Compaiono nel menu di avvio e
-          nell’Ufficio.
+          Ogni Bot ha un compito, un agente e, se vuoi, un modello, un effort e una skill. Compaiono nel menu di avvio.
         </p>
       </div>
 

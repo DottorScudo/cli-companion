@@ -1,7 +1,6 @@
 //! La sorgente dei task collegati agli obiettivi. Le board le possiede
 //! `automation`, da cui `project` non dipende: `lib.rs` registra qui la
-//! funzione che le legge (`automation::goal_tasks`), come fa l'Agents HUB con
-//! le viste delle board.
+//! funzione che le legge (`automation::goal_tasks`).
 
 use super::links::TaskLinks;
 use std::sync::OnceLock;

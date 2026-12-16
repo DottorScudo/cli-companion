@@ -1,5 +1,5 @@
 //! Cartelle fuori dalla cartella di lavoro che un worker legge senza conferme
-//! (gli allegati dell'Agents HUB del suo workspace), come regole del file di
+//! (per esempio gli allegati di una sessione), come regole del file di
 //! `OPENCODE_CONFIG`: `external_directory(<cartella>/*)` consentita prima
 //! delle regole del workspace (la lettura e' gia' consentita dalle regole di
 //! modalita') e `edit(<cartella>/*)` vietata dopo tutte, cosi' la cartella
@@ -62,7 +62,7 @@ fn resource(dir: &Path, env_kind: TargetKind) -> Result<String, String> {
 mod tests {
     use super::*;
 
-    const CHANNEL_DIR: &str = r"C:\Users\Mario Rossi\AppData\Roaming\cli-companion\hub_attachments\channels\ws-1";
+    const SESSION_DIR: &str = r"C:\Users\Mario Rossi\AppData\Roaming\cli-companion\attachments\sessions\tab-1";
 
     fn dirs(items: &[&str]) -> Vec<PathBuf> {
         items.iter().map(PathBuf::from).collect()
@@ -70,14 +70,14 @@ mod tests {
 
     #[test]
     fn windows_workers_get_the_native_folder() {
-        assert_eq!(resources(&dirs(&[CHANNEL_DIR]), TargetKind::Windows), [format!(r"{CHANNEL_DIR}\*")]);
+        assert_eq!(resources(&dirs(&[SESSION_DIR]), TargetKind::Windows), [format!(r"{SESSION_DIR}\*")]);
     }
 
     #[test]
     fn wsl_workers_get_the_mounted_drive() {
         assert_eq!(
-            resources(&dirs(&[&format!(r"{CHANNEL_DIR}\")]), TargetKind::Wsl),
-            ["/mnt/c/Users/Mario Rossi/AppData/Roaming/cli-companion/hub_attachments/channels/ws-1/*"]
+            resources(&dirs(&[&format!(r"{SESSION_DIR}\")]), TargetKind::Wsl),
+            ["/mnt/c/Users/Mario Rossi/AppData/Roaming/cli-companion/attachments/sessions/tab-1/*"]
         );
     }
 

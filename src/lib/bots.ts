@@ -1,11 +1,8 @@
-// Bot: ogni sessione ha un nome preso da una pool configurabile e un avatar
-// pixel-art deterministico. Funzioni pure a zero dipendenze, importabili sia
-// dall'app sia dai test `node --test` (type-stripping). La pool predefinita e'
-// in `bots.rs` (unica fonte): qui arriva con le impostazioni.
-
-import type { BotImage } from "../bindings/BotImage.ts";
-
-export type { BotImage };
+// Bot: ogni sessione ha un nome interno, preso da un elenco fisso, che la
+// identifica in session.json, e un avatar pixel-art deterministico (usato dai
+// Bot-agente). Funzioni pure a zero dipendenze, importabili sia dall'app sia dai
+// test `node --test` (type-stripping). L'elenco e' in `bots.rs` (unica fonte):
+// qui arriva con le impostazioni.
 
 /** Lunghezza massima di un nome della pool (stesso limite di `bots.rs`). */
 export const BOT_NAME_MAX = 24;
@@ -19,19 +16,16 @@ const nameKey = (name: string): string => name.toLowerCase();
 
 /**
  * Nome per un nuovo bot: a caso tra quelli della pool non usati dai tab aperti
- * (`taken`) e non riservati (`reserved`: i nomi dei segretari dell'Agents HUB).
- * Pool esaurita: un nome della pool col primo suffisso numerico libero
+ * (`taken`). Pool esaurita: un nome della pool col primo suffisso numerico libero
  * ("Bolt 2"). Pool vuota: "Bot 1", "Bot 2"...
  */
 export function pickBotName(
   pool: readonly string[],
   taken: Iterable<string>,
   random: () => number = Math.random,
-  reserved: Iterable<string> = [],
 ): string {
   const used = new Set<string>();
   for (const name of taken) used.add(nameKey(name));
-  for (const name of reserved) used.add(nameKey(name));
   const pickFrom = (list: readonly string[]) => list[Math.min(list.length - 1, Math.floor(random() * list.length))];
 
   const free = pool.filter((n) => !used.has(nameKey(n)));
@@ -59,18 +53,15 @@ export function sanitizeBotName(v: unknown, max = BOT_NAME_MAX + SUFFIX_ROOM): s
 
 /**
  * Nomi dei tab ripristinati: chi ha un nome valido lo tiene, ma il secondo tab
- * con lo stesso nome, chi ha un nome diventato riservato (`reserved`) e chi non
- * ne ha ne riceve uno nuovo.
+ * con lo stesso nome e chi non ne ha ne riceve uno nuovo.
  */
 export function assignRestoredNames(
   tabs: ReadonlyArray<{ tabId: string; botName?: string }>,
   pool: readonly string[],
   random: () => number = Math.random,
-  reserved: Iterable<string> = [],
 ): Map<string, string> {
   const names = new Map<string, string>();
   const used = new Set<string>();
-  for (const name of reserved) used.add(nameKey(name));
   const needNew: string[] = [];
   for (const t of tabs) {
     if (t.botName && !used.has(nameKey(t.botName))) {
@@ -211,52 +202,4 @@ export function botPixels(look: BotLook): PixelRect[] {
     ...EYE_RECTS[look.eyes],
     ...ACCESSORY_RECTS[look.accessory],
   ];
-}
-
-// ---------------------------------------------------------------------------
-// Immagini dei nomi della pool
-// ---------------------------------------------------------------------------
-
-export interface BotImageSource {
-  names: readonly string[];
-  images?: Readonly<Record<string, BotImage>>;
-}
-
-/** Base64 rigoroso: niente caratteri che possano uscire da un URL `data:`. */
-const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
-/** Colore `#rrggbb`. */
-const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
-/** Nome con suffisso numerico generato da `pickBotName` ("Bolt 2"). */
-const SUFFIXED_NAME_PATTERN = /^(.+) (\d+)$/;
-
-/** Immagine ben formata, altrimenti `undefined` (difesa in profondita'). */
-function validImage(image: BotImage | undefined): BotImage | undefined {
-  if (!image || typeof image.png !== "string" || typeof image.color !== "string") return undefined;
-  return BASE64_PATTERN.test(image.png) && HEX_COLOR_PATTERN.test(image.color) ? image : undefined;
-}
-
-/** Ortografia del nome nella pool (senza badare alle maiuscole). */
-function poolSpelling(names: readonly string[], name: string): string | undefined {
-  const key = nameKey(name);
-  return names.find((n) => nameKey(n) === key);
-}
-
-/**
- * Immagine del bot `botName`: il nome esatto della pool vince; altrimenti un
- * nome con suffisso numerico ("Bolt 2") usa l'immagine del nome base.
- */
-export function botImageOf(settings: BotImageSource, botName: string): BotImage | undefined {
-  const images = settings.images;
-  if (!images) return undefined;
-  const exact = poolSpelling(settings.names, botName);
-  if (exact !== undefined) return validImage(images[exact]);
-  const match = SUFFIXED_NAME_PATTERN.exec(botName);
-  if (!match) return undefined;
-  const base = poolSpelling(settings.names, match[1]);
-  return base === undefined ? undefined : validImage(images[base]);
-}
-
-/** URL `data:` dell'immagine (solo per immagini gia' validate). */
-export function botImageHref(image: BotImage): string {
-  return `data:image/png;base64,${image.png}`;
 }

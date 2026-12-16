@@ -98,21 +98,6 @@ pub(in crate::automation) fn task_update<H: Host>(
     st.view(host, ws_id)
 }
 
-/// Come `task_update` ma senza cambiare nulla: lo stato del task, il grafo delle
-/// dipendenze e il modello si verificano sulla board com'e' adesso.
-pub(in crate::automation) fn task_update_check<H: Host>(
-    st: &AutomationState,
-    host: &H,
-    ws_id: &str,
-    task_id: &str,
-    patch: &Value,
-) -> Result<(), String> {
-    let ws = workspace_of(host, ws_id)?;
-    let bots = host.agent_bots();
-    let ctx = SpecContext { workspace_agent: ws.agent.as_deref(), bots: &bots };
-    st.run(host, |r| r.check_task_update(&ws.id, task_id, patch, ctx, now_millis()))
-}
-
 pub(in crate::automation) fn task_action<H: Host>(
     st: &AutomationState,
     host: &H,
@@ -146,17 +131,7 @@ pub(in crate::automation) fn task_move<H: Host>(
     st.view(host, ws_id)
 }
 
-pub(in crate::automation) fn proposal_decide<H: Host>(
-    st: &AutomationState,
-    host: &H,
-    ws_id: &str,
-    proposal_id: &str,
-    accept: bool,
-) -> Result<BoardView, String> {
-    proposal_decide_selected(st, host, ws_id, proposal_id, accept, None)
-}
-
-/// Come `proposal_decide`; con `task_ids` accettando entrano in coda solo quei
+/// Accetta o scarta una proposta; con `task_ids` accettando entrano in coda solo quei
 /// task e le rivalidazioni di repository ed E2E riguardano solo loro.
 pub(in crate::automation) fn proposal_decide_selected<H: Host>(
     st: &AutomationState,

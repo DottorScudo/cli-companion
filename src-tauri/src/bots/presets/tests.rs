@@ -104,7 +104,7 @@ fn presets_are_well_formed() {
     }
 }
 
-/// Segretari e pianificatore scelgono il Bot dal `task`: fra i Bot di uno
+/// Chi sceglie il Bot (pianificatore, Intake) lo sceglie dal `task`: fra i Bot di uno
 /// stesso tipo di task il verbo iniziale non si ripete.
 #[test]
 fn the_tasks_of_the_bots_of_a_kind_start_with_different_verbs() {
@@ -120,7 +120,7 @@ fn the_tasks_of_the_bots_of_a_kind_start_with_different_verbs() {
 fn a_preset_bot_follows_the_workspace_and_remembers_its_preset() {
     let bot = find("intake").unwrap().bot();
     assert_eq!(bot.agent, None);
-    assert!(bot.enabled && bot.image.is_none());
+    assert!(bot.enabled);
     assert_eq!(bot.preset.as_deref(), Some("intake"));
     assert_eq!(bot.skill, Some(SkillRef::Plugin("task-intake".into())));
 }

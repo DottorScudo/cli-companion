@@ -19,7 +19,6 @@ import ChatView from "./chat/ChatView";
 import { useInertRef } from "./workbench/useInertRef";
 import type { PaneView } from "../stores/paneView";
 import type { PtyEvent } from "../lib/tauri";
-import type { BotImage } from "../lib/bots";
 import type { BranchLabel } from "../lib/gitInfo";
 import { clipboardKeyAction, createBusyTracker, resolvePasteAction, sanitizeTerminalTitle } from "../lib/terminal";
 import { TERMINAL_THEME } from "../lib/terminalTheme";
@@ -82,10 +81,6 @@ interface Props {
   automation?: { status: string; tooltip: string };
   /** Tab di un Bot con la skill Task Intake (badge INTAKE). */
   intake?: boolean;
-  /** Nome del bot della sessione (assente = funzione spenta). */
-  bot?: string;
-  /** Immagine del bot (se il suo nome ne ha una). */
-  botImage?: BotImage;
   /** Utilizzo di token della sessione dell'agente (intestazione). */
   usage?: { text: string; title: string };
   /** Branch del terminale (intestazione). */
@@ -132,8 +127,6 @@ function TerminalView({
   automation,
   usage,
   intake,
-  bot,
-  botImage,
   branch,
   chatAgentId = null,
   awaitingAnswer = false,
@@ -555,8 +548,6 @@ function TerminalView({
           status={paneStatus}
           automation={automation}
           intake={intake}
-          bot={bot}
-          botImage={botImage}
           usage={usage}
           branch={branch}
           view={switcher}

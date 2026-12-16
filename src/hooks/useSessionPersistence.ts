@@ -5,12 +5,10 @@ import { report } from "../lib/errors";
 import { startSubscription } from "../lib/subscription";
 import { noticeStore } from "../lib/notices";
 import { parseSession, unavailableAgentsNotice } from "../lib/session";
-import { loadHubSettings } from "../app/actions/hub";
 import { stageBotRestoreEnvs, stageBuiltinRestoreEnvs } from "../app/botRestore";
 import { flushBeforeExit } from "../app/lifecycle";
 import { sessionSaver, watchSessionChanges } from "../app/sessionSaver";
 import { configStore } from "../stores/config";
-import { hubStore, reservedBotNames } from "../stores/hub";
 import { layoutStore } from "../stores/layout";
 import { mergeRestoredLayout, restoredTabs } from "../stores/session";
 import { runtimeStore } from "../stores/tabRuntime";
@@ -36,24 +34,15 @@ async function restoreSession(): Promise<void> {
     loaded = false;
   }
   const data = parseSession(raw, workspaceIds);
-  // Bot: nome e avatar di ogni sessione, caricati col ripristino (i nomi dei
-  // tab ripristinati dipendono dalla pool).
+  // Bot: i nomi interni delle sessioni e i Bot-agente, caricati col ripristino
+  // (i nomi dei tab ripristinati dipendono dall'elenco).
   const bots = await api.getBotSettings().catch((e) => {
     report("caricamento delle impostazioni dei bot", e, { notify: true });
     return configStore.getState().botSettings;
   });
   configStore.patch({ botSettings: bots });
-  // I nomi dei segretari sono riservati: le impostazioni dell'HUB servono prima di assegnare i nomi.
-  await loadHubSettings();
   if (data) {
-    const restored = restoredTabs(
-      data,
-      tabsStore.getState(),
-      bots.names,
-      configStore.getState().agentProfiles,
-      undefined,
-      reservedBotNames(hubStore.getState()),
-    );
+    const restored = restoredTabs(data, tabsStore.getState(), bots.names, configStore.getState().agentProfiles);
     for (const [key, init] of Object.entries(restored.runtime)) runtimeStore.seed(key, init);
     if (restored.unavailableAgents.length > 0) {
       noticeStore.push({

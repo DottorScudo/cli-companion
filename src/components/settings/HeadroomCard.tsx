@@ -200,7 +200,7 @@ export default function HeadroomCard() {
         lo aspettano, i terminali interattivi aperti nel frattempo partono senza; il log è in{" "}
         <code className="font-mono">logs/headroom-proxy.log</code> nella cartella dati dell&apos;app. Senza avvio
         automatico avvia il proxy tu; se non risponde le sessioni partono senza. La dashboard si apre in una finestra
-        dedicata dalla barra dei mondi o dal piede della sidebar.
+        dedicata dal piede della sidebar.
       </p>
     </Section>
   );

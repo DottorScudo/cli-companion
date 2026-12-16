@@ -6,7 +6,7 @@
 > (`@earendil-works/pi-coding-agent`). Gli esperimenti sono stati fatti in
 > `F:\Temp\claude\chatexp\` (fuori dal repo) e sono descritti nella sezione 7.
 > I path dei pacchetti npm si intendono sotto `C:\Users\jacob\AppData\Roaming\npm\node_modules\`.
-> Concept visivo: `docs/design/nuova-ui-mockup.html`, schermata 6.
+> Concept visivo: `docs/archivio/nuova-ui-mockup.html`, schermata 6 (archiviato: il riferimento attuale è `docs/design/cli-companion-essenziale.html`).
 
 ## Sintesi
 

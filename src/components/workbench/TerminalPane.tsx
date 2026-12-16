@@ -20,7 +20,7 @@ import { awaitsTerminalAnswer, chatAvailable } from "../../lib/chat";
 import { automationTooltip, isIntakeLaunch } from "../../lib/automation";
 import { GLOBAL_ID } from "../../lib/layout";
 import { usageText, usageTooltip } from "../../lib/usage";
-import { botImageResolver, configStore, shownBot } from "../../stores/config";
+import { configStore } from "../../stores/config";
 import { layoutStore, samePaneLayout, shownPaneLayouts } from "../../stores/layout";
 import { paneDragStore } from "../../stores/paneDrag";
 import { paneViewOf, paneViewStore } from "../../stores/paneView";
@@ -50,7 +50,7 @@ function TerminalPane({ tabId }: Props) {
   const overlayShown = useOverlayShown();
   const sessionUsage = useStore(usageStore, (s) => s.sessions[tabId]);
   const showUsage = useStore(configStore, (s) => s.showUsage);
-  const bots = useStore(configStore, (s) => s.botSettings);
+  const bots = useStore(configStore, (s) => s.botSettings.agents);
   const builtins = useStore(configStore, (s) => s.builtinLaunches);
   const profiles = useStore(configStore, (s) => s.agentProfiles);
   const storedView = useStore(paneViewStore, (s) => paneViewOf(s, tabId));
@@ -95,12 +95,10 @@ function TerminalPane({ tabId }: Props) {
       active={pane?.visible ?? false}
       focused={(pane?.focused ?? false) && !overlayShown}
       label={label}
-      bot={shownBot(bots, tab.bot)}
-      botImage={bots.enabled ? botImageResolver(bots)(tab.bot) : undefined}
       labelPrefix={pane?.groupWorkspaceId === GLOBAL_ID ? workspace?.name : undefined}
       status={status}
       cwd={tab.cwd}
-      intake={isIntakeLaunch(tab.launchId, bots.agents)}
+      intake={isIntakeLaunch(tab.launchId, bots)}
       usage={usage}
       branch={branch}
       chatAgentId={chatAgentId}

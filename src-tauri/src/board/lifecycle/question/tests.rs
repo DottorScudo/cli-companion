@@ -23,17 +23,8 @@ fn ask(t: &mut Task, session: &str, text: &str, now: i64) -> Result<(), Lifecycl
     t.apply(TaskEvent::QuestionAsked { session: session.into(), text: text.into(), options: vec![] }, now)
 }
 
-fn answer(t: &mut Task, session: &str, id: &str, text: Option<&str>, now: i64) -> Result<(), LifecycleError> {
-    let event = TaskEvent::QuestionAnswered {
-        session: session.into(),
-        question_id: id.into(),
-        answer: text.map(str::to_string),
-    };
-    t.apply(event, now)
-}
-
-fn undelivered(t: &mut Task, session: &str, id: &str) -> Result<(), LifecycleError> {
-    t.apply(TaskEvent::AnswerUndelivered { session: session.into(), question_id: id.into() }, 99)
+fn answer(t: &mut Task, session: &str, id: &str, now: i64) -> Result<(), LifecycleError> {
+    t.apply(TaskEvent::QuestionAnswered { session: session.into(), question_id: id.into() }, now)
 }
 
 fn worker(t: &Task) -> Option<WorkerActivity> {
@@ -77,60 +68,25 @@ fn answering_closes_the_question_and_resumes_the_worker() {
     let mut t = live();
     ask(&mut t, W1, "Which db?", 10).unwrap();
     t.apply(TaskEvent::WorkerChanged { session: W1.into(), activity: WorkerActivity::AwaitingAnswer }, 11).unwrap();
-    answer(&mut t, W1, "q-1-1", Some("Postgres"), 20).unwrap();
+    answer(&mut t, W1, "q-1-1", 20).unwrap();
     let q = &t.questions()[0];
-    assert_eq!((q.answered_at, q.answer.as_deref()), (Some(20), Some("Postgres")));
+    assert_eq!((q.answered_at, &q.answer), (Some(20), &None), "answered in the terminal: no text");
     assert_eq!(worker(&t), Some(WorkerActivity::Running));
     assert!(t.pending_question().is_none());
     // Rispondere due volte: la seconda e' rifiutata.
-    assert_eq!(answer(&mut t, W1, "q-1-1", Some("again"), 21), Err(LifecycleError::Stale));
+    assert_eq!(answer(&mut t, W1, "q-1-1", 21), Err(LifecycleError::Stale));
     // Un'altra domanda e' di nuovo ammessa, con il numero successivo.
     ask(&mut t, W1, "More?", 30).unwrap();
     assert_eq!(t.pending_question().map(|q| q.id.as_str()), Some("q-1-2"));
 }
 
 #[test]
-fn an_answer_given_in_the_terminal_has_no_text() {
-    let mut t = live();
-    ask(&mut t, W1, "Which db?", 10).unwrap();
-    answer(&mut t, W1, "q-1-1", None, 20).unwrap();
-    let q = &t.questions()[0];
-    assert_eq!((q.answered_at, &q.answer), (Some(20), &None));
-}
-
-#[test]
 fn an_answer_for_another_session_or_question_is_stale() {
     let mut t = live();
     ask(&mut t, W1, "q", 10).unwrap();
-    assert_eq!(answer(&mut t, "other", "q-1-1", None, 20), Err(LifecycleError::Stale));
-    assert_eq!(answer(&mut t, W1, "q-1-2", None, 20), Err(LifecycleError::Stale));
+    assert_eq!(answer(&mut t, "other", "q-1-1", 20), Err(LifecycleError::Stale));
+    assert_eq!(answer(&mut t, W1, "q-1-2", 20), Err(LifecycleError::Stale));
     assert!(t.pending_question().is_some());
-}
-
-#[test]
-fn an_undelivered_answer_puts_the_question_back_to_waiting() {
-    let mut t = live();
-    ask(&mut t, W1, "q", 10).unwrap();
-    answer(&mut t, W1, "q-1-1", Some("yes"), 20).unwrap();
-    undelivered(&mut t, W1, "q-1-1").unwrap();
-    let q = t.pending_question().expect("pending again");
-    assert_eq!((q.answered_at, &q.answer), (None, &None));
-    assert_eq!(worker(&t), Some(WorkerActivity::AwaitingAnswer));
-    // Non c'e' piu' nulla da annullare.
-    assert_eq!(undelivered(&mut t, W1, "q-1-1"), Err(LifecycleError::Stale));
-}
-
-#[test]
-fn only_an_answer_of_the_app_can_be_undone() {
-    let mut t = live();
-    ask(&mut t, W1, "q", 10).unwrap();
-    answer(&mut t, W1, "q-1-1", None, 20).unwrap();
-    assert_eq!(undelivered(&mut t, W1, "q-1-1"), Err(LifecycleError::Stale));
-    ask(&mut t, W1, "q2", 30).unwrap();
-    answer(&mut t, W1, "q-1-2", Some("x"), 31).unwrap();
-    assert_eq!(undelivered(&mut t, "other", "q-1-2"), Err(LifecycleError::Stale));
-    assert_eq!(undelivered(&mut t, W1, "q-1-1"), Err(LifecycleError::Stale));
-    assert!(t.questions()[1].answered_at.is_some());
 }
 
 #[test]
@@ -139,7 +95,7 @@ fn the_history_keeps_the_latest_questions_with_unique_ids() {
     let total = QUESTIONS_KEPT + 5;
     for n in 1..=total {
         ask(&mut t, W1, &format!("question {n}"), n as i64).unwrap();
-        answer(&mut t, W1, &format!("q-1-{n}"), Some("ok"), n as i64).unwrap();
+        answer(&mut t, W1, &format!("q-1-{n}"), n as i64).unwrap();
     }
     assert_eq!(t.questions().len(), QUESTIONS_KEPT);
     assert_eq!(t.questions().first().map(|q| q.id.as_str()), Some("q-1-6"));
@@ -157,7 +113,7 @@ fn a_finished_task_has_no_pending_question() {
     assert_eq!(t.status(), TaskStatus::Done);
     assert!(t.pending_question().is_none());
     assert_eq!(t.questions().len(), 1, "the history stays");
-    assert_eq!(answer(&mut t, W1, "q-1-1", None, 30), Err(LifecycleError::Stale));
+    assert_eq!(answer(&mut t, W1, "q-1-1", 30), Err(LifecycleError::Stale));
 }
 
 #[test]

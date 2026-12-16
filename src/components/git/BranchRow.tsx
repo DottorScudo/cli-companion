@@ -7,7 +7,7 @@ import type { Task } from "../../lib/board";
 import { aheadBehindLabel } from "../../lib/gitBranches";
 import { openablePrUrl, pullRequestLabel } from "../../lib/gitPullRequests";
 import { openExternal } from "../../lib/openExternal";
-import { botById, botName } from "../../lib/taskBot";
+import { botName } from "../../lib/taskBot";
 import { cn } from "@/lib/utils";
 import BotAvatar from "../BotAvatar";
 
@@ -55,7 +55,7 @@ function TaskActions({ task, bots, onFocusTab }: Pick<BranchRowProps, "task" | "
     <>
       {bot && (
         <span title={`Bot: ${bot}`} className="flex flex-shrink-0 items-center">
-          <BotAvatar name={bot} size={BOT_AVATAR_SIZE} image={botById(bots, task.bot)?.image ?? undefined} />
+          <BotAvatar name={bot} size={BOT_AVATAR_SIZE} />
         </span>
       )}
       {session && (

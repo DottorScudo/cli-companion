@@ -153,7 +153,7 @@ fn repo_cfg<'a>(ws: &'a Workspace, repo: Option<&str>) -> Option<&'a RepoConfig>
 
 /// Un task `e2e` richiede che il suo repository abbia gli E2E configurati.
 pub(super) fn check_e2e_configured(ws: &Workspace, specs: &[TaskSpec]) -> Result<(), String> {
-    match specs.iter().find(|s| s.e2e && !repo_cfg(ws, s.repo.as_deref()).is_some_and(|c| c.e2e.is_some())) {
+    match specs.iter().find(|s| s.e2e && repo_cfg(ws, s.repo.as_deref()).is_none_or(|c| c.e2e.is_none())) {
         Some(s) => Err(format!(
             "task '{}': e2e requires an E2E command configured for repository '{}'",
             s.id,

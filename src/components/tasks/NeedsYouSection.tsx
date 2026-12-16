@@ -2,7 +2,6 @@ import { workspaceUpdated } from "../../app/actions/workspaces";
 import type { BoardView } from "../../lib/board";
 import { needsYouKey } from "../../lib/needsYou";
 import type { NeedsYouItem } from "../../lib/needsYou";
-import type { BotImage } from "../../lib/bots";
 import type { TaskAgents } from "../../lib/taskAgent";
 import AttentionCard from "./AttentionCard";
 import PanelFailedCard from "./PanelFailedCard";
@@ -22,9 +21,6 @@ interface NeedsYouSectionProps {
   onRetry: (taskId: string) => Promise<void>;
   onOpenManager: (taskId?: string) => void;
   onFocusTab: (tabId: string) => void;
-  /** Nome e immagine del bot di un tab (se la funzione e' attiva). */
-  botOf?: (tabId: string) => string | undefined;
-  botImageOf?: (tabId: string) => BotImage | undefined;
 }
 
 const isProposal = (item: NeedsYouItem): boolean =>
@@ -40,8 +36,6 @@ export default function NeedsYouSection({
   onRetry,
   onOpenManager,
   onFocusTab,
-  botOf,
-  botImageOf,
 }: NeedsYouSectionProps) {
   if (items.length === 0) return null;
 
@@ -75,8 +69,6 @@ export default function NeedsYouSection({
           <AttentionCard
             task={task}
             question={item.question}
-            bot={task.session ? botOf?.(task.session) : undefined}
-            botImage={task.session ? botImageOf?.(task.session) : undefined}
             onGo={() => (task.session ? onFocusTab(task.session) : onOpenManager(task.id))}
           />
         );
