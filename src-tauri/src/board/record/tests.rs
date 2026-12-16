@@ -338,6 +338,8 @@ fn the_view_json_is_the_task_json_plus_the_new_fields() {
             assert!(view.get(added).is_some(), "{name}: {added}");
         }
         let mut old_part = view.clone();
+        // La fase del worker è derivata e compare solo per i task in corso.
+        old_part.as_object_mut().unwrap().remove("phase");
         for added in ADDED {
             old_part.as_object_mut().unwrap().remove(added);
         }
