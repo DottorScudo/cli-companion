@@ -269,7 +269,12 @@ Il comando integrato usa `codex --no-daemon --profile cli-companion`. Il profilo
 `cli-companion.config.toml` si trova in `CODEX_HOME` (di norma `~/.codex`). La configurazione
 personale `config.toml` rimane intatta. Le skill dei Bot in `skills/cli-companion/` sono
 visibili anche ad altre sessioni Codex. Il server MCP e gli hook sono definiti nel profilo dedicato.
-La rimozione si interrompe se trova file del pacchetto modificati.
+Codex salva nel profilo anche le sue impostazioni (modello scelto con `/model`, hook approvati in
+`/hooks`, progetti fidati, tool approvati): installazione e aggiornamento riscrivono solo
+`[mcp_servers.cli-companion]` e gli hook `--notify … codex`, il resto rimane. Se l'eseguibile non
+cambia, gli hook restano approvati. La rimozione toglie server, hook e relative approvazioni; il
+profilo resta solo se contiene altre impostazioni. Installazione e rimozione si interrompono se
+una skill in `skills/cli-companion/` è stata modificata o se il profilo non è un TOML valido.
 
 Puoi scegliere il modello oppure usare quello configurato in Codex. L'effort va da `low`
 a `xhigh`. I worker Plan lavorano in sola lettura senza escalation. Default parte in sola

@@ -631,7 +631,7 @@ dependencies = [
 
 [[package]]
 name = "cli-companion"
-version = "0.31.1"
+version = "0.31.2"
 dependencies = [
  "async-openai",
  "base64 0.22.1",
@@ -659,6 +659,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tauri-winrt-notification",
  "tokio",
+ "toml_edit 0.25.16+spec-1.1.0",
  "ts-rs",
  "windows-sys 0.59.0",
 ]
@@ -5246,6 +5247,7 @@ dependencies = [
  "indexmap 2.14.2",
  "toml_datetime 1.1.2+spec-1.1.0",
  "toml_parser",
+ "toml_writer",
  "winnow 1.0.4",
 ]
 

@@ -366,6 +366,14 @@ vanno scritte qui sotto, per versione, prima del tag.
 - Pacchetti Linux x86-64 per installazione manuale e installer Windows x64 con aggiornamento firmato.
 - La vista Progetto e il Bot Project Manager collegano obiettivi e task della board.
 
+### v0.31.2 — il profilo di Codex resta installato
+
+- Codex salva nel profilo `cli-companion.config.toml` modello, hook approvati, progetti fidati e
+  tool approvati. L'app lo dava per non installato e la reinstallazione lo rifiutava con
+  "esiste già o è stato modificato". Ora installazione e aggiornamento riscrivono solo il server MCP
+  `cli-companion` e i suoi hook, lasciando il resto; gli hook già approvati restano approvati se
+  l'eseguibile non cambia. Non serve spostare il profilo esistente: basta aggiornare l'app.
+
 ## 6. Checklist release
 
 - [ ] `updater.config.json`: `owner`/`repo` reali
