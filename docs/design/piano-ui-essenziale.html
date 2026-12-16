@@ -1,0 +1,477 @@
+<title>Piano UI essenziale</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: documento a colonna (68ch) con indice laterale fisso sugli schermi larghi.
+   Stessa famiglia visiva dell'app: neutri ardesia, colore solo per gli stati. */
+:root{
+  --bg:#f7f8fa; --paper:#ffffff; --line:#e2e6eb; --line-2:#cfd5dc;
+  --text:#141a21; --text-2:#45505c; --text-3:#76818d;
+  --run:#0f7fb0; --wait:#a86a00; --ok:#1d8a5f; --err:#c0392b;
+  --code-bg:#eef1f4;
+  --font-ui:"Geist","Segoe UI",system-ui,sans-serif;
+  --font-mono:"Geist Mono","Cascadia Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#0c1014; --paper:#11161c; --line:#1f2731; --line-2:#2c3642;
+    --text:#e8edf2; --text-2:#a9b4bf; --text-3:#6d7985;
+    --run:#5ec6f2; --wait:#f0b44c; --ok:#52cf9f; --err:#ef7b7b; --code-bg:#1a2129;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0c1014; --paper:#11161c; --line:#1f2731; --line-2:#2c3642;
+  --text:#e8edf2; --text-2:#a9b4bf; --text-3:#6d7985;
+  --run:#5ec6f2; --wait:#f0b44c; --ok:#52cf9f; --err:#ef7b7b; --code-bg:#1a2129;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 var(--font-ui);-webkit-font-smoothing:antialiased}
+.wrap{max-width:1120px;margin:0 auto;padding-block:48px 80px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;grid-template-columns:200px minmax(0,1fr);gap:56px}
+nav.toc{position:sticky;top:calc(24px + env(safe-area-inset-top,0px));align-self:start;font-size:13px;display:flex;flex-direction:column;gap:2px}
+nav.toc b{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);font-weight:500;margin-bottom:6px}
+nav.toc a{color:var(--text-2);text-decoration:none;padding:3px 0}
+nav.toc a:hover{color:var(--text)}
+main{min-width:0;max-width:760px}
+header.doc{border-bottom:1px solid var(--line);padding-bottom:28px;margin-bottom:8px}
+.eyebrow{font:500 12px var(--font-mono);color:var(--text-3);letter-spacing:.02em}
+h1{font-size:34px;line-height:1.15;letter-spacing:-.025em;margin:10px 0 14px;font-weight:600;text-wrap:balance}
+.lede{font-size:17px;color:var(--text-2);margin:0;max-width:62ch}
+.meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.meta a,.meta span{font-size:13px;padding:5px 11px;border-radius:7px;border:1px solid var(--line-2);color:var(--text);text-decoration:none;background:var(--paper)}
+.meta a{font-weight:500}
+.meta a:hover{border-color:var(--text-3)}
+section{padding-top:44px}
+h2{font-size:22px;letter-spacing:-.015em;margin:0 0 6px;font-weight:600;text-wrap:balance}
+h2+.sub{color:var(--text-3);margin:0 0 20px;font-size:14px}
+h3{font-size:15px;margin:26px 0 8px;font-weight:600}
+p{margin:0 0 14px;max-width:68ch}
+ul,ol{margin:0 0 14px;padding-left:20px;max-width:68ch}
+li{margin-bottom:6px}
+code{font:13px var(--font-mono);background:var(--code-bg);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+a{color:var(--run)}
+.changes{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin-top:22px;font-size:14px}
+.changes b{display:block;margin-bottom:6px;font-weight:600}
+.changes ul{margin:0;color:var(--text-2)}
+.decisions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:6px}
+.dec{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.dec b{display:block;font-weight:600;margin-bottom:3px}
+.dec span{color:var(--text-2);font-size:14px}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:8px 0 18px}
+.num{background:var(--paper);padding:14px 16px}
+.num b{display:block;font:600 24px var(--font-mono);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.num span{color:var(--text-2);font-size:13px;line-height:1.45;display:block;margin-top:2px}
+.principles{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.pr{display:grid;grid-template-columns:200px minmax(0,1fr);gap:20px;padding:14px 0;border-bottom:1px solid var(--line)}
+.pr b{font-weight:600}
+.pr span{color:var(--text-2);font-size:14.5px}
+.schema{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0 8px;overflow-x:auto}
+.win{min-width:640px;border:1px solid var(--line-2);border-radius:8px;overflow:hidden;font-size:11.5px;color:var(--text-2)}
+.w-title{display:flex;align-items:center;gap:10px;padding:6px 10px;border-bottom:1px solid var(--line-2);background:var(--bg)}
+.w-title .s{flex:1;max-width:260px;margin:0 auto;border:1px solid var(--line-2);border-radius:5px;padding:1px 8px;color:var(--text-3);font-family:var(--font-mono);font-size:10.5px}
+.w-body{display:grid;grid-template-columns:150px 1fr 170px;min-height:250px}
+.w-side{border-right:1px solid var(--line-2);padding:8px;display:flex;flex-direction:column;gap:3px;background:var(--bg)}
+.w-side .i{padding:2px 6px;border-radius:4px}
+.w-side .i.on{background:var(--code-bg);color:var(--text)}
+.w-side .h{font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);margin-top:8px}
+.w-side .ind{padding-left:16px;display:flex;gap:6px;align-items:center}
+.w-side .foot{margin-top:auto;border-top:1px solid var(--line-2);padding-top:6px;font-family:var(--font-mono);font-size:10px;color:var(--text-3)}
+.w-main{display:flex;flex-direction:column;min-width:0}
+.w-head{display:flex;gap:12px;padding:6px 10px;border-bottom:1px solid var(--line-2)}
+.w-head .on{color:var(--text);font-weight:600;text-decoration:underline;text-underline-offset:4px}
+.w-chat{flex:1;position:relative;padding:10px}
+.w-ov{position:absolute;left:10px;top:10px;width:118px;border:1px solid var(--line-2);border-radius:6px;padding:5px;display:flex;flex-direction:column;gap:4px;background:var(--paper)}
+.w-ov i{display:block;height:16px;border:1px solid var(--line);border-radius:4px;font-style:normal;font-size:9.5px;padding:0 4px;line-height:15px;color:var(--text-2);overflow:hidden;white-space:nowrap}
+.w-ov i.wt{border-color:var(--wait)}
+.w-col{margin-left:142px;display:flex;flex-direction:column;gap:6px}
+.w-col .u{align-self:flex-end;background:var(--code-bg);border-radius:8px;padding:3px 8px}
+.w-col .card{border:1px solid var(--line-2);border-radius:6px;padding:3px 8px}
+.w-col .cmp{margin-top:14px;border:1px solid var(--line-2);border-radius:10px;padding:5px 8px;color:var(--text-3)}
+.w-right{border-left:1px solid var(--line-2);padding:8px;display:flex;flex-direction:column;gap:4px;background:var(--bg)}
+.w-right .t{display:flex;gap:6px}
+.w-right .t span{padding:1px 6px;border-radius:4px;border:1px solid var(--line-2)}
+.w-right .t span.on{background:var(--code-bg);color:var(--text)}
+.w-right .ed{flex:1;border:1px solid var(--line-2);border-radius:5px;font-family:var(--font-mono);font-size:9.5px;padding:4px;color:var(--text-3);line-height:1.6}
+.d{display:inline-block;width:7px;height:7px;border-radius:50%;flex:none}
+.d.run{background:var(--run)}.d.wait{background:var(--wait)}.d.ok{background:var(--ok)}.d.err{background:var(--err)}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--text-2);margin:12px 0 0}
+.legend span{display:flex;align-items:center;gap:7px}
+.tw{overflow-x:auto;margin:8px 0 18px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);font-weight:500;text-align:left;padding:10px 14px;border-bottom:1px solid var(--line)}
+td{padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top;color:var(--text-2)}
+tr:last-child td{border-bottom:0}
+td:first-child{color:var(--text);font-weight:500}
+td.n,th.n{font-family:var(--font-mono);font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.tag{display:inline-block;font-size:11.5px;padding:1px 7px;border-radius:9px;border:1px solid var(--line-2);color:var(--text-2);white-space:nowrap}
+.tag.del{color:var(--err);border-color:color-mix(in srgb,var(--err) 40%,transparent)}
+.tag.new{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
+.tag.mv{color:var(--run);border-color:color-mix(in srgb,var(--run) 40%,transparent)}
+.check{list-style:none;padding:0;margin:8px 0 18px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+.check li{padding:10px 14px 10px 40px;border-bottom:1px solid var(--line);margin:0;position:relative;color:var(--text-2);font-size:14px}
+.check li:last-child{border-bottom:0}
+.check li::before{content:"";position:absolute;left:14px;top:14px;width:12px;height:12px;border:1.5px solid var(--text-3);border-radius:3px}
+.check li b{color:var(--text);font-weight:500}
+.phases{display:flex;flex-direction:column;gap:12px;margin-top:8px}
+.ph{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+.ph.side{border-style:dashed}
+.ph-h{display:flex;align-items:baseline;gap:12px;margin-bottom:8px;flex-wrap:wrap}
+.ph-h .k{font:600 13px var(--font-mono);color:var(--text-3)}
+.ph-h b{font-size:16px;font-weight:600}
+.ph-h .tag{margin-left:auto}
+.ph ul{margin-bottom:10px}
+.done{font-size:13.5px;color:var(--text-2);border-top:1px solid var(--line);padding-top:10px;margin:0}
+.done b{color:var(--text);font-weight:500}
+.note{border:1px solid color-mix(in srgb,var(--wait) 45%,var(--line));background:color-mix(in srgb,var(--wait) 7%,var(--paper));border-radius:10px;padding:14px 16px;margin:6px 0 16px;font-size:14px}
+.note b{color:var(--wait);font-weight:600}
+.open{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.open div{display:grid;grid-template-columns:minmax(0,1fr) 140px;gap:16px;padding:13px 0;border-bottom:1px solid var(--line)}
+.open div b{display:block;font-weight:600;margin-bottom:2px}
+.open div span{color:var(--text-2);font-size:14px}
+.open div em{font-style:normal;font-size:12.5px;color:var(--text-3);text-align:right}
+@media (max-width:900px){
+  .wrap{grid-template-columns:1fr;gap:0;padding-block:28px 56px}
+  nav.toc{display:none}
+  h1{font-size:28px}
+  .decisions,.nums{grid-template-columns:1fr}
+  .pr{grid-template-columns:1fr;gap:4px}
+  .open div{grid-template-columns:1fr}
+  .open div em{text-align:left}
+}
+</style>
+
+<div class="wrap">
+<nav class="toc" aria-label="Indice">
+  <b>Indice</b>
+  <a href="#breve">In breve</a>
+  <a href="#perche">Perché</a>
+  <a href="#principi">Principi</a>
+  <a href="#struttura">Struttura</a>
+  <a href="#mappa">Da vecchio a nuovo</a>
+  <a href="#perdite">Cosa si perde, dove va</a>
+  <a href="#parole">Parole</a>
+  <a href="#impostazioni">Impostazioni</a>
+  <a href="#rimozioni">Cosa si toglie</a>
+  <a href="#migrazione">Migrazione dei dati</a>
+  <a href="#nuovo">Cosa si costruisce</a>
+  <a href="#fasi">Fasi</a>
+  <a href="#aperte">Da decidere</a>
+</nav>
+
+<main>
+<header class="doc">
+  <div class="eyebrow">cli-companion · da 0.31.2 a 0.32 · versione 3 · 16 dicembre 2026</div>
+  <h1>Piano UI essenziale</h1>
+  <p class="lede">Una sola navigazione, poche cose a schermo, la chat uguale per tutti i coding agent. Si toglie ciò che non si usa più (Agents HUB, connettori, Ufficio) e si rifanno shell, coda dei task e impostazioni. Windows e Linux restano entrambi nel perimetro.</p>
+  <div class="meta"><a href="https://claude.ai/code/artifact/2a927a23-5974-4e73-8ffd-4ba38148a860">Apri il prototipo navigabile</a><span>Riferimenti: Orca, T3 Code, app Codex</span></div>
+  <div class="changes"><b>Cosa cambia rispetto alla versione 2, dopo la seconda revisione</b>
+    <ul>
+      <li><code>ask_user</code> resta sempre attivo: la domanda compare in "In attesa di te" e si risponde nella sessione del worker. Sparisce il gate <code>hub</code>.</li>
+      <li>Nuova fase 0: un job Linux in CI con clippy e test, prima di ogni rimozione. È scritto sul branch e va eseguito.</li>
+      <li>"Apri in" oggi non funziona su Linux: la separazione per piattaforma passa alla fase 2. VS Code e terminale chiedono comandi nuovi.</li>
+      <li>Le fasi del worker sono una lista sola: Prepara, Lavora, Verifica, Consegna. "Consegna" è un valore di <code>worker_status</code>, non un nuovo stato del task.</li>
+      <li>Migrazione con <code>store::backup::preserve</code>; i segreti si cancellano dal keyring senza bloccare l'avvio.</li>
+      <li>Checklist con i numeri veri: 44 comandi, eventi, dipendenze di <code>Cargo.toml</code>, altri test. Conteggi su 90bc251 (v0.31.2).</li>
+    </ul></div>
+</header>
+
+<section id="breve">
+  <h2>In breve</h2>
+  <p class="sub">Le decisioni prese durante la revisione del prototipo.</p>
+  <div class="decisions">
+    <div class="dec"><b>Niente overlay di navigazione</b><span>Sidebar con Home, In attesa di te e l'albero workspace → sessioni. A destra un'unica area con Sessioni, Task e Codice.</span></div>
+    <div class="dec"><b>Chat unica per tutti gli agenti</b><span>Stesso formato per Claude Code, Codex, OpenCode e Pi, con allegati di ogni tipo. Il terminale resta a un clic.</span></div>
+    <div class="dec"><b>Coda sempre in vista</b><span>Overlay sulla chat con chi lavora, a che fase è e cosa parte dopo. La vista Task › Coda è la versione completa.</span></div>
+    <div class="dec"><b>Un posto dove guardare</b><span>Domande, permessi, proposte e fallimenti di tutti i workspace in "In attesa di te". Le domande dei worker portano alla loro sessione.</span></div>
+    <div class="dec"><b>File apribili e modificabili</b><span>Pannello destro con Modifiche e File, editor con salvataggio. "Apri in" porta la cartella nel file manager del sistema.</span></div>
+    <div class="dec"><b>Pulizia totale</b><span>Via Agents HUB, connettori, segretari, Ufficio, nomi cosmetici delle sessioni, barra di stato e pannello Task laterale.</span></div>
+  </div>
+</section>
+
+<section id="perche">
+  <h2>Perché</h2>
+  <p class="sub">Cosa rende oggi l'app difficile da usare, misurato sul codice di 0.31.2.</p>
+  <div class="nums">
+    <div class="num"><b>5</b><span>posti che mostrano gli stessi task: pannello Task, Tasks Manager, pannello globale, sidebar, barra di stato</span></div>
+    <div class="num"><b>4</b><span>posti dove si approva una proposta, con tre modi diversi di farlo</span></div>
+    <div class="num"><b>12</b><span>elementi possibili nei 30px dell'intestazione di un pannello</span></div>
+    <div class="num"><b>12</b><span>pagine di impostazioni, con 5 modi diversi di salvare</span></div>
+    <div class="num"><b>3</b><span>significati di "Bot": nome della sessione, configurazione dell'agente, segretario</span></div>
+    <div class="num"><b>~60k</b><span>righe per l'Agents HUB e i connettori, spenti nel codice ma ancora compilati</span></div>
+  </div>
+  <p>A questo si aggiunge la navigazione: Tasks Manager, Ufficio e HUB si appoggiano sopra i terminali con regole di esclusione che l'utente non vede. Aprirne uno ne chiude un altro, e ognuno ha un'uscita diversa ("← Terminali", "← Torna ai terminali", la barra dei mondi, una scorciatoia).</p>
+</section>
+
+<section id="principi">
+  <h2>Principi</h2>
+  <p class="sub">Servono a decidere i casi che il prototipo non copre.</p>
+  <div class="principles">
+    <div class="pr"><b>Una navigazione</b><span>Si cambia vista dalla sidebar o dalle sezioni del workspace. Sopra il lavoro si aprono solo dialoghi (Nuovo task, Impostazioni, Aggiungi workspace), menu e l'overlay della coda.</span></div>
+    <div class="pr"><b>Lo stato ha un colore e un segno</b><span>Quattro stati, sempre gli stessi: al lavoro, aspetta te, fatto, fallito. Oltre al colore ognuno ha un segno riconoscibile anche senza distinguere i colori: pallino che pulsa, anello con alone, spunta, croce. Il resto dell'interfaccia è neutro.</span></div>
+    <div class="pr"><b>Una cosa, un posto</b><span>Ogni informazione ha un posto principale. Gli altri punti mostrano al massimo un riassunto che ci porta.</span></div>
+    <div class="pr"><b>Si salva da sé</b><span>Interruttori e scelte salvano al cambio, i campi di testo quando esci dal campo, con un'unica conferma "Salvato". Fanno eccezione i segreti e i file aperti nell'editor.</span></div>
+    <div class="pr"><b>Stessa chat per tutti</b><span>L'agente cambia i modelli disponibili e cosa sa fare, mai l'aspetto della conversazione. Ciò che un agente non supporta si mostra disattivato con il motivo, non sparisce.</span></div>
+  </div>
+</section>
+
+<section id="struttura">
+  <h2>Struttura</h2>
+  <p class="sub">La finestra con una sessione aperta, la coda in overlay e il pannello File.</p>
+  <div class="schema" role="img" aria-label="Schema della finestra: barra del titolo con la ricerca, sidebar con Home, In attesa di te e albero dei workspace, area centrale con le sezioni Sessioni, Task e Codice, chat con l'overlay della coda a sinistra e il composer in basso, pannello destro con le schede Modifiche e File.">
+    <div class="win">
+      <div class="w-title"><b style="color:var(--text)">cli-companion</b><span class="s">Cerca o esegui un comando</span></div>
+      <div class="w-body">
+        <div class="w-side">
+          <span class="i">Home</span><span class="i">In attesa di te · 6</span>
+          <span class="h">Workspace</span>
+          <span class="i on">cli-companion</span>
+          <span class="ind"><span class="d wait"></span>Limiti in usage.ts</span>
+          <span class="ind"><span class="d run"></span>Palette dei comandi</span>
+          <span class="i">aleide-shop</span><span class="i">lampo</span>
+          <span class="foot">Claude 45% · Codex 82%<br>Impostazioni</span>
+        </div>
+        <div class="w-main">
+          <div class="w-head"><span class="on">Sessioni</span><span>Task</span><span>Codice</span></div>
+          <div class="w-chat">
+            <div class="w-ov"><span style="font-size:9.5px;color:var(--text-3)">Coda 3/3 · 4 dopo</span><i>#42 Barra di stato</i><i>#44 Riordino</i><i class="wt">#41 Scrollback</i><span style="font-size:9.5px;color:var(--text-3)">1 #45 · 2 #46</span></div>
+            <div class="w-col"><span class="u">messaggio + allegati</span><span>risposta dell'agente</span><span class="card">4 file modificati · Visualizza</span><span class="card" style="border-color:var(--wait)">Permesso richiesto</span><span class="cmp">+ · modalità · modello · ↑</span></div>
+          </div>
+        </div>
+        <div class="w-right"><div class="t"><span>Modifiche</span><span class="on">File</span></div><div class="ed">1 import …<br>2 export …<br>3 …</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="legend"><span><span class="d run"></span>Al lavoro</span><span><span class="d wait"></span>Aspetta te</span><span><span class="d ok"></span>Fatto</span><span><span class="d err"></span>Fallito</span></div>
+</section>
+
+<section id="mappa">
+  <h2>Da vecchio a nuovo</h2>
+  <p class="sub">Dove finisce ogni superficie di oggi.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Oggi</th><th>Nella nuova UI</th><th></th></tr></thead>
+    <tbody>
+      <tr><td>Tab dei workspace nella barra del titolo</td><td>Albero della sidebar. Nella barra resta la ricerca.</td><td><span class="tag mv">sposta</span></td></tr>
+      <tr><td>Vista Globale e pin dei pannelli</td><td>Home: workspace con i task in corso, sessioni attive di tutti i workspace.</td><td><span class="tag mv">sostituisce</span></td></tr>
+      <tr><td>Griglia automatica dei terminali</td><td>Una sessione alla volta, oppure "Affianca" per vedere tutte quelle del workspace.</td><td><span class="tag mv">semplifica</span></td></tr>
+      <tr><td>Intestazione del pannello (12 elementi)</td><td>Titolo, agente, branch, tempo trascorso; Chat · Terminale; Modifiche. Resta la vecchia fino alla fase 4.</td><td><span class="tag mv">semplifica</span></td></tr>
+      <tr><td>Interruttore Terminale · Chat (solo Claude Code)</td><td>Chat predefinita per ogni agente che la supporta, Terminale a un clic.</td><td><span class="tag new">estende</span></td></tr>
+      <tr><td>Pannello Task laterale (Task, Git, File)</td><td>Overlay della coda in chat; sezione Codice; pannello destro della sessione.</td><td><span class="tag del">toglie</span></td></tr>
+      <tr><td>Tasks Manager in overlay (Kanban, Lista, Dipendenze, Progetto)</td><td>Sezione Task: Coda, Bacheca, Piano, dettaglio a destra.</td><td><span class="tag mv">sposta</span></td></tr>
+      <tr><td>"Serve a te", proposte del Manager, proposte del Progetto</td><td>In attesa di te, unica per tutti i workspace.</td><td><span class="tag mv">unifica</span></td></tr>
+      <tr><td>Task Intake da 5 punti</td><td>Menu "Nuova sessione" › Ruoli, e "Prepara con Task Intake" nel dialogo Nuovo task.</td><td><span class="tag mv">riduce</span></td></tr>
+      <tr><td>Barra di stato</td><td>Limiti di utilizzo in fondo alla sidebar, con l'orario di reset.</td><td><span class="tag del">toglie</span></td></tr>
+      <tr><td>Barra dei mondi, Agents HUB, connettori</td><td>Niente.</td><td><span class="tag del">toglie</span></td></tr>
+      <tr><td>Ufficio</td><td>Niente.</td><td><span class="tag del">toglie</span></td></tr>
+      <tr><td>Git e File in sola lettura</td><td>Sezione Codice (Modifiche, Cronologia, File) e pannello destro con editor.</td><td><span class="tag new">estende</span></td></tr>
+      <tr><td>"Apri cartella" nella riga del workspace</td><td>Icona in sidebar, menu "Apri in" nell'intestazione, palette dei comandi.</td><td><span class="tag new">estende</span></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="perdite">
+  <h2>Cosa si perde, dove va</h2>
+  <p class="sub">Le funzioni di oggi che il prototipo non mostra in primo piano. Ognuna ha una destinazione o è tolta di proposito.</p>
+  <h3>Tolto di proposito</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Funzione</th><th>Cosa resta</th></tr></thead>
+    <tbody>
+      <tr><td>Rispondere alle domande dei worker dall'interfaccia</td><td>Oggi passa solo dall'HUB, che è spento. Resta fuori perimetro. La domanda compare in "In attesa di te" con "Apri la sessione"; si risponde nella sessione del worker e la domanda si chiude da sé.</td></tr>
+      <tr><td>Grafo delle dipendenze</td><td>Le dipendenze si leggono nel dettaglio e in coda ("dopo #45, #46"). Escono <code>@xyflow/react</code>, <code>@dagrejs/dagre</code>, <code>DependencyGraph.tsx</code>, <code>TaskNode.tsx</code>, <code>boardLayout.ts</code>.</td></tr>
+      <tr><td>Vista Globale con sessioni di workspace diversi affiancate</td><td>La Home elenca le sessioni attive di tutti i workspace; "Affianca" lavora dentro un workspace.</td></tr>
+      <tr><td>Gruppi e trascinamento dei pannelli, massimizza</td><td>"Una sessione alla volta" sostituisce massimizza; "Affianca" sostituisce la griglia.</td></tr>
+      <tr><td>Ricerca e filtri della Lista task</td><td>La palette dei comandi cerca i task per numero e titolo; la Bacheca mostra tutti i task per stato.</td></tr>
+      <tr><td>Pool di nomi e avatar delle sessioni</td><td>Titoli automatici (vedi sotto).</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Dove va</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Funzione</th><th>Posto nella nuova UI</th></tr></thead>
+    <tbody>
+      <tr><td>E2E: esecuzione, esito, report</td><td>Sezione "Verifiche" del dettaglio task, aperta di default quando l'E2E è richiesto, con il bottone "Apri report" di oggi (<code>e2e_open_report</code> in <code>automation/commands.rs</code>). Badge E2E sulle schede della Coda e della Bacheca. Configurazione in Workspace › Repository.</td></tr>
+      <tr><td>Task di revisione e di pianificazione</td><td>Badge del tipo su ogni scheda. Nel dialogo Nuovo task, la scelta del tipo sta tra le opzioni. Una revisione appare come task a sé, collegato al task che controlla.</td></tr>
+      <tr><td>Dipendenze multiple, modifica, riordino, eliminazione a cascata</td><td>Dettaglio task: Modifica, scelta delle dipendenze, Elimina con l'elenco dei task che cadono con lui. Il riordino si fa trascinando in Coda › Dopo.</td></tr>
+      <tr><td>Agente non disponibile, motivo del fallimento, tentativo precedente</td><td>Dettaglio task, in cima quando presenti.</td></tr>
+      <tr><td>Avvisi ed errori (<code>NoticeCenter</code>)</td><td>Toast in basso, come oggi.</td></tr>
+      <tr><td>Aggiornamento dei plugin degli agenti</td><td>Dialogo all'avvio come oggi, più Impostazioni › Aggiornamenti.</td></tr>
+      <tr><td>Headroom: stato e dashboard</td><td>Impostazioni › Agenti › Headroom, più "Apri la dashboard di Headroom" nella palette.</td></tr>
+      <tr><td>Titolo delle sessioni</td><td>Chat: dal primo messaggio. Worker: titolo del task. Sessioni solo terminale: nome dell'avvio più il titolo che il terminale imposta (OSC), già letto oggi.</td></tr>
+      <tr><td>Archivio dei workspace</td><td>Workspace › Generale (Archivia) e App › Workspace (Ripristina, Rimuovi).</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="parole">
+  <h2>Parole</h2>
+  <p class="sub">Un nome per ogni cosa, scelto dal lato di chi usa l'app. I nomi cambiano solo nell'interfaccia: formati su disco e campi degli strumenti MCP (per esempio <code>bot</code> in <code>propose_tasks</code>) restano come sono.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Oggi</th><th>Diventa</th><th>Perché</th></tr></thead>
+    <tbody>
+      <tr><td>Terminale, tab</td><td>Sessione</td><td>Una conversazione con un agente, in chat o in terminale.</td></tr>
+      <tr><td>Bot (agente), Agent Bot</td><td>Ruolo</td><td>Task Intake, Revisore, Pianificatore: un agente con un compito. "Bot" sparisce dall'interfaccia.</td></tr>
+      <tr><td>Nome della sessione (Ada, Bruno…)</td><td>Titolo automatico</td><td>Come in Orca e T3 Code.</td></tr>
+      <tr><td>Serve a te, Richiede attenzione, In attesa di risposta, Aspetta una risposta</td><td>Aspetta te</td><td>Un solo stato, un solo colore.</td></tr>
+      <tr><td>Tasks Manager</td><td>Task</td><td>È una sezione del workspace, non un'altra finestra.</td></tr>
+      <tr><td>Progetto</td><td>Piano</td><td>Traguardi, obiettivi e backlog sopra la coda.</td></tr>
+      <tr><td>Integrazioni</td><td>Agenti</td><td>Claude Code, Codex, OpenCode, Pi e dove sono installati.</td></tr>
+      <tr><td>Fasce orarie</td><td>Orari</td><td>Una pagina sola; il workspace sceglie solo se rispettarle.</td></tr>
+      <tr><td>Permessi dei worker (plan, bypass…)</td><td>Solo lettura, Chiede per le modifiche, Modifica file, Accesso completo</td><td>Le stesse quattro modalità nel composer e nelle impostazioni.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="impostazioni">
+  <h2>Impostazioni</h2>
+  <p class="sub">Un dialogo con l'interruttore App · Workspace. Da 12 pagine a 11, senza doppioni.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Pagina</th><th>Contiene</th><th>Viene da</th></tr></thead>
+    <tbody>
+      <tr><td>App › Generale</td><td>Avvio predefinito, notifiche, limiti di utilizzo</td><td>Avvii (generale), Integrazioni</td></tr>
+      <tr><td>App › Agenti</td><td>Un riquadro per agente: attivo, predefinito, ambienti con Installa e Aggiorna. Avanzate: Headroom, prova notifiche</td><td>Integrazioni</td></tr>
+      <tr><td>App › Ruoli</td><td>Elenco dei ruoli; editor con agente, modello, ragionamento, skill, tipi di task</td><td>Bot (senza immagini né pool di nomi)</td></tr>
+      <tr><td>App › Orari</td><td>Interruttore, fasce, tieni sveglio il computer</td><td>Fasce orarie</td></tr>
+      <tr><td>App › Workspace</td><td>Tutti i workspace, archiviati compresi, con il collegamento alle loro impostazioni</td><td>Workspace archiviati</td></tr>
+      <tr><td>App › Aggiornamenti</td><td>Versione e plugin degli agenti</td><td>Aggiornamenti</td></tr>
+      <tr><td>Workspace › Generale</td><td>Nome, cartella, shell, archivia, rimuovi. Cambiare la shell dopo la creazione richiede un comando backend nuovo</td><td>Menu ⋯ della sidebar, dialogo Cambia cartella</td></tr>
+      <tr><td>Workspace › Sessioni</td><td>Avvio predefinito (un solo controllo), avvii personalizzati</td><td>Avvii (workspace)</td></tr>
+      <tr><td>Workspace › Automazione</td><td>Agente e modello dei worker, permessi, worker in parallelo, rispetta orari, istruzioni, comandi consentiti</td><td>Worker, intestazione del Tasks Manager</td></tr>
+      <tr><td>Workspace › Consegna</td><td>Quattro modalità, worktree per task, metodo di merge, Piano</td><td>Consegna, Worker (Progetto)</td></tr>
+      <tr><td>Workspace › Repository</td><td>Setup, file da copiare, E2E; il resto sotto "Avanzate"</td><td>Repository</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="rimozioni">
+  <h2>Cosa si toglie</h2>
+  <p class="sub">Righe contate sul commit 90bc251 (v0.31.2) con <code>git ls-files &lt;percorsi&gt; | xargs cat | wc -l</code>, test del backend compresi. Da 1b67ede cambia solo il pannello Task, che ora conta anche <code>panelTabRegistry.tsx</code>.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Area</th><th>Percorsi contati</th><th class="n">File</th><th class="n">Righe</th></tr></thead>
+    <tbody>
+      <tr><td>Agents HUB, backend</td><td><code>src-tauri/src/hub/</code>, <code>hub.rs</code></td><td class="n">149</td><td class="n">25.613</td></tr>
+      <tr><td>Connettori, backend</td><td><code>src-tauri/src/connectors/</code>, <code>connectors.rs</code></td><td class="n">210</td><td class="n">25.337</td></tr>
+      <tr><td>HUB e connettori, frontend</td><td><code>components/hub/</code>, <code>components/settings/hub/</code>, <code>components/settings/connectors/</code>, <code>HubPage</code>, <code>ConnectorsPage</code>, <code>lib/hub*</code>, <code>lib/connector*</code>, <code>stores/hub*</code>, <code>stores/connectors</code>, <code>app/actions/hub*</code>, <code>app/actions/connectors</code>, <code>hooks/useHub*</code>, <code>useConnectorsSync</code>, <code>useSecretaryPresets</code>, <code>HubOverlay</code>, <code>HubStatusBar</code>, <code>HubTitlePath</code>, <code>HubWaitingButton</code></td><td class="n">117</td><td class="n">8.954</td></tr>
+      <tr><td>Tipi generati di HUB e connettori</td><td><code>src/bindings/</code>, rigenerati con <code>npm run bindings</code></td><td class="n">54</td><td class="n">—</td></tr>
+      <tr><td>Ufficio</td><td><code>components/office/</code>, <code>lib/office*</code>, <code>OfficeOverlay</code></td><td class="n">25</td><td class="n">2.606</td></tr>
+      <tr><td>Pannello Task laterale</td><td>file con "panel" nel nome in <code>components/tasks/</code> (maiuscole o minuscole, 16), <code>TaskPanelArea</code>, <code>ManagerOverlay</code></td><td class="n">18</td><td class="n">1.547</td></tr>
+      <tr><td>Barra dei mondi e barra di stato</td><td><code>components/rail/</code>, <code>StatusBar</code>, <code>AppStatusBar</code> (più <code>HubStatusBar</code> e <code>HubTitlePath</code>, già contati sopra)</td><td class="n">6</td><td class="n">322</td></tr>
+      <tr><td>Nomi e immagini delle sessioni</td><td><code>bots.rs</code> (pool), <code>bots/image.rs</code>, <code>bots/secretary_names.rs</code>, <code>BotNamePoolSection</code>, <code>BotImagePreview</code>, <code>pixelateFile</code>, <code>useBotImagePicker</code>, <code>botImage</code></td><td class="n">8</td><td class="n">≤ 1.047</td></tr>
+      <tr><td>Test del frontend</td><td><code>tests/</code> con hub, connector, office o secretary nel nome; altri cinque file vanno ritoccati (checklist sotto)</td><td class="n">21</td><td class="n">—</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>Da tenere:</b> <code>src-tauri/src/chat/hub.rs</code> è il <code>ChatHub</code> della chat unificata, non l'Agents HUB. La ricerca di "hub" trova anche GitHub (<code>gitInfo.ts</code>, <code>gitPullRequests.ts</code>, <code>PullRequestCard.tsx</code>). La rimozione va guidata dal compilatore, non da un cerca-e-sostituisci.</div>
+  <h3>Punti di contatto da sciogliere</h3>
+  <ul class="check">
+    <li><b><code>lib.rs</code>, comandi</b>: in <code>generate_handler!</code> 44 comandi dei namespace <code>hub::</code> (27) e <code>connectors::</code> (17). Fuori da quei namespace: <code>bots::reset_bot_names</code>, <code>bots::set_bot_image</code>, <code>bots::remove_bot_image</code>, <code>toast::show_hub_notification</code>.</li>
+    <li><b><code>lib.rs</code>, avvio</b>: i 9 stati dell'HUB e dei connettori registrati con <code>.manage</code>; <code>hub::load_from_disk</code>, <code>rename_bots_named_like_secretaries</code>, <code>purge_attachment_staging</code>, <code>connectors::load_from_disk</code>, <code>connectors::start</code>, <code>hub::set_board_source</code> e <code>hub::set_board_actions</code>, che passa all'HUB <code>automation::answer_question</code> e le funzioni <code>hub_task_*</code>.</li>
+    <li><b><code>automation/bridge.rs</code></b>: <code>queue_hub_plan_task</code>, <code>decide_hub_proposal</code>, <code>answer_question</code>, <code>hub_board_set</code> e le funzioni <code>hub_task_*</code>. <b><code>automation/questions.rs</code></b>: via <code>answer_question</code> (la risposta scritta dall'app) e <code>HUB_OFF</code>; restano <code>ask_user</code> e <code>close_question_answered_in_terminal</code>.</li>
+    <li><b><code>automation/host.rs</code></b>: cartelle leggibili dai worker per gli allegati, <code>hub_enabled</code>, <code>board_published</code>.</li>
+    <li><b>MCP</b>: <code>ask_user</code> resta e diventa sempre attivo. Via il gate <code>hub</code>: <code>Gate::Hub</code> in <code>automation/roles.rs</code>, il controllo con <code>HUB_OFF</code> e il campo <code>hub</code> di <code>whoami</code> in <code>automation/rpc.rs</code>, <code>Gates.hub</code> in <code>mcp/state.rs</code>. Le istruzioni di <code>mcp/tools.rs</code> e <code>mcp/tools/planner.rs</code> tengono solo la variante con <code>ask_user</code>; i test si aggiornano di conseguenza. <code>TaskQuestion</code> e lo stato <code>awaiting_answer</code> restano.</li>
+    <li><b><code>toast.rs</code></b> (<code>show_hub_notification</code>, l'import di <code>validate_thread_ref</code>, che sta in <code>hub/notify/notice.rs</code>), <b><code>bots/commands.rs</code></b>, <b><code>workspaces/commands.rs</code></b>.</li>
+    <li><b>Eventi verso il frontend</b>: <code>hub-update</code>, <code>hub-thread-removed</code>, <code>hub-secretary-status</code>, <code>hub-notify</code>, <code>hub-notification-activated</code>, <code>connector-status</code>. Sono dichiarati nella mappa degli eventi di <code>lib/tauri.ts</code> e ascoltati da <code>hooks/useHubSync.ts</code> e <code>hooks/useConnectorsSync.ts</code>, montati in <code>App.tsx</code>. <code>app/events.ts</code> usa <code>hubCoversAgentEvent</code> e <code>reservedBotNames</code>. Con i moduli spariscono i thread <code>hub-board-events</code> (<code>hub/events/feed.rs</code>) e <code>hub-secretary-sessions</code> (<code>hub/engine/runtime.rs</code>).</li>
+    <li><b><code>Cargo.toml</code></b>: via le dipendenze dirette usate solo da <code>hub/</code> e <code>connectors/</code>: <code>async-openai</code>, <code>reqwest</code>, <code>tokio</code>, <code>rustls</code>, <code>sha2</code>, <code>pulldown-cmark</code>, <code>percent-encoding</code>. <code>tokio</code> e <code>reqwest</code> restano nel grafo tramite Tauri e l'updater; il resto del codice usa <code>tauri::async_runtime</code> e <code>curl</code> (<code>net.rs</code>). <code>secrets.rs</code> e <code>keyring</code> servono solo a HUB e connettori: restano nella 0.32 per cancellare i segreti all'avvio, si tolgono nella 0.33.</li>
+    <li><b><code>capabilities/default.json</code></b>: il permesso <code>opener:allow-open-path</code> su <code>$APPDATA/hub_attachments/channels/**</code>, da spostare sulla nuova cartella degli allegati.</li>
+    <li><b>Frontend</b>: <code>App.tsx</code>, <code>app/events.ts</code>, <code>app/actions/{tabs,view,settings}.ts</code>, <code>AppTitleBar</code> e <code>TitleBar</code>, <code>SidebarFooter</code>, <code>settings/bots/AgentBot*</code>, <code>hooks/{useBoards,useView,useShortcuts,useInitialData,useSessionPersistence}</code>, <code>lib/{bots,botEditor,systemNotify,tauri}.ts</code> (in <code>tauri.ts</code> circa 130 righe di API HUB e connettori), <code>stores/{ui,view}.ts</code> (il concetto di "mondo"), <code>tasks/{Markdown,DetailQuestion}.tsx</code>, <code>SettingsDialog.tsx</code>, <code>RowHeader.tsx</code>.</li>
+    <li><b>Test</b>: i 21 file sopra. Da ritoccare: <code>tests/tauri-args.test.mjs</code> (elenca i file dei comandi HUB), <code>stores-view.test.mjs</code> (<code>hubShown</code>, <code>officeShown</code>, mondi), <code>stores-config-ui.test.mjs</code> (Ufficio e mondi), <code>bot-editor.test.mjs</code> (nomi dei segretari), la lista <code>CONNECTORS</code> in <code>architecture.test.mjs</code>.</li>
+    <li><b>Documenti</b>: archiviare <code>docs/HUB.MD</code>, <code>docs/CONNECTORS.MD</code>, <code>docs/wiki/integrare-un-connettore.md</code>, <code>docs/design/nuova-ui-mockup.html</code>. Aggiornare <code>docs/DESIGN.MD</code>, <code>docs/POOL.MD</code>, la sezione UI di <code>docs/BOARD.MD</code>, la sezione Interfaccia di <code>docs/PROJECT.MD</code>, <code>CONTRIBUTING.md</code>.</li>
+    <li><b>Verifica finale</b>: <code>cargo build</code>, <code>cargo clippy --all-targets</code>, <code>cargo test</code>, <code>npm run bindings</code>, <code>npm run typecheck</code>, <code>npm run lint</code>, <code>npm test</code>. Verdi sia nel job Windows di <code>ci.yml</code> sia nel job Linux della fase 0.</li>
+  </ul>
+</section>
+
+<section id="migrazione">
+  <h2>Migrazione dei dati</h2>
+  <p class="sub">Chi aggiorna dalla 0.31 non deve trovare errori né perdere dati senza saperlo.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Dato</th><th>Cosa si fa</th></tr></thead>
+    <tbody>
+      <tr><td><code>hub_settings.json</code>, <code>threads/*.json</code>, <code>connectors.json</code></td><td>Copiati in un backup datato con <code>store::backup::preserve</code> (<code>store/backup.rs</code>), poi l'originale si cancella; l'app non li legge più. Niente <code>set_aside</code>: mostra l'avviso di file danneggiato.</td></tr>
+      <tr><td><code>$APPDATA/hub_attachments</code></td><td>Svuotata e rimossa all'avvio, come fa oggi <code>purge_attachment_staging</code>.</td></tr>
+      <tr><td>Chiave API dell'HUB e segreti dei connettori</td><td>Stanno nel keyring di sistema, non su disco, e un backup non li tocca. La 0.32 li cancella all'avvio: il conto <code>hub-provider-api-key</code> (<code>hub/api_key.rs</code>) e i conti <code>connector-&lt;istanza&gt;-&lt;slot&gt;</code> (<code>connectors/secrets.rs</code>), con le istanze lette da <code>connectors.json</code> prima del backup. Su Linux passa dal Secret Service: si fa best-effort, e se il servizio manca l'avvio prosegue con una riga nel log. <code>secrets.rs</code> e <code>keyring</code> si tolgono nella 0.33.</td></tr>
+      <tr><td>Pool dei nomi in <code>bots.json</code></td><td>Migrazione di schema che toglie la pool e le immagini; i ruoli restano.</td></tr>
+      <tr><td><code>session.json</code> con la vista globale</td><td>Il layout globale e i pin si scartano; si riapre sull'ultimo workspace attivo.</td></tr>
+      <tr><td>Avvii che puntano a bot o segretari rimossi</td><td>Ripuliti con la logica già presente in <code>bots/launch_refs.rs</code>.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Il downgrade non è supportato (<code>docs/DESIGN.MD</code>): chi torna alla 0.31 trova l'HUB vuoto. Le note di rilascio della 0.32 lo dicono.</p>
+</section>
+
+<section id="nuovo">
+  <h2>Cosa si costruisce</h2>
+  <p class="sub">Componenti nuovi e cosa serve sotto, nel backend.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Componente</th><th>Cosa fa</th><th>Cosa serve sotto</th></tr></thead>
+    <tbody>
+      <tr><td>Shell</td><td>Barra del titolo con ricerca, sidebar ad albero, sezioni del workspace</td><td>Riusa gli store esistenti; <code>view.ts</code> perde il "mondo"</td></tr>
+      <tr><td>Palette dei comandi</td><td>Workspace, sessioni, task, file, azioni</td><td>Solo frontend</td></tr>
+      <tr><td>Home</td><td>Workspace con task in corso e prossimo; sessioni attive</td><td>Selettori su <code>boardsStore</code> e <code>tabsStore</code></td></tr>
+      <tr><td>In attesa di te</td><td>Domande e permessi (con "Apri la sessione"), proposte di task, impostazioni e Piano (si decidono qui), fallimenti</td><td>Unisce <code>lib/needsYou.ts</code>, che già legge <code>task.question</code>, e le tre famiglie di proposte in un tipo solo</td></tr>
+      <tr><td>Modulo allegati</td><td>Salvare, elencare e ripulire i file allegati a una sessione</td><td>Estratto nella fase 1 in un modulo neutro <code>attachments/</code> da <code>hub/attachments.rs</code> e <code>hub/attachments/</code> (10 file, 1.643 righe). <code>hub/engine/planning/attachments.rs</code> è colla dell'HUB e se ne va con lui</td></tr>
+      <tr><td>Chat unificata</td><td>Messaggi, attività raggruppate, file modificati, piano, permessi, domande</td><td>Contratto <code>ChatBridge</code>: oggi lo implementa solo Claude Code (<code>agents/claude_code/chat/</code>); OpenCode, Pi e Codex hanno <code>chat_bridge: None</code></td></tr>
+      <tr><td>Composer</td><td>Allegati con +, trascina e incolla; modalità; modello e ragionamento; stop</td><td>Capacità per agente: accetta immagini, cambia modalità a sessione aperta, elenco modelli. Per Codex la modalità si sceglie solo all'avvio (<code>--sandbox</code>); <code>ModelCatalog</code> esiste ma <code>suggested()</code> ritorna un elenco vuoto (<code>agents/codex/launch.rs</code>)</td></tr>
+      <tr><td>Overlay della coda</td><td>Slot dei worker con fase e attività, prossimi task, pausa. Un worker con una domanda o un permesso mostra "Aspetta te"</td><td>Una lista di fasi, la stessa del prototipo: Prepara (<code>RunPhase::Preparing</code>) · Lavora · Verifica (solo se l'E2E è configurato, dall'esecuzione E2E del task) · Consegna. "Consegna" è un nuovo valore di <code>worker_status</code> (<code>board/worker.rs</code>), non un nuovo <code>TaskStatus</code>: quello in <code>board/model.rs</code> resta Queued, Running, Done, Failed, e <code>board.json</code> e i tool MCP non cambiano forma. "Aspetta te" (<code>needs_input</code>, <code>awaiting_answer</code>) è un segno di stato sopra la fase, non una fase. La revisione è un task a sé</td></tr>
+      <tr><td>Sezione Task</td><td>Coda, Bacheca, Piano, dettaglio a destra, Nuovo task unico</td><td>Riusa la Kanban e la vista Progetto; la Lista confluisce nella Coda</td></tr>
+      <tr><td>Pannello destro ed editor</td><td>Modifiche con Commit e push; File con editor e salvataggio</td><td>Comando di scrittura in <code>files/</code> (oggi è in sola lettura), CodeMirror 6. Requisiti nella fase 5</td></tr>
+      <tr><td>Apri in</td><td>Windows: Esplora risorse, VS Code, Terminale di Windows. Linux: file manager, VS Code, terminale. Su tutti: copia percorso</td><td>Oggi non funziona su Linux: <code>open_in_explorer</code> in <code>workspaces/explorer.rs</code> chiama <code>explorer.exe</code> senza <code>cfg</code>. La usano tre punti: <code>files/open.rs</code>, il comando <code>open_workspace_folder</code> e "Apri report" degli E2E (<code>automation/commands.rs</code>). La separazione per piattaforma si fa nella fase 2. Per VS Code e terminale non c'è codice: servono comandi nuovi, per esempio <code>open_in_editor</code> e <code>open_in_terminal</code> (fase 5)</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="fasi">
+  <h2>Fasi</h2>
+  <p class="sub">In quest'ordine: ogni fase lascia l'app funzionante e rilasciabile, su Windows e su Linux.</p>
+  <div class="phases">
+    <div class="ph"><div class="ph-h"><span class="k">0</span><b>CI su Linux</b><span class="tag">scritto, da eseguire</span></div>
+      <ul><li>Oggi <code>ci.yml</code> gira solo su <code>windows-latest</code>. Il job <code>build-linux</code> di <code>build-windows.yml</code> produce solo i pacchetti (<code>.deb</code> e <code>.tar.gz</code>): niente clippy, niente test.</li><li>Un job Linux (ubuntu) con <code>cargo clippy --all-targets</code>, <code>cargo test</code>, <code>npm run lint</code>, <code>npm run typecheck</code> e <code>npm test</code>.</li><li>Il job <code>checks-linux</code> su <code>ubuntu-24.04</code> è scritto sul branch <code>ui-essenziale/piano</code>, con le stesse dipendenze di sistema di <code>build-linux</code>. Non è ancora stato eseguito: in locale manca una distro Ubuntu, quindi l&#39;esito lo darà il primo run della CI.</li><li>L&#39;analisi del codice non trova test o lint che falliscano su Linux. Due punti deboli da sistemare: i test di <code>files/open.rs</code> con radice <code>C:p</code> passano su Linux senza verificare niente (vanno sotto <code>#[cfg(windows)]</code> o duplicati con radice <code>/p</code>), e <code>headroom/process.rs</code> cerca uv solo in <code>USERPROFILE</code> (su Linux serve <code>HOME</code>).</li><li>Da aggiornare <code>CONTRIBUTING.md</code>, che descrive la CI solo su Windows. Da valutare un <code>rust-toolchain.toml</code>: oggi Rust stable non è fissato, e una nuova versione di clippy può far fallire la CI su entrambe le piattaforme.</li></ul>
+      <p class="done"><b>Fatto quando</b> il job Linux è verde sul codice di oggi, prima di ogni rimozione. Da qui in avanti ogni fase lo deve tenere verde.</p></div>
+    <div class="ph"><div class="ph-h"><span class="k">1</span><b>Pulizia</b><span class="tag del">rimozioni</span></div>
+      <ul><li>Estrarre gli allegati da <code>hub/attachments</code> in un modulo neutro, prima di togliere l'HUB.</li><li>Togliere Agents HUB, connettori, segretari e i loro strumenti MCP, backend e frontend, seguendo la checklist dei punti di contatto.</li><li>Rendere <code>ask_user</code> sempre attivo e togliere il gate <code>hub</code>. La domanda di un worker entra in "In attesa di te" con "Apri la sessione".</li><li>Togliere Ufficio, pool dei nomi e immagini delle sessioni, barra dei mondi.</li><li>Migrazione dei dati come da tabella; archiviare e aggiornare i documenti.</li></ul>
+      <p class="done"><b>Fatto quando</b> la verifica finale della checklist passa su Windows e nel job Linux della fase 0 senza nessun modulo HUB, connettori o Ufficio, e l'app parte con i dati di un utente 0.31. Un worker che chiama <code>ask_user</code> produce una voce in "In attesa di te"; scrivendo la risposta nella sua sessione la voce si chiude.</p></div>
+    <div class="ph"><div class="ph-h"><span class="k">2</span><b>Shell nuova</b><span class="tag new">navigazione</span></div>
+      <ul><li>Barra del titolo con ricerca, sidebar ad albero, Home, In attesa di te, sezioni Sessioni · Task · Codice.</li><li>Via tab dei workspace nella barra del titolo, vista Globale, barra di stato; limiti in sidebar.</li><li>Palette dei comandi.</li><li>Icona della cartella in sidebar. Con lei arriva la separazione per piattaforma di <code>open_in_explorer</code>: Esplora risorse su Windows, il file manager del sistema su Linux. Ne beneficiano anche <code>files/open.rs</code> e "Apri report" degli E2E.</li><li>L'intestazione delle sessioni resta quella di oggi fino alla fase 4.</li></ul>
+      <p class="done"><b>Fatto quando</b> si raggiunge ogni sessione, task e decisione senza overlay, "In attesa di te" mostra tutto ciò che prima stava in "Serve a te" e nelle proposte, e la cartella del workspace si apre anche su Linux.</p></div>
+    <div class="ph"><div class="ph-h"><span class="k">3</span><b>Coda e Task</b><span class="tag new">coda</span></div>
+      <ul><li>Vista Coda con gli slot dei worker e i prossimi task; Bacheca; Piano; dettaglio a destra con E2E, dipendenze, modifica ed eliminazione.</li><li>Fasi del worker: Prepara · Lavora · Verifica (solo con l'E2E configurato) · Consegna, con "Aspetta te" come segno sopra la fase. "Consegna" si aggiunge come valore di <code>worker_status</code>; <code>TaskStatus</code> non cambia.</li><li>Overlay della coda sulla chat, riducibile a pillola, aggiornato al massimo ogni 30 secondi per il tempo trascorso.</li><li>Dialogo Nuovo task unico con tipo e "Prepara con Task Intake"; via pannello Task laterale, Tasks Manager e grafo delle dipendenze.</li></ul>
+      <p class="done"><b>Fatto quando</b> da una chat si vede chi lavora, a che fase è e cosa parte dopo, e la pausa della coda sta in un posto solo.</p></div>
+    <div class="ph side"><div class="ph-h"><span class="k">3·</span><b>Verifica su Codex</b><span class="tag">in parallelo alla fase 3</span></div>
+      <ul><li>Capire come avere la chat di Codex: <code>codex app-server</code> (già usato in <code>agents/codex/usage_limits.rs</code>) è un server senza TUI, quindi chat e terminale non condividono la sessione come per gli altri agenti.</li><li>Capire da dove prendere l'elenco dei modelli e se la modalità può cambiare a sessione aperta.</li></ul>
+      <p class="done"><b>Fatto quando</b> c'è un documento in <code>docs/analisi/</code> con l'architettura scelta per Codex e i criteri della fase 4b.</p></div>
+    <div class="ph"><div class="ph-h"><span class="k">4a</span><b>Chat unificata: Claude Code, OpenCode, Pi</b><span class="tag new">la fase più lunga</span></div>
+      <ul><li>Nuovo aspetto della chat, nuova intestazione delle sessioni e composer con allegati su Claude Code, che ha già il <code>ChatBridge</code>.</li><li>Poi OpenCode e Pi seguendo <code>docs/analisi/chat-unificata.md</code> (task T1–T6).</li><li>Chat per i worker: la si legge e si può intervenire.</li></ul>
+      <p class="done"><b>Fatto quando</b> i tre agenti mostrano la stessa conversazione, i permessi si danno dalla chat e un'immagine incollata arriva all'agente.</p></div>
+    <div class="ph"><div class="ph-h"><span class="k">4b</span><b>Chat unificata: Codex</b><span class="tag new">secondo la verifica</span></div>
+      <ul><li><code>ChatBridge</code> per Codex con l'architettura scelta nella verifica.</li><li>Elenco dei modelli e modalità secondo quanto Codex permette; ciò che non può fare si mostra disattivato con il motivo.</li></ul>
+      <p class="done"><b>Fatto quando</b> una sessione Codex si usa dalla chat con gli stessi elementi degli altri agenti, e le differenze sono spiegate nell'interfaccia.</p></div>
+    <div class="ph"><div class="ph-h"><span class="k">5</span><b>Pannello destro, editor, Apri in</b><span class="tag new">file</span></div>
+      <ul>
+        <li>Schede Modifiche e File; Commit e push e Apri pull request dal pannello.</li>
+        <li>Editor CodeMirror 6. Il comando di scrittura:
+          <ul>
+            <li>accetta solo percorsi dentro la cartella del workspace, risolti con <code>files/root.rs</code>, e rifiuta i collegamenti che escono dalla cartella;</li>
+            <li>scrive in modo atomico, riusando <code>store/atomic.rs</code>;</li>
+            <li>rifiuta il salvataggio se il file è cambiato dopo l'apertura (un agente lo ha modificato) e propone di ricaricarlo;</li>
+            <li>conserva fine riga (LF o CRLF) e BOM del file originale, e ha un tetto di dimensione;</li>
+            <li>su WSL scrive passando il contenuto su stdin a <code>wsl.exe</code>, non attraverso il percorso di rete.</li>
+          </ul></li>
+        <li>Menu "Apri in" nell'intestazione e voce nella palette. Il file manager c'è già dalla fase 2; VS Code e terminale chiedono comandi nuovi (per esempio <code>open_in_editor</code> e <code>open_in_terminal</code>), per Windows, WSL e Linux. Su WSL il percorso è <code>\\wsl.localhost\&lt;distro&gt;\…</code>, come fa già <code>files/open.rs</code>.</li>
+      </ul>
+      <p class="done"><b>Fatto quando</b> si apre, modifica e salva un file in un workspace Windows, in uno WSL e su Linux, e "Apri in" porta la cartella nel file manager, in VS Code e nel terminale in tutti e tre i casi.</p></div>
+    <div class="ph"><div class="ph-h"><span class="k">6</span><b>Impostazioni</b><span class="tag mv">riordino</span></div>
+      <ul><li>Dialogo App · Workspace con le pagine della tabella sopra.</li><li>Salvataggio unico con conferma "Salvato"; interruttori al posto delle caselle.</li><li>Comando backend per cambiare la shell del workspace dopo la creazione.</li></ul>
+      <p class="done"><b>Fatto quando</b> nessuna impostazione compare in due pagine e nessuna pagina ha un bottone Salva, tranne i segreti.</p></div>
+  </div>
+</section>
+
+<section id="aperte">
+  <h2>Da decidere</h2>
+  <p class="sub">Questioni che il prototipo non risolve. Le scorciatoie da tastiera sono fuori da questo piano.</p>
+  <div class="open">
+    <div><span><b>Allegati per agente</b>Quali agenti accettano immagini e PDF, e come passare gli altri file: percorso nel messaggio o copia nel workspace.</span><em>fase 4a</em></div>
+    <div><span><b>Terminale su Linux</b>Quale terminale apre "Apri in": <code>x-terminal-emulator</code>, <code>$TERMINAL</code> o una scelta nelle impostazioni.</span><em>fase 5</em></div>
+    <div><span><b>Editor</b>CodeMirror 6 aggiunge circa 150 KB compressi; l'alternativa è un'area di testo senza evidenziazione.</span><em>fase 5</em></div>
+    <div><span><b>Dati dell'HUB</b>Basta il backup datato, o serve un'esportazione leggibile dei thread prima di toglierli.</span><em>fase 1</em></div>
+    <div><span><b>Prestazioni della chat</b>Per conversazioni lunghe la lista dei messaggi va virtualizzata, come già fanno le liste di Git.</span><em>fase 4a</em></div>
+  </div>
+</section>
+</main>
+</div>

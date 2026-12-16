@@ -1,8 +1,8 @@
 name: ci
 
-# Controlli di qualita' su ogni push a main e su ogni pull request:
-# bindings TypeScript generati dai DTO Rust, formattazione, lint, tipi e test
-# di frontend (npm) e backend (cargo).
+# Controlli di qualita' su ogni push a main e su ogni pull request, su Windows
+# (job checks) e su Linux (job checks-linux): bindings TypeScript generati dai
+# DTO Rust, formattazione, lint, tipi e test di frontend (npm) e backend (cargo).
 # Non produce eseguibili ne' Release (vedi build-windows.yml).
 on:
   push:
@@ -72,6 +72,65 @@ jobs:
       - name: Format check (rustfmt)
         working-directory: src-tauri
         run: cargo fmt --check
+
+      - name: Clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Test (cargo)
+        working-directory: src-tauri
+        run: cargo test
+
+  checks-linux:
+    # Gli stessi controlli del job checks su Ubuntu (la versione di build-linux in
+    # build-windows.yml): il codice sotto #[cfg(windows)] e i test lanciati solo
+    # su Windows non garantiscono che lint, clippy e test passino anche su Linux.
+    # Bindings, prettier e rustfmt non dipendono dalla piattaforma: li controlla
+    # gia' il job checks, qui non si ripetono.
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Rust
+        # shared-key propria: target Linux in profilo dev, da non mescolare con ci.
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: ci-linux
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Dipendenze Tauri
+        # Stessa lista del job build-linux in build-windows.yml: tenerle allineate.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev
+
+      - name: Install frontend deps
+        run: npm ci
+
+      - name: Lint (eslint)
+        run: npm run lint
+
+      - name: Typecheck (tsc)
+        run: npm run typecheck
+
+      - name: Test (node)
+        run: npm test
 
       - name: Clippy
         working-directory: src-tauri
