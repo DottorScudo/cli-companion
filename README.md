@@ -69,7 +69,8 @@ ricreare quelli cancellati dall'utente.
 ## Terminali: gruppi, griglia e ripristino
 
 I terminali sono raggruppati per workspace (una scheda per workspace in alto, con
-numero di terminali e stato ❗/✓). I terminali di un gruppo stanno in una griglia
+numero di terminali e stato ❗/✓; trascina le schede per cambiarne l'ordine, che
+resta dopo il riavvio). I terminali di un gruppo stanno in una griglia
 automatica: trascina l'intestazione di un pannello su un altro per scambiarli;
 massimizza con il bottone, doppio click sull'intestazione o **Ctrl+Maiusc+M**.
 

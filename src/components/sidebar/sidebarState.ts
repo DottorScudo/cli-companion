@@ -4,12 +4,7 @@
 // solo la propria fetta (`rowView`).
 
 import { createStore } from "../../lib/store.ts";
-import type { DropPosition } from "../../lib/workspaceOrder.ts";
-
-export interface DropTarget {
-  id: string;
-  pos: DropPosition;
-}
+import type { DropPosition, DropTarget } from "../../lib/workspaceOrder.ts";
 
 export interface SidebarState {
   editingId: string | null;

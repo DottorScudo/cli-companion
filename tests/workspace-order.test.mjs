@@ -37,4 +37,9 @@ describe("dropPositionAt", () => {
     assert.equal(dropPositionAt(10, 0, 40), "before");
     assert.equal(dropPositionAt(30, 0, 40), "after");
   });
+  it("in orizzontale: metà sinistra = prima, dal centro in poi = dopo", () => {
+    assert.equal(dropPositionAt(349, 300, 100), "before");
+    assert.equal(dropPositionAt(350, 300, 100), "after");
+    assert.equal(dropPositionAt(399, 300, 100), "after");
+  });
 });

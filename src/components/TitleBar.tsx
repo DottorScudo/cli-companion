@@ -7,9 +7,13 @@ import { Star } from "lucide-react";
 import Logo from "./Logo";
 import HubTitlePath from "./HubTitlePath";
 import StatusIcon from "./StatusIcon";
+import { titleTabDragProps } from "../lib/titleTabDragProps";
+import type { TitleTabDragHandlers } from "../lib/titleTabDragProps";
 import type { TitleTab } from "../stores/selectors";
+import type { TitleTabDragState } from "../stores/titleTabDrag";
 import type { World } from "../stores/ui";
 import { cn } from "../lib/utils";
+import type { DropPosition } from "../lib/workspaceOrder";
 
 interface Props {
   world: World;
@@ -22,6 +26,9 @@ interface Props {
   activeWorkspaceId: string | null;
   onSelectGlobal: () => void;
   onSelectGroup: (id: string) => void;
+  /** Trascinamento in corso delle tab dei progetti (la vista globale resta fissa). */
+  tabDrag: TitleTabDragState;
+  tabDragHandlers: TitleTabDragHandlers;
 }
 
 /** Esegue un'azione sulla finestra; fuori da Tauri (anteprima nel browser) non fa nulla. */
@@ -38,16 +45,25 @@ function Tab({
   active,
   global,
   onClick,
+  dragProps,
+  dragging,
+  drop,
 }: {
   tab: TitleTab;
   active: boolean;
   global?: boolean;
   onClick: () => void;
+  /** Assente sulla tab che non si riordina (vista globale). */
+  dragProps?: ReturnType<typeof titleTabDragProps>;
+  dragging?: boolean;
+  /** Lato su cui disegnare la barra di rilascio. */
+  drop?: DropPosition | null;
 }) {
   const attention = tab.status?.icon === "alert";
   return (
     <button
       type="button"
+      {...dragProps}
       onClick={onClick}
       title={global ? "Vista globale: terminali fissati di tutti i workspace" : tab.name}
       aria-label={global ? `Vista globale: ${tab.count} terminali` : `${tab.name}: ${tab.count} terminali`}
@@ -58,8 +74,18 @@ function Tab({
           ? "border-border bg-pane-area text-foreground"
           : "border-transparent text-muted-foreground hover:text-foreground",
         attention && !active && "bg-status-attention/10 text-foreground",
+        dragging && "opacity-50",
       )}
     >
+      {drop && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute bottom-1 top-1 w-0.5 rounded bg-primary",
+            drop === "before" ? "-left-[2px]" : "-right-[2px]",
+          )}
+        />
+      )}
       {global ? (
         <Star className="h-3.5 w-3.5" aria-hidden="true" />
       ) : (
@@ -87,6 +113,8 @@ function TitleBar({
   activeWorkspaceId,
   onSelectGlobal,
   onSelectGroup,
+  tabDrag,
+  tabDragHandlers,
 }: Props) {
   const [maximized, setMaximized] = useState(false);
 
@@ -146,6 +174,9 @@ function TitleBar({
               tab={g}
               active={!globalActive && g.id === activeWorkspaceId}
               onClick={() => onSelectGroup(g.id)}
+              dragProps={titleTabDragProps(g.id, tabDragHandlers)}
+              dragging={tabDrag.dragId === g.id}
+              drop={tabDrag.dropTarget?.id === g.id ? tabDrag.dropTarget.pos : null}
             />
           ))}
           {/* Resto della barra: area di trascinamento anche con molti tab. */}

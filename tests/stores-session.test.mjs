@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { EMPTY_LAYOUT, openTab, openTabBackground, setActivePane } from "../src/lib/layout.ts";
+import { EMPTY_LAYOUT, openTab, openTabBackground, reorderGroups, setActivePane } from "../src/lib/layout.ts";
 import { SESSION_SAVE_MAX_MS, SESSION_SAVE_MS, parseSession } from "../src/lib/session.ts";
 import {
   buildSessionJson,
@@ -117,6 +117,21 @@ describe("buildSessionJson", () => {
       ["a", "b"],
     );
     assert.deepEqual(data.groups[0].order, ["a"], "il worker non è nel gruppo ripristinato");
+  });
+
+  it("l'ordine scelto per le tab dei progetti si ritrova al ripristino", () => {
+    const reordered = reorderGroups(layout, "w2", "w1", "before");
+    const data = parseSession(buildSessionJson(tabs, runtime, reordered, true), ["w1", "w2"]);
+    assert.deepEqual(
+      data.groups.map((g) => g.workspaceId),
+      ["w2", "w1"],
+    );
+    const merged = mergeRestoredLayout({ ...reordered, groups: data.groups }, layout);
+    assert.deepEqual(
+      merged.groups.map((g) => g.workspaceId),
+      ["w2", "w1"],
+      "i gruppi già aperti all'avvio non rimescolano l'ordine salvato",
+    );
   });
 });
 

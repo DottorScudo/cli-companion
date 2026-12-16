@@ -1352,7 +1352,8 @@ src/
   (`getState`, `set`, `update`, `subscribe`; nessuna notifica se lo stato non cambia per `Object.is`). Ogni file di
   `stores/` ha lo stato, le **transizioni pure** (`(stato, argomenti) => stato`, che ritornano lo stesso stato se non
   cambia nulla, così l'archivio non notifica) e una factory che le lega a un archivio (`workspacesStore`, `tabsStore`,
-  `runtimeStore`, `layoutStore`, `boardsStore`, `projectsStore`, `configStore`, `uiStore`, `usageStore`, `paneDragStore`).
+  `runtimeStore`, `layoutStore`, `boardsStore`, `projectsStore`, `configStore`, `uiStore`, `usageStore`, `paneDragStore`,
+  `titleTabDragStore`).
   L'identità dei tab (`tabs.ts`) è separata dal loro stato volatile (`tabRuntime.ts`: titolo OSC, stato dell'agente,
   metadati del worker, busy), così un titolo che cambia non ridisegna ciò che dipende solo dall'elenco dei tab.
   `selectors.ts` ha le derivazioni pure condivise (etichette, stati aggregati, tab della barra del titolo), `view.ts`
@@ -1459,12 +1460,16 @@ src/
   `gridRects(n)` = griglia automatica (cols = ceil(sqrt n), rows = ceil(n/cols), ultima
   riga incompleta allargata a tutta larghezza, rettangoli in %), `reorderIds`,
   e le transizioni di stato dei gruppi (`openTab`, `closeTabIn`, `selectGroup`,
-  `setActivePane`, `toggleMaximize`, `reorderTabs`, `computePaneLayouts`).
+  `setActivePane`, `toggleMaximize`, `reorderTabs`, `reorderGroups`, `computePaneLayouts`).
 - **Gruppi per workspace**: la barra del titolo ha un tab per ogni workspace con almeno un
   terminale (nome, numero di terminali, stato aggregato: ❗ > ✓ > pallino giallo).
-  Ordine = prima apertura; aprire un terminale ne attiva il gruppo; il click su una card
-  della Sidebar (non sui pulsanti) seleziona il gruppo; l'ultimo terminale chiuso fa
-  sparire il gruppo e ne seleziona un altro.
+  Ordine = prima apertura, modificabile trascinando le tab (HTML5 DnD: `stores/titleTabDrag.ts`,
+  `app/actions/titleTabs.ts`, transizione `reorderGroups`). L'ordine è quello di
+  `layout.groups`, quindi si salva con la sessione, ed è indipendente da quello della Sidebar;
+  un gruppo chiuso e riaperto torna in fondo. La tab "Globale" resta prima, non si trascina e
+  non accetta rilasci. Aprire un terminale ne attiva il gruppo; il click su una card della
+  Sidebar (non sui pulsanti) seleziona il gruppo; l'ultimo terminale chiuso fa sparire il
+  gruppo e ne seleziona un altro.
 - **Pannelli**: ogni terminale ha un'intestazione sottile (etichetta, stato, massimizza,
   chiudi; `PaneHeader.tsx`). Click ovunque nel pannello = pannello attivo + focus xterm. Se l'agente del
   terminale dichiara `chat-bridge` l'intestazione mostra il selettore "Terminale | Chat" (vedi "Chat di un tab").
@@ -1508,7 +1513,8 @@ src/
 - **Finestra senza decorazioni** (`decorations: false`, `shadow: true`; il resize dai
   bordi lo gestisce tao): `components/TitleBar.tsx` (44px) ha logo, tab dei gruppi
   (`★ Globale (N)` per primo, poi i workspace; tab attivo fuso col contenuto sotto, tinta
-  arancio se serve una risposta; scroll orizzontale in overflow) e i pulsanti
+  arancio se serve una risposta; scroll orizzontale in overflow; le tab dei workspace si
+  riordinano trascinandole, con barra di rilascio `bg-primary` e tab trascinata attenuata) e i pulsanti
   minimizza / massimizza-ripristina / chiudi (46px, chiudi rosso). Le zone libere sono
   `data-tauri-drag-region` (trascina; doppio clic = massimizza); i controlli no.
   Chiudi usa `close()`, quindi passa dall'`onCloseRequested` registrato da
