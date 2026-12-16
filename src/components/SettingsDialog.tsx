@@ -8,6 +8,7 @@ import BotsPage from "./settings/BotsPage";
 import NewWorkspacesPage from "./settings/NewWorkspacesPage";
 import ConnectorsPage from "./settings/ConnectorsPage";
 import HubPage from "./settings/HubPage";
+import SoundsPage from "./settings/SoundsPage";
 import IntegrationsPage from "./settings/IntegrationsPage";
 import WorkspaceLaunchesPage from "./settings/WorkspaceLaunchesPage";
 import WorkerPage from "./settings/WorkerPage";
@@ -29,6 +30,7 @@ export type SettingsTab =
   | "connectors"
   | "schedule"
   | "integrations"
+  | "sounds"
   | "updates"
   | "launches"
   | "worker"
@@ -45,6 +47,7 @@ const GENERAL_TABS: { id: SettingsTab; label: string }[] = [
   { id: "connectors", label: "Connettori" },
   { id: "schedule", label: "Fasce orarie e coda" },
   { id: "integrations", label: "Integrazioni" },
+  { id: "sounds", label: "Suoni" },
   { id: "updates", label: "Aggiornamenti" },
   { id: "archived", label: "Workspace archiviati" },
 ];
@@ -147,6 +150,8 @@ export default function SettingsDialog() {
         );
       case "integrations":
         return <IntegrationsPage />;
+      case "sounds":
+        return <SoundsPage />;
       case "updates":
         return (
           <SettingsPage title="Aggiornamenti" description="Controlla e installa le nuove versioni dell’app.">

@@ -16,6 +16,7 @@ mod launch_settings;
 mod logging;
 pub mod mcp;
 mod net;
+mod notify_sounds;
 mod platform;
 mod project;
 mod pty;
@@ -67,6 +68,7 @@ pub fn run() {
         .manage(chat::ChatHub::default())
         .manage(workspaces::new_defaults_store())
         .manage(launch_settings::new_store())
+        .manage(notify_sounds::new_store())
         .manage(bots::new_store())
         .manage(hub::new_settings_store())
         .manage(hub::ApiKey::new(Box::new(secrets::OsKeyring)))
@@ -91,6 +93,7 @@ pub fn run() {
             startup::timed("workspaces loaded", || workspaces::load_from_disk(app));
             startup::timed("workspace defaults loaded", || workspaces::load_defaults_from_disk(app));
             startup::timed("launch settings loaded", || launch_settings::load_from_disk(app));
+            startup::timed("notify sounds loaded", || notify_sounds::load_from_disk(app));
             startup::timed("bots loaded", || bots::load_from_disk(app));
             startup::timed("hub settings loaded", || hub::load_from_disk(app));
             startup::timed("bot names freed from secretaries", || {
@@ -158,6 +161,10 @@ pub fn run() {
             launch_settings::get_launch_settings,
             launch_settings::set_global_default_launch,
             launch_settings::set_show_usage,
+            notify_sounds::commands::notify_sounds_get,
+            notify_sounds::commands::notify_sound_set,
+            notify_sounds::commands::notify_sound_reset,
+            notify_sounds::commands::notify_sound_read,
             bots::get_bot_settings,
             bots::set_bot_settings,
             bots::reset_bot_names,

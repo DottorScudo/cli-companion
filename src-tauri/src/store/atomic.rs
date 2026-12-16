@@ -29,24 +29,25 @@ fn retry<T>(attempts: u32, delay: Duration, mut op: impl FnMut() -> io::Result<T
     }
 }
 
-fn write_synced(path: &Path, data: &str) -> io::Result<()> {
+fn write_synced(path: &Path, data: &[u8]) -> io::Result<()> {
     let mut file = File::create(path)?;
-    file.write_all(data.as_bytes())?;
+    file.write_all(data)?;
     file.sync_all()
 }
 
 /// Scrittura atomica: file temporaneo + `sync_all` + rename, cosi' un crash a
-/// meta' salvataggio non lascia un JSON troncato. Il temporaneo viene rimosso
-/// se qualcosa fallisce. Il rename riprova solo su Windows.
-pub(crate) fn write_atomic(path: &Path, data: &str) -> io::Result<()> {
+/// meta' salvataggio non lascia un file troncato (JSON o binario). Il
+/// temporaneo viene rimosso se qualcosa fallisce. Il rename riprova solo su Windows.
+pub(crate) fn write_atomic(path: &Path, data: impl AsRef<[u8]>) -> io::Result<()> {
     // Nome unico per scrittura: due salvataggi concorrenti dello stesso file
     // (debounce + chiusura) non devono pestarsi il temporaneo.
     static SEQ: AtomicU64 = AtomicU64::new(0);
     let n = SEQ.fetch_add(1, Ordering::Relaxed);
-    let tmp = path.with_extension(format!("json.{n}.tmp"));
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("bin");
+    let tmp = path.with_extension(format!("{ext}.{n}.tmp"));
     let attempts = if cfg!(windows) { RENAME_ATTEMPTS } else { 1 };
-    let result =
-        write_synced(&tmp, data).and_then(|()| retry(attempts, RENAME_RETRY_DELAY, || std::fs::rename(&tmp, path)));
+    let result = write_synced(&tmp, data.as_ref())
+        .and_then(|()| retry(attempts, RENAME_RETRY_DELAY, || std::fs::rename(&tmp, path)));
     if result.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
@@ -145,7 +146,7 @@ mod tests {
                     // Sotto contesa estrema Windows puo' rifiutare un rename anche dopo i tentativi:
                     // l'invariante e' che il file non sia mai troncato e non resti nulla in giro.
                     (0..ROUNDS)
-                        .filter(|j| write_atomic(&path, &format!(r#"{{"writer":{i},"round":{j}}}"#)).is_ok())
+                        .filter(|j| write_atomic(&path, format!(r#"{{"writer":{i},"round":{j}}}"#)).is_ok())
                         .count()
                 })
             })

@@ -224,6 +224,10 @@ cli-companion sa quando un agente avviato in uno dei suoi terminali ha finito
 (ding + ✓ sul tab) o aspetta una risposta (suono diverso + ❗), e a finestra
 non in primo piano mostra una notifica di Windows.
 
+I due suoni si possono sostituire, ciascuno per conto suo, in **Impostazioni → Generale → Suoni**:
+carica un file audio (WAV, MP3, OGG, M4A/AAC) o registra dal microfono, al massimo 8 secondi;
+ascolta l'anteprima, salva, e “Ripristina predefinito” torna al suono di sempre.
+
 Per Claude Code: **Impostazioni → Generale → Integrazioni**, poi “Installa” sulla riga
 dell'ambiente (Windows e ogni distro WSL in cui usi `claude`: il plugin è
 globale ma va installato per ambiente, perché ognuno ha la sua configurazione).
