@@ -12,11 +12,11 @@ import AgentBotEditor from "./AgentBotEditor";
 import AgentBotRow from "./AgentBotRow";
 import { useBotOp } from "./useBotOp";
 
-/** Bot in modifica: il suo id, `NEW` per uno nuovo, `null` nessuno (se ne apre uno solo alla volta). */
+/** Ruolo in modifica: il suo id, `NEW` per uno nuovo, `null` nessuno (se ne apre uno solo alla volta). */
 const NEW = Symbol("new-bot");
 type Editing = string | typeof NEW | null;
 
-/** Elenco dei Bot-agente con l'editor: crea, modifica, elimina, ripristina. */
+/** Elenco dei ruoli con l'editor in linea: crea, modifica, elimina, ripristina. */
 export default function AgentBotsSection() {
   const bots = useStore(configStore, (s) => s.botSettings.agents);
   const integrations = useStore(configStore, (s) => s.integrations);
@@ -35,7 +35,8 @@ export default function AgentBotsSection() {
     const saved = await run(() =>
       editedBot === null ? api.createAgentBot(draft) : api.updateAgentBot(editedBot.id, draft),
     );
-    if (saved) setEditing(null);
+    // Un ruolo nuovo si chiude alla creazione; uno esistente resta aperto: si salva da solo a ogni modifica.
+    if (saved && editedBot === null) setEditing(null);
     return saved;
   };
 
@@ -64,12 +65,10 @@ export default function AgentBotsSection() {
 
   return (
     <Section>
-      <div>
-        <h3 className="text-xs font-semibold">Bot</h3>
-        <p className="mt-0.5 text-[11px] text-muted-foreground">
-          Ogni Bot ha un compito, un agente e, se vuoi, un modello, un effort e una skill. Compaiono nel menu di avvio.
-        </p>
-      </div>
+      <p className="text-[11px] text-muted-foreground">
+        Ogni ruolo ha un compito, un agente e, se vuoi, un modello, un effort e una skill. Compaiono nel menu di “Nuova
+        sessione”. Le modifiche si salvano da sole.
+      </p>
 
       <ul className="flex flex-col gap-1.5">
         {bots.map((bot) => (
@@ -93,17 +92,17 @@ export default function AgentBotsSection() {
 
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" disabled={busy || editing === NEW} onClick={() => open(NEW)}>
-          <Plus className="!size-3.5" aria-hidden="true" /> Nuovo Bot
+          <Plus className="!size-3.5" aria-hidden="true" /> Nuovo ruolo
         </Button>
         <Button
           type="button"
           size="sm"
           variant="outline"
           disabled={busy}
-          title="Ricrea i Bot predefiniti che hai eliminato"
+          title="Ricrea i ruoli predefiniti che hai eliminato"
           onClick={() => void run(() => api.restoreAgentBotPresets())}
         >
-          Ripristina i predefiniti mancanti
+          Ripristina i ruoli predefiniti
         </Button>
       </div>
     </Section>

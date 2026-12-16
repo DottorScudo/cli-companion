@@ -3,15 +3,17 @@ import { Loader2 } from "lucide-react";
 import type { HeadroomSettings } from "../../bindings/HeadroomSettings";
 import type { HeadroomStatus } from "../../bindings/HeadroomStatus";
 import { openHeadroomDashboard, saveHeadroomSettings } from "../../app/actions/headroom";
+import { trackSave } from "../../app/actions/settingsSave";
 import { errorMessage } from "../../lib/errors";
 import { api } from "../../lib/tauri";
 import { useStore } from "../../hooks/useStore";
 import { headroomStore } from "../../stores/headroom";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
-import { Section } from "./shared";
+import { Switch } from "../ui/switch";
+import { SettingRow } from "./shared";
 
-/** Generale › Integrazioni: Headroom, il proxy locale che comprime il contesto di Claude Code e Pi. */
+/** Agenti › Avanzate: Headroom, il proxy locale che comprime il contesto di Claude Code e Pi. */
 export default function HeadroomCard() {
   const settings = useStore(headroomStore, (s) => s.settings);
   const [port, setPort] = useState(String(settings.port));
@@ -69,11 +71,10 @@ export default function HeadroomCard() {
   }, [waiting]);
 
   const save = async (next: HeadroomSettings) => {
-    try {
-      await saveHeadroomSettings(next);
+    const ok = await trackSave("salvataggio di Headroom", () => saveHeadroomSettings(next));
+    if (ok) {
       setError(null);
-    } catch (e) {
-      setError(errorMessage(e));
+    } else {
       setPort(String(settings.port));
       setOpenaiUpstream(settings.openai_upstream);
     }
@@ -99,35 +100,33 @@ export default function HeadroomCard() {
   };
 
   return (
-    <Section>
-      <p className="text-xs font-semibold">Headroom</p>
-
-      <label className="flex items-center gap-2 text-[13px]">
-        <input
-          type="checkbox"
+    <>
+      <SettingRow
+        title="Proxy Headroom"
+        help="Comprime il contesto per Claude Code e Pi: solo per le sessioni su Windows."
+      >
+        <Switch
           checked={settings.enabled}
-          onChange={(e) => void save({ ...settings, enabled: e.target.checked })}
-          className="h-3.5 w-3.5 accent-primary"
+          onCheckedChange={(enabled) => void save({ ...settings, enabled })}
+          label="Usa Headroom per Claude Code e Pi"
         />
-        Usa Headroom per Claude Code e Pi
-      </label>
+      </SettingRow>
 
-      <label className="flex items-center gap-2 text-[13px]">
-        <input
-          type="checkbox"
+      <SettingRow
+        title="Avvia il proxy automaticamente"
+        help="L’app lancia headroom proxy e lo ferma all’uscita o quando lo spegni, senza toccare un proxy avviato altrove. Parte in circa un minuto: i worker lo aspettano, i terminali aperti nel frattempo partono senza."
+      >
+        <Switch
           checked={settings.auto_start}
-          onChange={(e) => void save({ ...settings, auto_start: e.target.checked })}
-          className="h-3.5 w-3.5 accent-primary"
+          onCheckedChange={(auto_start) => void save({ ...settings, auto_start })}
+          label="Avvia il proxy automaticamente"
         />
-        Avvia il proxy automaticamente
-      </label>
+      </SettingRow>
 
-      <div className="flex items-center gap-2">
-        <label htmlFor="headroom-port" className="text-xs">
-          Porta
-        </label>
+      <SettingRow title="Porta">
         <Input
           id="headroom-port"
+          aria-label="Porta di Headroom"
           type="number"
           min={1}
           max={65535}
@@ -137,46 +136,44 @@ export default function HeadroomCard() {
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           className="h-8 w-28"
         />
-      </div>
+      </SettingRow>
 
-      <div className="flex items-center gap-2">
-        <label htmlFor="headroom-executable" className="text-xs">
-          Eseguibile
-        </label>
+      <SettingRow title="Eseguibile" help="Vuoto: headroom, cercato nel PATH.">
         <Input
           id="headroom-executable"
+          aria-label="Eseguibile di Headroom"
           value={executable}
           placeholder="headroom"
           onChange={(e) => setExecutable(e.target.value)}
           onBlur={commitExecutable}
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-          className="h-8 flex-1"
+          className="h-8 w-60 max-w-full"
         />
-      </div>
+      </SettingRow>
 
-      <div className="flex items-center gap-2">
-        <label htmlFor="headroom-openai-upstream" className="text-xs">
-          Indirizzo OpenAI-compatibile
-        </label>
+      <SettingRow
+        title="Indirizzo OpenAI-compatibile"
+        help="Per esempio https://api.deepseek.com per DeepSeek; vuoto = OpenAI. Le sessioni Pi con un provider OpenAI-compatibile allo stesso indirizzo passano dal proxy, che riparte quando lo cambi."
+      >
         <Input
           id="headroom-openai-upstream"
+          aria-label="Indirizzo OpenAI-compatibile"
           value={openaiUpstream}
           placeholder="https://api.openai.com"
           onChange={(e) => setOpenaiUpstream(e.target.value)}
           onBlur={commitOpenaiUpstream}
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-          className="h-8 flex-1"
+          className="h-8 w-60 max-w-full"
         />
-      </div>
-      <p className="text-[11px] text-muted-foreground">
-        Es. <code className="font-mono">https://api.deepseek.com</code> per DeepSeek; vuoto = OpenAI. Le sessioni Pi con
-        un provider OpenAI-compatibile allo stesso indirizzo passano dal proxy, che riparte quando lo cambi.
-      </p>
+      </SettingRow>
 
-      {error && <p className="whitespace-pre-wrap text-xs text-destructive">{error}</p>}
+      {error && <p className="whitespace-pre-wrap py-2 text-xs text-destructive">{error}</p>}
 
       {settings.enabled && (
-        <div className="flex items-center gap-2 text-xs">
+        <SettingRow
+          title="Stato del proxy"
+          help="Il log è in logs/headroom-proxy.log nella cartella dati dell’app. Senza avvio automatico avvia il proxy tu: se non risponde, le sessioni partono senza."
+        >
           {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           {status && !busy && <StatusText status={status} />}
           <Button size="sm" variant="outline" disabled={busy} onClick={verify}>
@@ -190,19 +187,9 @@ export default function HeadroomCard() {
           <Button size="sm" variant="outline" onClick={openHeadroomDashboard}>
             Apri dashboard
           </Button>
-        </div>
+        </SettingRow>
       )}
-
-      <p className="text-[11px] text-muted-foreground">
-        Solo per le sessioni Claude Code e Pi su Windows. Con l&apos;avvio automatico l&apos;app lancia{" "}
-        <code className="font-mono">headroom proxy</code> (senza rate limit) e lo ferma all&apos;uscita o quando
-        disattivi Headroom, senza mai toccare un proxy avviato altrove. L&apos;avvio richiede circa un minuto: i worker
-        lo aspettano, i terminali interattivi aperti nel frattempo partono senza; il log è in{" "}
-        <code className="font-mono">logs/headroom-proxy.log</code> nella cartella dati dell&apos;app. Senza avvio
-        automatico avvia il proxy tu; se non risponde le sessioni partono senza. La dashboard si apre in una finestra
-        dedicata dal piede della sidebar.
-      </p>
-    </Section>
+    </>
   );
 }
 

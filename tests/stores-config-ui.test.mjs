@@ -69,15 +69,15 @@ describe("ui: dialoghi", () => {
     assert.ok(modalOpen(setAddWorkspaceOpen(INITIAL_UI, true)));
     assert.ok(modalOpen(setLocationWorkspace(INITIAL_UI, "w1")));
     assert.ok(!modalOpen(setLocationWorkspace(setLocationWorkspace(INITIAL_UI, "w1"), null)));
-    assert.ok(modalOpen(openSettings(INITIAL_UI, "bots")));
-    assert.ok(!modalOpen(closeSettings(openSettings(INITIAL_UI, "bots"))));
+    assert.ok(modalOpen(openSettings(INITIAL_UI, "roles")));
+    assert.ok(!modalOpen(closeSettings(openSettings(INITIAL_UI, "roles"))));
   });
 
   it("openSettings imposta pagina e workspace; aprire di nuovo uguale = stesso stato", () => {
-    const s = openSettings(INITIAL_UI, "launches", "w1");
-    assert.deepEqual(s.settings, { open: true, tab: "launches", workspaceId: "w1" });
-    assert.equal(openSettings(s, "launches", "w1"), s);
-    assert.equal(openSettings(s, "launches", undefined).settings.workspaceId, undefined);
+    const s = openSettings(INITIAL_UI, "w-sessions", "w1");
+    assert.deepEqual(s.settings, { open: true, tab: "w-sessions", workspaceId: "w1" });
+    assert.equal(openSettings(s, "w-sessions", "w1"), s);
+    assert.equal(openSettings(s, "w-sessions", undefined).settings.workspaceId, undefined);
   });
 
   it("closeSettings: chiuso = stesso stato; aperto = solo open falso", () => {

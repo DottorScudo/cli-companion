@@ -70,13 +70,13 @@ describe("buildLaunchMenu", () => {
     );
     assert.equal(
       windows.entries[1].blockedReason,
-      "Beta non è stato trovato in Windows: installalo dalle Integrazioni.",
+      "Beta non è stato trovato in Windows: installalo da Impostazioni › Agenti.",
     );
     assert.ok(windows.bots[0].blockedReason?.startsWith("Beta non è stato trovato"));
     const wsl = buildLaunchMenu(BOTH, integrations, WSL_WS);
     assert.equal(
       wsl.entries[0].blockedReason,
-      "Il pacchetto di Alpha non è installato in WSL Ubuntu: installalo dalle Integrazioni.",
+      "Il pacchetto di Alpha non è installato in WSL Ubuntu: installalo da Impostazioni › Agenti.",
     );
     assert.equal(wsl.entries[1].blockedReason, null);
   });
@@ -96,7 +96,7 @@ describe("launchBlockReason", () => {
   it("un motivo per ogni stato non pronto", () => {
     assert.equal(
       launchBlockReason(ALPHA, integrations, "windows"),
-      "Il pacchetto di Alpha in Windows è da aggiornare: aggiornalo dalle Integrazioni.",
+      "Il pacchetto di Alpha in Windows è da aggiornare: aggiornalo da Impostazioni › Agenti.",
     );
   });
   it("pronto, ambiente o integrazione sconosciuti, o elenco non ancora caricato: nessun blocco", () => {

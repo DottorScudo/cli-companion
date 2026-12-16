@@ -499,6 +499,18 @@ export function deliveryHelp(mode: DeliveryMode): string {
   return DELIVERY_HELP[mode];
 }
 
+/** I passi di una modalità, nell'ordine in cui avvengono (le schede della consegna nelle impostazioni). */
+const DELIVERY_FLOW: Record<DeliveryMode, readonly string[]> = {
+  commit: ["commit"],
+  push: ["commit", "push"],
+  local_merge: ["branch", "commit", "merge"],
+  pr: ["branch", "PR", "merge"],
+};
+
+export function deliveryFlow(mode: DeliveryMode): readonly string[] {
+  return DELIVERY_FLOW[mode];
+}
+
 export function mergeMethodLabel(m: string): string {
   return MERGE_LABELS[m as MergeMethod] ?? m;
 }

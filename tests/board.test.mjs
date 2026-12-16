@@ -12,6 +12,7 @@ import {
   blockedByLabel,
   canOpenTerminal,
   clampToBounds,
+  deliveryFlow,
   deliveryHelp,
   deliveryLabel,
   dependencyCandidates,
@@ -446,6 +447,12 @@ describe("board: consegna", () => {
     assert.equal(deliveryLabel("boh"), "boh");
     for (const m of ["pr", "local_merge", "push", "commit"]) assert.ok(deliveryHelp(m).length > 10, m);
     assert.equal(mergeMethodLabel("squash"), "Squash");
+  });
+  it("i passi di ogni modalita': solo i branch hanno branch e merge", () => {
+    assert.deepEqual(deliveryFlow("commit"), ["commit"]);
+    assert.deepEqual(deliveryFlow("push"), ["commit", "push"]);
+    assert.deepEqual(deliveryFlow("local_merge"), ["branch", "commit", "merge"]);
+    assert.deepEqual(deliveryFlow("pr"), ["branch", "PR", "merge"]);
   });
   it("parallelo solo con pr e local_merge", () => {
     assert.equal(isParallel({ mode: "pr", parallel: true }), true);

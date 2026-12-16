@@ -3,6 +3,7 @@ import type { Workspace } from "../../lib/tauri";
 import {
   DELIVERY_MODES,
   MERGE_METHODS,
+  deliveryFlow,
   deliveryHelp,
   deliveryLabel,
   effectiveDelivery,
@@ -12,15 +13,16 @@ import {
 } from "../../lib/board";
 import type { Delivery, DeliveryMode, MergeMethod } from "../../lib/board";
 import { cn } from "../../lib/utils";
-import { Field, Section, SettingsPage, selectClass, useWorkspaceOp } from "./shared";
+import { Switch } from "../ui/switch";
+import { SettingRow, rowSelectClass, useWorkspaceOp } from "./shared";
 
 interface Props {
   workspace: Workspace;
 }
 
-/** Workspace › Consegna: come i worker consegnano il lavoro finito (docs/BOARD.MD). */
+/** Workspace › Consegna: come i worker consegnano il lavoro finito (docs/BOARD.MD), e il Piano. */
 export default function DeliveryPage({ workspace }: Props) {
-  const { run, saving, error } = useWorkspaceOp();
+  const { run } = useWorkspaceOp();
   const delivery = effectiveDelivery(workspace);
 
   // Ogni cambio salva subito la consegna intera; il backend la normalizza.
@@ -28,96 +30,97 @@ export default function DeliveryPage({ workspace }: Props) {
     void run(() => api.setDelivery(workspace.id, normalizeDelivery({ ...delivery, ...patch })));
 
   return (
-    <SettingsPage
-      title="Consegna"
-      description="Come un worker consegna il lavoro finito. Vale per i task che partono da ora; quelli già in corso non cambiano."
-    >
-      <Section>
-        <Field label="Modalità">
-          <div role="radiogroup" aria-label="Modalità di consegna" className="flex flex-col gap-1.5">
-            {DELIVERY_MODES.map((mode: DeliveryMode) => (
-              <label
-                key={mode}
-                className={cn(
-                  "flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-2 transition-colors",
-                  delivery.mode === mode
-                    ? "border-primary/50 bg-surface-2"
-                    : "border-border-strong hover:bg-surface-2/50",
-                  saving && "cursor-not-allowed opacity-60",
-                )}
-              >
-                <input
-                  type="radio"
-                  name={`delivery-mode-${workspace.id}`}
-                  checked={delivery.mode === mode}
-                  disabled={saving}
-                  onChange={() => save({ mode })}
-                  className="mt-0.5 h-3.5 w-3.5 accent-primary"
-                />
-                <span className="flex min-w-0 flex-col">
-                  <span className="text-[13px] font-medium">{deliveryLabel(mode)}</span>
-                  <span className="text-[11px] text-muted-foreground">{deliveryHelp(mode)}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-        </Field>
-
-        {usesBranches(delivery.mode) && (
-          <Field
-            label="Worker in parallelo (worktree)"
-            help="Acceso: ogni task lavora in un worktree dedicato e più task girano insieme (fino al limite di worker della coda). Spento: un solo worker per repository, nel checkout del repository."
-          >
-            <label className="flex items-center gap-2 text-[13px]">
-              <input
-                type="checkbox"
-                checked={delivery.parallel}
-                disabled={saving}
-                onChange={(e) => save({ parallel: e.target.checked })}
-                className="h-3.5 w-3.5 accent-primary"
-              />
-              Un worktree per task
-            </label>
-          </Field>
-        )}
-
-        {delivery.mode === "pr" && (
-          <Field label="Metodo di merge" help="Come la pull request viene unita alla branch base.">
-            <select
-              value={delivery.merge_method}
-              disabled={saving}
-              onChange={(e) => save({ merge_method: e.target.value as MergeMethod })}
-              className={selectClass}
+    <div className="flex flex-col">
+      <div
+        role="radiogroup"
+        aria-label="Modalità di consegna"
+        className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-2.5 pb-1 pt-3.5"
+      >
+        {DELIVERY_MODES.map((mode: DeliveryMode) => {
+          const on = delivery.mode === mode;
+          return (
+            <button
+              key={mode}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => !on && save({ mode })}
+              className={cn(
+                "flex flex-col gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                on ? "border-primary/60 bg-surface-2" : "border-border-strong hover:bg-surface-2/50",
+              )}
             >
-              {MERGE_METHODS.map((m) => (
-                <option key={m} value={m}>
-                  {mergeMethodLabel(m)}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
-      </Section>
+              <span className="text-[13px] font-medium">{deliveryLabel(mode)}</span>
+              <span className="text-[12px] text-muted-foreground">{deliveryHelp(mode)}</span>
+              <span className="flex flex-wrap items-center gap-1 font-mono text-[11px] text-muted-foreground">
+                {deliveryFlow(mode).map((step, i) => (
+                  <span key={step} className="flex items-center gap-1">
+                    {i > 0 && <span aria-hidden="true">→</span>}
+                    <span className="rounded bg-surface-2 px-1.5 py-px">{step}</span>
+                  </span>
+                ))}
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
-      <Section>
-        <p className="text-xs font-semibold">Prerequisiti</p>
-        <ul className="flex list-disc flex-col gap-1 pl-4 text-[11px] text-muted-foreground">
-          <li className={cn(delivery.mode === "pr" && "text-foreground")}>
-            <span className="font-medium">Branch + PR + merge</span>: serve la CLI <code className="font-mono">gh</code>{" "}
-            autenticata nell’ambiente del workspace (<code className="font-mono">gh auth status</code>).
-          </li>
-          <li className={cn(delivery.mode === "local_merge" && "text-foreground")}>
-            <span className="font-medium">Branch + merge locale</span>: il checkout del repository deve stare sulla
-            branch base finché la coda lavora, altrimenti il task fallisce all’avvio.
-          </li>
-          <li>
-            Le modalità con branch e il parallelo richiedono un repository git (una cartella senza git lavora in
-            modalità libera, senza branch né commit); la branch base si sceglie per repository in Repository.
-          </li>
-        </ul>
-      </Section>
+      {usesBranches(delivery.mode) && (
+        <SettingRow
+          title="Un worktree per task"
+          help="Acceso: ogni task lavora in un worktree dedicato e più task girano insieme (fino al numero di worker in Automazione). Spento: un solo worker per repository, nel checkout del repository."
+        >
+          <Switch
+            checked={delivery.parallel}
+            onCheckedChange={(parallel) => save({ parallel })}
+            label="Un worktree per task"
+          />
+        </SettingRow>
+      )}
 
-      {error && <p className="text-xs text-destructive">{error}</p>}
-    </SettingsPage>
+      {delivery.mode === "pr" && (
+        <SettingRow title="Metodo di merge" help="Come la pull request viene unita alla branch base.">
+          <select
+            aria-label="Metodo di merge"
+            value={delivery.merge_method}
+            onChange={(e) => save({ merge_method: e.target.value as MergeMethod })}
+            className={rowSelectClass}
+          >
+            {MERGE_METHODS.map((m) => (
+              <option key={m} value={m}>
+                {mergeMethodLabel(m)}
+              </option>
+            ))}
+          </select>
+        </SettingRow>
+      )}
+
+      <SettingRow
+        title="Piano"
+        help="Traguardi, obiettivi e backlog sopra la coda, tenuti insieme al ruolo Project Manager con proposte che approvi tu. Non cambia come lavorano la coda e i worker. Spento, non compare nulla; i dati già salvati restano."
+      >
+        <Switch
+          checked={workspace.project_enabled === true}
+          onCheckedChange={(value) => void run(() => api.setProjectEnabled(workspace.id, value))}
+          label="Piano"
+        />
+      </SettingRow>
+
+      <ul className="mt-5 flex list-disc flex-col gap-1 pl-4 text-[11px] text-muted-foreground">
+        <li className={cn(delivery.mode === "pr" && "text-foreground")}>
+          <span className="font-medium">Branch + PR + merge</span>: serve la CLI <code className="font-mono">gh</code>{" "}
+          autenticata nell’ambiente del workspace (<code className="font-mono">gh auth status</code>).
+        </li>
+        <li className={cn(delivery.mode === "local_merge" && "text-foreground")}>
+          <span className="font-medium">Branch + merge locale</span>: il checkout del repository deve stare sulla branch
+          base finché la coda lavora, altrimenti il task fallisce all’avvio.
+        </li>
+        <li>
+          Le modalità con branch e il worktree per task richiedono un repository git (una cartella senza git lavora in
+          modalità libera, senza branch né commit); la branch base si sceglie per repository in Repository.
+        </li>
+        <li>Vale per i task che partono da ora; quelli già in corso non cambiano.</li>
+      </ul>
+    </div>
   );
 }

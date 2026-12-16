@@ -2,22 +2,19 @@ import { Pencil } from "lucide-react";
 import { botSummary } from "../../../lib/botEditor";
 import { kindsSummary } from "../../../lib/taskBot";
 import type { AgentBot, BotSkillOption, IntegrationInfo } from "../../../lib/tauri";
-import BotAvatar from "../../BotAvatar";
 import { cn } from "../../../lib/utils";
-
-const AVATAR_SIZE = 24;
 
 interface Props {
   bot: AgentBot;
   integrations: readonly IntegrationInfo[];
   skills: readonly BotSkillOption[];
-  /** L'editor di questo Bot è aperto. */
+  /** L'editor di questo ruolo è aperto. */
   editing: boolean;
   disabled: boolean;
   onEdit: () => void;
 }
 
-/** Riga dell'elenco: avatar, nome, compito e riepilogo di agente, modello, effort e skill. */
+/** Riga dell'elenco: nome, compito e riepilogo di agente, modello, effort e skill. */
 export default function AgentBotRow({ bot, integrations, skills, editing, disabled, onEdit }: Props) {
   const summary = [...botSummary(bot, integrations, skills), kindsSummary(bot.kinds)];
   return (
@@ -27,7 +24,6 @@ export default function AgentBotRow({ bot, integrations, skills, editing, disabl
         !bot.enabled && "opacity-60",
       )}
     >
-      <BotAvatar name={bot.name} size={AVATAR_SIZE} />
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2 text-[13px] font-medium">
           <span className="truncate" title={bot.name}>

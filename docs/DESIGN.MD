@@ -1423,13 +1423,17 @@ src/
   WSL: lista distro con caricamento async, input percorso con bottone "Verifica" e "Sfoglia" (parte da `\\wsl$\<distro>`).
   Il percorso incollato, scelto o lasciato nel campo passa da `toWslPath` (`lib/wslPath.ts`, `tests/wsl-path.test.mjs`):
   backslash → slash, `\\wsl.localhost\<distro>\...` → percorso Linux e distro selezionata, `C:\...` → `/mnt/c/...`.
-- `components/SettingsDialog.tsx`: due tab, "Avvii personalizzati" (selettore
-  workspace, lista/modifica/elimina/predefinito, form di aggiunta; ogni
-  modifica è salvata subito via comandi) e "Integrazioni" (`settings/IntegrationsPage.tsx`: una card per integrazione con
-  "Abilitata", "Predefinita", contratti dichiarati e, per env, stato e Installa/Aggiorna/Rimuovi;
-  disabilitare nasconde l'integrazione ma lascia il pacchetto, con "Rimuovi dagli ambienti";
-  la conferma mostra terminali aperti e task in coda coinvolti; "Prova notifica" e "Mostra utilizzo"
-  stanno nella sezione per tutte le integrazioni).
+- `components/SettingsDialog.tsx`: un dialogo con l'interruttore App · Workspace e le pagine dell'ambito scelto
+  (definite in `lib/settingsPages.ts`, testato da `tests/settings-pages.test.mjs`). Pagina e workspace richiesti stanno
+  in `uiStore.settings` (`openSettings(tab, workspaceId)`). App: Generale (avvio predefinito, notifiche con prova, limiti
+  di utilizzo), Agenti (`settings/IntegrationsPage.tsx`: un riquadro per agente con attivo, predefinito e, per ambiente,
+  Installa/Aggiorna; sotto "Avanzate" Headroom), Ruoli (`settings/bots/`), Orari, Workspace (anche gli archiviati),
+  Aggiornamenti. Workspace: Generale (nome, cartella, shell, archivia, rimuovi), Sessioni, Automazione, Consegna (con il
+  Piano), Repository. Salvataggio unico: ogni modifica si salva da sola (interruttori e scelte al cambio, campi di testo
+  all'uscita dal campo con `settings/SaveFields.tsx`) e passa da `trackSave` (`app/actions/settingsSave.ts`, stato in
+  `stores/settingsSave.ts`, regole in `lib/settingsSave.ts`, test `tests/settings-save.test.mjs`): una sola conferma
+  "Salvato" (`settings/SaveStatus.tsx`) in cima alla pagina, che mostra anche l'errore. Nessuna pagina ha un bottone
+  Salva; gli interruttori sono `ui/switch.tsx`.
 - `lib/agents.ts`: logica pura zero-dep (etichette degli env, macchina a
   stati dell'agente per tab, testi delle notifiche), testata da
   `tests/agents.test.mjs`; `lib/integrations.ts` (etichette dei contratti, stato e azioni per env,
@@ -1497,7 +1501,7 @@ src/
   dell'obiettivo (`GoalChip`) su scheda, riga e dettaglio di un task leggono `GoalLinksContext`, che il manager fornisce
   solo con il Progetto acceso; il clic apre la vista Progetto e porta in vista l'obiettivo. Le proposte pendenti
   compaiono anche in "Serve a te" (`needsYou(board, projectProposals)`, voce `project`). L'interruttore è in
-  `components/settings/ProjectEnabledSection.tsx` (pagina Worker). La UI non modifica roadmap, milestone, obiettivi o
+  `components/settings/DeliveryPage.tsx` (riga Piano). La UI non modifica roadmap, milestone, obiettivi o
   decisioni: aggiunge e chiude elementi di backlog e decide le proposte.
 - `components/ui/dropdown-menu.tsx`: wrapper shadcn di Radix, usato dal menu
   "⋯" della card workspace.

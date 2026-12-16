@@ -5,7 +5,7 @@ interface Props {
   bots: readonly BotLaunch[];
 }
 
-/** Le opzioni condivise di un avvio predefinito: gli integrati, poi i Bot in un gruppo. */
+/** Le opzioni condivise di un avvio predefinito: gli integrati, poi i ruoli in un gruppo. */
 export default function DefaultLaunchOptions({ builtins, bots }: Props) {
   return (
     <>
@@ -15,7 +15,7 @@ export default function DefaultLaunchOptions({ builtins, bots }: Props) {
         </option>
       ))}
       {bots.length > 0 && (
-        <optgroup label="Bot">
+        <optgroup label="Ruoli">
           {bots.map((b) => (
             <option key={b.id} value={b.id}>
               {b.name}

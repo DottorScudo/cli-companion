@@ -1,7 +1,8 @@
+import { useState } from "react";
 import { Button } from "../ui/button";
 import ProjectOverview from "../project/ProjectOverview";
 import type { GoalFocus } from "../project/ProjectRoadmap";
-import { useWorkspaceOp } from "../settings/shared";
+import { workspaceUpdated } from "../../app/actions/workspaces";
 import { useProjectOf } from "../../hooks/useProject";
 import type { Task } from "../../lib/board";
 import { planEnabled } from "../../lib/taskQueue";
@@ -32,7 +33,20 @@ export default function PlanView({
   onOpenProjectManager,
 }: Props) {
   const { view, error } = useProjectOf(workspace.id);
-  const { run, saving, error: enableError } = useWorkspaceOp();
+  const [saving, setSaving] = useState(false);
+  const [enableError, setEnableError] = useState<string | null>(null);
+
+  async function enablePlan() {
+    setEnableError(null);
+    setSaving(true);
+    try {
+      workspaceUpdated(await api.setProjectEnabled(workspace.id, true));
+    } catch (e) {
+      setEnableError(String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   if (!planEnabled(workspace)) {
     return (
@@ -47,7 +61,7 @@ export default function PlanView({
             type="button"
             size="sm"
             disabled={saving}
-            onClick={() => void run(() => api.setProjectEnabled(workspace.id, true))}
+            onClick={() => void enablePlan()}
             className="h-8 text-[13px] font-semibold"
           >
             {saving ? "Attivazione…" : "Attiva il Piano"}

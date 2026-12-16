@@ -1,4 +1,4 @@
-// Editor dei Bot-agente (Impostazioni › Bot): dal Bot al modulo, dal modulo alla
+// Editor dei Bot-agente (Impostazioni › Ruoli): dal Bot al modulo, dal modulo alla
 // bozza per il backend, validazione e riepiloghi. Funzioni pure a zero
 // dipendenze (solo i tipi dei bindings), importabili sia dall'app sia dai test.
 // Nessun nome di agente o di modello: tutto viene dai dati delle integrazioni.

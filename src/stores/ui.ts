@@ -3,7 +3,8 @@
 
 import { createStore } from "../lib/store.ts";
 import type { OutdatedPlugin } from "../lib/tauri.ts";
-import type { SettingsTab } from "../components/SettingsDialog.tsx";
+import { DEFAULT_SETTINGS_TAB } from "../lib/settingsPages.ts";
+import type { SettingsTab } from "../lib/settingsPages.ts";
 import type { TasksManagerIntent } from "../lib/taskViews.ts";
 
 export interface SettingsState {
@@ -31,8 +32,6 @@ export interface UiState {
   /** Sessione ripristinata (o assente): l'app è pronta. */
   sessionReady: boolean;
 }
-
-export const DEFAULT_SETTINGS_TAB: SettingsTab = "general-launches";
 
 export const INITIAL_UI: UiState = {
   addWorkspaceOpen: false,

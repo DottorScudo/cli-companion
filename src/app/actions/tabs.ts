@@ -21,7 +21,7 @@ import { tabsStore } from "../../stores/tabs";
 import { workspacesStore } from "../../stores/workspaces";
 import { chatKeeper } from "../chatKeeper";
 import { isClosing } from "../lifecycle";
-import { openIntegrationSettings } from "./settings";
+import { openAgentSettings } from "./settings";
 import { showTerminalsOf } from "./view";
 
 export function newTabKey(): string {
@@ -103,7 +103,7 @@ function openLaunchTab(ws: Workspace, chosen: Launch | BuiltinLaunch | undefined
 
 /**
  * Avvio scelto da un menu: se l'integrazione non è pronta nell'ambiente del
- * workspace non parte nulla e si va alle Integrazioni, con il motivo.
+ * workspace non parte nulla e si va a Impostazioni › Agenti, con il motivo.
  */
 export function spawnFromMenu(ws: Workspace, launch: Launch | BuiltinLaunch): void {
   const reason =
@@ -114,7 +114,7 @@ export function spawnFromMenu(ws: Workspace, launch: Launch | BuiltinLaunch): vo
   }
   warn("launch:not-ready", reason);
   // A menu chiuso, così i due layer Radix non si sovrappongono.
-  setTimeout(openIntegrationSettings, 0);
+  setTimeout(openAgentSettings, 0);
 }
 
 /**
@@ -130,8 +130,8 @@ export async function spawnBotFromMenu(ws: Workspace, entry: BotLaunch): Promise
   const reason = entry.blocked_reason ?? readiness;
   if (reason !== null) {
     warn("launch:not-ready", reason);
-    // Solo la prontezza si risolve dalle Integrazioni, a menu chiuso (layer Radix).
-    if (entry.blocked_reason === null) setTimeout(openIntegrationSettings, 0);
+    // Solo la prontezza si risolve da Impostazioni › Agenti, a menu chiuso (layer Radix).
+    if (entry.blocked_reason === null) setTimeout(openAgentSettings, 0);
     return;
   }
   const key = newTabKey();

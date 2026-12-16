@@ -148,7 +148,7 @@ describe("cambio di tipo nel form", () => {
 });
 
 describe("errore se nessun Bot esegue il tipo", () => {
-  it("rimanda a Impostazioni › Bot", () => {
+  it("rimanda a Impostazioni › Ruoli", () => {
     const message = botKindError([GENERAL], "review");
     assert.match(message, /Revisione/);
     assert.ok(message.includes(BOT_SETTINGS_PATH));
