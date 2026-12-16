@@ -247,7 +247,9 @@ ChatSession::send  ◀──── ChatHub ◀──── chat_send / chat_inte
    processo di supporto lo eredita) e mette nella shell le variabili che restituisce; `TerminalView` fa riscrivere
    la riga di avvio all'agente (`chat_launch_command`) prima di scriverla nella shell. A fine terminale, o
    all'uscita, `release_launch` ferma il processo. Per OpenCode: server privato per tab e TUI con `--server`
-   (wiki, sezione 16 di OpenCode).
+   (wiki, sezione 16 di OpenCode). Per Codex: `app-server` privato per tab (WebSocket su `127.0.0.1`, token nell'ambiente
+   della shell) e TUI con `--remote`; il server MCP e gli hook del profilo si danno al server con `-c`
+   (wiki, sezione 16 di Codex).
 6. Se la sorgente è un processo che l'agente tiene vivo dentro il terminale (l'estensione di Pi, che lancia
    `cli-companion --chat-bridge`), il lancio non cambia: il ponte apre una porta su `127.0.0.1` e si annuncia alla
    chat del tab con un frame `chat` (`ChatSession::on_frame`); la chat vi si collega e gli eventi e i comandi
@@ -479,8 +481,8 @@ riportato senza far perdere gli altri).
   di supporto: `chat_stage_launch`, `chat_launch_command`, `prepare_launch`, `release_launch`; `LaunchBook` ricorda
   quali tab l'hanno annunciato e quale agente li ha preparati), `tests/`.
 - Il core non sa quale agente c'è dietro: parla con `Capabilities::chat_bridge` (`agents/contracts/chat_bridge.rs`).
-  Lo dichiarano Claude Code (hook e transcript), OpenCode (server privato per tab) e Pi (specchio dall'estensione,
-  tramite il processo ponte `--chat-bridge`); vedi
+  Lo dichiarano Claude Code (hook e transcript), OpenCode (server privato per tab), Codex (`app-server` privato per tab) e Pi
+  (specchio dall'estensione, tramite il processo ponte `--chat-bridge`); vedi
   [wiki/integrare-un-coding-agent.md](wiki/integrare-un-coding-agent.md), contratto 16 e sezione 16 di OpenCode.
   Una richiesta di permesso di un hook si trattiene come card solo se l'hook dell'agente sa ricevere la decisione
   (`HookEvents::permission_output`): altrimenti la card viene dalla sorgente della chat.
@@ -782,6 +784,13 @@ le servono.
   - non dichiarati: `worker_permissions` (Pi non ha permessi: fuori da Plan i worker non hanno limiti),
     `usage_limits`, `input_profile`. Unico cambio del core: la conformità controlla il file dei permessi solo per chi
     dichiara `worker_permissions`.
+- `codex/` (Codex CLI 0.x, id `codex`): un file per contratto più `package.rs` (profilo `cli-companion.config.toml` con il
+  server MCP e quattro hook, skill). Chat (`chat/`, solo Codex 0.178.x, wiki: integrazione n. 4): un `codex app-server`
+  per tab (`--listen ws://127.0.0.1:<porta> --ws-auth capability-token --ws-token-sha256 <digest>`, avviato da un thread a
+  parte), il TUI con `--remote ... --remote-auth-token-env`, la chat come secondo client JSON-RPC su un client WebSocket
+  scritto a mano (`ws.rs`, `rpc.rs`). Il token è solo in memoria e nell'ambiente della shell del tab; il server riceve
+  MCP e hook con `-c` e gli hook partono grazie a `hooks.state` (impronta letta da una sonda, `trust.rs`). Modello,
+  ragionamento e modalità si cambiano a sessione aperta con `thread/settings/update`; i modelli vengono da `model/list`.
 - Estensioni del core nate da OpenCode: (1) **`AutomationLaunch { command, env }`**: `WorkerAutomation::command` ritorna
   anche variabili d'ambiente, validate da `is_valid_env_name` / `is_valid_env_value` / `first_invalid_env_name` (nome
   `[A-Z_][A-Z0-9_]{0,63}`, riservati `CLI_COMPANION_*`, `WSLENV`, `PATH`, `TERM`, `COLORTERM`; valore ≤ 32 KiB senza

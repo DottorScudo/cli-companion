@@ -1,0 +1,91 @@
+{
+ "data": [
+  {
+   "cwd": "C:/work/proj",
+   "hooks": [
+    {
+     "key": "C:\\<session-flags>\\config.toml:permission_request:0:0",
+     "eventName": "permissionRequest",
+     "handlerType": "command",
+     "command": "cmd.exe /d /c call \"C:/Program Files/cli-companion/cli-companion.exe\" --notify permission-request codex",
+     "async": false,
+     "matcher": null,
+     "timeoutSec": 600,
+     "statusMessage": null,
+     "additionalContextLimit": null,
+     "sourcePath": "C:\\<session-flags>\\config.toml",
+     "source": "sessionFlags",
+     "pluginId": null,
+     "environmentId": null,
+     "displayOrder": 0,
+     "enabled": true,
+     "isManaged": false,
+     "currentHash": "sha256:24c540f94c5344e1145da8ce248cd22054643d5412329a9c8b30acd44b0e37c0",
+     "trustStatus": "untrusted"
+    },
+    {
+     "key": "C:\\<session-flags>\\config.toml:session_start:0:0",
+     "eventName": "sessionStart",
+     "handlerType": "command",
+     "command": "cmd.exe /d /c call \"C:/Program Files/cli-companion/cli-companion.exe\" --notify session-start codex",
+     "async": false,
+     "matcher": null,
+     "timeoutSec": 600,
+     "statusMessage": null,
+     "additionalContextLimit": null,
+     "sourcePath": "C:\\<session-flags>\\config.toml",
+     "source": "sessionFlags",
+     "pluginId": null,
+     "environmentId": null,
+     "displayOrder": 1,
+     "enabled": true,
+     "isManaged": false,
+     "currentHash": "sha256:70c86e6d7d0addc89677a5a4433a9a7474cf639d83e5f54ca59bd059f6e37c44",
+     "trustStatus": "untrusted"
+    },
+    {
+     "key": "C:\\<session-flags>\\config.toml:session_end:0:0",
+     "eventName": "sessionEnd",
+     "handlerType": "command",
+     "command": "cmd.exe /d /c call \"C:/Program Files/cli-companion/cli-companion.exe\" --notify session-end codex",
+     "async": false,
+     "matcher": null,
+     "timeoutSec": 1,
+     "statusMessage": null,
+     "additionalContextLimit": null,
+     "sourcePath": "C:\\<session-flags>\\config.toml",
+     "source": "sessionFlags",
+     "pluginId": null,
+     "environmentId": null,
+     "displayOrder": 2,
+     "enabled": true,
+     "isManaged": false,
+     "currentHash": "sha256:e0df69fea6b9e50f332a2e9b28f2ac03f2ab2158591c385574735334f76dba3c",
+     "trustStatus": "untrusted"
+    },
+    {
+     "key": "C:\\<session-flags>\\config.toml:stop:0:0",
+     "eventName": "stop",
+     "handlerType": "command",
+     "command": "cmd.exe /d /c call \"C:/Program Files/cli-companion/cli-companion.exe\" --notify finished codex",
+     "async": false,
+     "matcher": null,
+     "timeoutSec": 600,
+     "statusMessage": null,
+     "additionalContextLimit": null,
+     "sourcePath": "C:\\<session-flags>\\config.toml",
+     "source": "sessionFlags",
+     "pluginId": null,
+     "environmentId": null,
+     "displayOrder": 3,
+     "enabled": true,
+     "isManaged": false,
+     "currentHash": "sha256:e075476f2bda2787d4d0f2e8bf392c798a166e5c5c8d3e1e3967101d17fef9d1",
+     "trustStatus": "untrusted"
+    }
+   ],
+   "warnings": [],
+   "errors": []
+  }
+ ]
+}

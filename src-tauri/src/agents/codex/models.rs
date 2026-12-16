@@ -68,6 +68,18 @@ pub(super) fn read_models(target: &Target) -> Vec<ModelOption> {
     std::fs::read_to_string(path).map(|json| parse_models(&json)).unwrap_or_default()
 }
 
+/// I modelli che Codex offre adesso: quelli del server di un tab con la chat
+/// (l'elenco dell'account e del provider, con i livelli di ogni modello), se ce
+/// n'e' uno pronto; altrimenti quelli della cache. Il server gira solo su Windows.
+pub(super) fn current_models(target: &Target) -> Vec<ModelOption> {
+    if matches!(target, Target::Windows) {
+        if let Some(models) = super::chat::server_models() {
+            return models;
+        }
+    }
+    read_models(target)
+}
+
 /// I livelli di tutti i modelli, ciascuno una volta, nell'ordine in cui compaiono.
 pub(super) fn union_of_efforts(models: &[ModelOption]) -> Vec<EffortOption> {
     let mut union: Vec<EffortOption> = Vec::new();

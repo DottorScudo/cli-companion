@@ -1,6 +1,7 @@
 # Chat unificata per Codex (fase 4b) — analisi e raccomandazione
 
-> Solo analisi: nessuna modifica al codice dell'app in questo task.
+> Le sezioni 1-8 sono l'analisi (scritta senza modificare il codice dell'app); cosa è stato implementato, gli esiti
+> della fase 0 e cosa resta da provare a mano sono in «Stato attuale».
 > Documento gemello di `docs/analisi/chat-unificata.md` (Claude Code, OpenCode,
 > Pi): stesso modello comune (`ChatItem`/`ChatEvent`/`ChatCommand`), stesso
 > contratto `ChatBridge`, stesse architetture (a) specchio / (b) server o
@@ -14,6 +15,123 @@
 > copiato. Nessuna chiamata a un modello reale: le prove con un turno completo
 > usano un provider finto locale (sezione 7.2).
 > Piano: `docs/design/piano-ui-essenziale.html`, fase "3·" (verifica) e "4b".
+
+## Stato attuale (implementazione T-Codex, 2026-12-16)
+
+Le sezioni 1-8 sono l'analisi che ha preceduto il lavoro; il task T-Codex è **implementato** in
+`src-tauri/src/agents/codex/chat/` (guida: `docs/wiki/integrare-un-coding-agent.md`, «Integrazione di riferimento n. 4:
+Codex»; DESIGN: «Chat di un tab»). Il codice è stato scritto **senza poterlo compilare né eseguire** (nessun `cargo`,
+`npm`, `rustc`, `clippy`, `rustfmt`): le verifiche di progetto e la prova nell'app restano da fare (sotto).
+
+### Cosa c'è
+
+- **Contratto `ChatBridge` per Codex** (`chat_bridge: Some(self)`): `features()` con permessi e interruzione,
+  `prepare_launch` / `launch_command` / `release_launch` (server privato per tab, riga riscritta, arresto con il
+  terminale), `open` (sessione), `live_controls()` con modello, ragionamento e modalità live. Il core non nomina Codex.
+- **Client WebSocket scritto a mano** (`ws.rs`, `sha1.rs`), scelto al posto di `tungstenite`: nessuna dipendenza nuova,
+  quindi nessun cambiamento di `Cargo.toml` e `Cargo.lock`; l'unica cosa che `tungstenite` avrebbe dato in più era SHA-1,
+  scritto qui in venti righe con i vettori di prova. Handshake con token, frame di testo, ping/pong, frammenti, lunghezze
+  a 64 bit, limite di 32 MiB, nessuna estensione; il token non compare in `Debug`, log o errori.
+- **JSON-RPC** (`rpc.rs`): un thread legge e smista (risposte a chi aspetta, notifiche e richieste del server su un
+  canale), così ogni thread può chiamare e attendere.
+- **Server per tab** (`server.rs`, `launch.rs`): porta libera su `127.0.0.1`, token da `getrandom`, `codex app-server
+  --listen ws://127.0.0.1:<porta> --ws-auth capability-token --ws-token-sha256 <digest> -c ...`, avviato **in un
+  thread a parte** (versione controllata, sonda degli hook, spawn); `wait_ready` su `GET /readyz`; arresto con
+  `taskkill /T /F`.
+- **Riga di avvio** (`command.rs`): `--no-daemon` → `--remote <url> --remote-auth-token-env CLI_COMPANION_CODEX_REMOTE_TOKEN`;
+  per le riprese le opzioni vanno dopo l'id.
+- **Override `-c`** (`overrides.rs`, `trust.rs`): server MCP e quattro hook uguali a quelli del profilo (un test li
+  confronta con `package::profile`), più `hooks.state` con le impronte lette da una sonda (`hooks/list`), in memoria per
+  percorso dell'app e versione di Codex.
+- **Sessione** (`session.rs`, `history.rs`): scoperta del thread (`thread/started`, `thread/loaded/list`), resume con
+  nuovi tentativi su `no rollout found`, storia da `thread/turns/list`, riconnessione, `Closed`, `/new` e simili.
+- **Mappatura** (`items.rs`, `mapping.rs`): messaggi, ragionamento, comandi, modifiche ai file con diff unificati,
+  strumenti MCP, piano, permessi come card, domande, avvisi, errori, consumi del turno.
+- **Comandi e controlli**: `turn/start` / `turn/steer`, `turn/interrupt`, risposta alle approvazioni,
+  `thread/settings/update` per modello/ragionamento/modalità (la modalità «accetta modifiche» su Windows solo con il
+  sandbox configurato), immagini come `localImage` se il modello le accetta, elenco modelli da `model/list`
+  (`catalog.rs`, ripiego sulla cache).
+- **Variabile `CLI_COMPANION_CODEX_RPC_LOG=<file>`**: registra ogni messaggio ricevuto dal server (una riga JSON).
+- **Test** (Rust): 126 test in `agents/codex/chat/`, di cui 104 in `tests/` (client WebSocket, JSON-RPC, riga
+  riscritta, override, mappatura su flussi veri, storia, sessione contro un server finto con WebSocket) e il resto in
+  linea in `launch.rs`, `server.rs`, `version.rs`, `trust.rs`, `sha1.rs`. Fixture in `tests/fixtures/` (flussi veri di
+  Codex 0.178.0).
+
+### Che cosa è cambiato rispetto al piano (scoperto in fase 0)
+
+| Piano (sezioni 4 e task) | Fatto | Perché |
+| --- | --- | --- |
+| Token su un file nella cartella dati, da eliminare con il tab | **Digest SHA-256 sulla riga** (`--ws-token-sha256`), nessun file | Provato: funziona e rifiuta il token sbagliato. Dal digest il token non si ricava; non c'è nulla da cancellare né permessi da gestire |
+| Cambio modello/ragionamento solo nel `turn/start` | **`thread/settings/update`** (con `capabilities.experimentalApi`) | Provato: applica al thread subito, quindi anche al prossimo messaggio scritto nel TUI; per i `turn/start` della chat le scelte si mandano comunque |
+| `thread/read` con i turni per la storia | **`thread/turns/list`** (50 turni, `itemsView: full`, ordine inverso), ripiego su `thread/read` | `thread/read` con i turni emette `deprecationNotice` («Full-history hydration is deprecated»); `turns/list` funziona e non è deprecato |
+| Diff «nativi» dei `fileChange` | Si costruiscono: per un file nuovo o tolto il server manda il **contenuto intero**, per uno modificato i blocchi `@@` **senza intestazione** | Provato con `apply_patch` reali (`item.changes[].diff`) |
+| Hook in `-c` con il trust: «provare in fase 0» | Funziona, con la **sonda** | L'impronta (`currentHash`) dipende solo dal contenuto dell'hook: uguale a quella dello stesso hook in `config.toml`; con `hooks.state` i quattro hook partono |
+| `-c` come argomenti normali | Valori in **stringhe letterali TOML**, ognuno con uno spazio | Su Windows `codex` si lancia da `cmd /c`: un argomento senza spazi non verrebbe messo fra virgolette e `<` `>` di `<session-flags>` sarebbero redirezioni |
+| Dichiarare `ModelCatalog` solo dalla cache | `available()` prova il server di un tab pronto | Il catalogo dipende dall'account e dal provider |
+| Task: `command.rs` per i comandi | `session.rs` (comandi) e `command.rs` (riga di avvio) | Come OpenCode: `command.rs` è la riga riscritta |
+
+### Esiti della fase 0
+
+Fatta con la CLI `codex` 0.178.0 (stdio e WebSocket) e un `CODEX_HOME` temporaneo con un provider finto locale (provider
+Responses che risponde a `POST /v1/responses`; il nome di modello `gpt-6.3-astra`, presente nell'elenco incorporato, fa
+offrire a Codex anche `apply_patch`). Le prove **nel PTY dell'app** non si sono potute fare (serve compilare l'app):
+restano da fare a mano.
+
+| Punto del task | Esito |
+| --- | --- |
+| 0.1 TUI `--remote` e server nel PTY dell'app (ConPTY), ridimensionamento, Ctrl+C | **Da fare a mano.** Con la CLI: server WebSocket e `codex --remote` accettano gli argomenti (anche `resume` con `--remote` prima o dopo l'id); il TUI non si può avviare senza terminale |
+| 0.2 `--ws-token-sha256` | **Funziona**; il file con newline finale pure; token sbagliato o assente → HTTP 401 |
+| 0.3 Hook in `-c` con `hooks.state` | **Funziona**, quattro hook su quattro `trusted`, partono `session-start` e `finished`; l'impronta coincide con quella di un hook identico in `config.toml` (non si è potuto approvare in `/hooks` nel TUI: l'approvazione scrive `currentHash`) |
+| 0.4 Il TUI mostra le scelte della chat? `thread/settings/updated` con `experimentalApi` | La notifica **arriva** al client che l'ha chiesta; **se il TUI aggiorna l'interfaccia resta da provare** (il thread cambia davvero: il turno successivo usa il nuovo modello, anche se scritto nel TUI) |
+| 0.5 Eco di `clientUserMessageId` in `userMessage.clientId` | **Sì**, sia in `item/started` sia nella storia (null se il messaggio non lo porta) |
+| 0.6 Modello vero: `apply_patch`, output in streaming, `/new` `/resume` `/fork` | `apply_patch` **provato** con il provider finto (file nuovo, modificato, tolto; richiesta `item/fileChange/requestApproval` senza `availableDecisions`; `turn/diff/updated` in più). **Non provati**: l'output in streaming di un comando (`outputDelta`), il ragionamento grezzo, `request_user_input`, `turn/plan/updated` (il finto non offre `update_plan`), `/new` `/resume` `/fork` nel TUI |
+
+Altro provato in questa sessione: due client WebSocket sullo stesso server (il secondo scopre il thread con
+`thread/started`, `thread/resume` fallisce con `no rollout found` prima del primo messaggio, poi riceve la richiesta
+di approvazione pendente e risponde; il primo vede `serverRequest/resolved`); `thread/loaded/list`; `thread/read` senza
+turni; `turn/steer` e `turn/interrupt` senza turno attivo (errori `no active turn to ...`); un turno fallito (cinque
+`error` con `willRetry: true`, `thread/status/changed → systemError`, un `error` finale, `turn/completed` con
+`status: failed` e `turn.items` vuoto: gli elementi non vanno letti da lì); `optOutNotificationMethods` con un nome
+sconosciuto (ignorato); l'intero lancio come lo costruisce `serve_command` (server su WebSocket, token sha256, MCP e
+quattro hook con trust, via `cmd /c`).
+
+### Da provare a mano nell'app (con un account o un provider di prova)
+
+1. Un tab Codex nuovo e uno ripreso mostrano l'interruttore Terminale | Chat; il TUI parte con `--remote` nel PTY
+   dell'app (aspetto, ridimensionamento, Ctrl+C, `exit`).
+2. Messaggio dalla chat → compare nel TUI; messaggio digitato nel TUI → compare nella chat, con ragionamento e risposta in
+   streaming.
+3. Comando con approvazione: la card risponde e sblocca; risponde il TUI → la card si chiude. Modifica di un file con
+   `apply_patch`: diff e permesso.
+4. Interrompi dalla chat ferma il turno anche nel TUI.
+5. Modello, ragionamento e modalità dal composer: il turno successivo li usa **anche se scritto nel TUI**; il TUI li
+   mostra? «Accetta modifiche» è disattivato con il motivo se il sandbox di Windows non è configurato.
+6. Un'immagine incollata arriva all'agente (con un modello che accetta immagini e con uno che non le accetta).
+7. Chiudere il tab ferma il server (nessun `codex.exe` rimasto) e il token non resta da nessuna parte; uscire dall'app
+   ferma tutti i server.
+8. MCP (`mcp__cli-companion__*` nel TUI), stato «al lavoro»/«serve a te» e id di sessione per il ripristino continuano a
+   funzionare (gli hook in `-c`); `-c model_reasoning_effort` e `--model` nella riga riscritta sono applicati dal TUI
+   remoto?
+9. `/new`, `/resume`, `/fork` nel TUI con la chat aperta (la chat segue il nuovo thread); un sotto-agente non cambia la
+   chat.
+10. Versione di Codex non supportata (la chat non si apre, il tab funziona e dice perché); server che non parte; WSL
+    (nessuna chat, motivo mostrato); riavvio dell'app con tab ripristinati.
+
+### Verifiche di progetto da eseguire
+
+Da `src-tauri/`: `cargo fmt --check` (i test e qualche riga lunga possono richiedere un `cargo fmt`, il codice non è
+stato formattato con `rustfmt`), `cargo clippy --all-targets -- -D warnings`, `env -u WSLENV cargo test` (compresi
+`conformance` e `architecture`). Dalla radice: `npm run bindings` (nessun DTO nuovo né modificato: nessun diff atteso),
+`npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test`.
+
+### Pulizia degli esperimenti (fase 0)
+
+Tutte le prove con la CLI hanno usato `CODEX_HOME` puntato a una cartella temporanea nuova dello scratchpad di sessione
+(con `config.toml` del provider finto e un profilo `cli-companion.config.toml` finto), con `timeout` e i processi chiusi
+(`taskkill /T /F`); la cartella e i file di prova (script Node, schemi, flussi registrati, log) sono stati **cancellati
+alla fine**. `~/.codex` non è stato usato, letto, copiato né modificato.
+
+---
 
 ## Sintesi
 
@@ -822,6 +940,9 @@ esecuzione sul PC non è stato avviato da questi esperimenti e non è stato tocc
 >   `npm run format:check`, `npm run typecheck`, `npm test`.
 
 ### T-Codex — `chat-codex`: chat unificata su Codex con `app-server` condiviso
+
+> **Eseguito** (codice scritto, da verificare e provare nell'app): vedi «Stato attuale» in cima. Il testo qui sotto è il
+> task com'era stato proposto.
 
 - **Dipendenze**: fondamenta della chat di fase 4a (contratto `ChatBridge`, hub,
   `chat/launch.rs`, composer con allegati e controlli: `src-tauri/src/chat/`,

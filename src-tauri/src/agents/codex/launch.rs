@@ -1,4 +1,4 @@
-use super::models::{read_models, union_of_efforts};
+use super::models::{current_models, union_of_efforts};
 use super::Codex;
 use crate::agents::*;
 use crate::platform::{Target, TargetKind};
@@ -10,7 +10,7 @@ impl ModelCatalog for Codex {
     }
     /// Quelli della cache di Codex; senza, il modello lo decide Codex.
     fn available(&self, target: &Target) -> Vec<ModelOption> {
-        read_models(target)
+        current_models(target)
     }
     fn default_model(&self) -> Option<&'static str> {
         None
@@ -26,7 +26,7 @@ impl EffortLevels for Codex {
     }
     /// Quelli dei modelli della cache (ognuno ha i suoi); senza, i livelli noti.
     fn choices(&self, target: &Target) -> Vec<EffortOption> {
-        let union = union_of_efforts(&read_models(target));
+        let union = union_of_efforts(&current_models(target));
         if union.is_empty() {
             self.levels().iter().map(|level| EffortOption::plain(level.as_str())).collect()
         } else {
