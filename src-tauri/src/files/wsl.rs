@@ -6,8 +6,8 @@
 use super::dto::FilesEntryKind;
 use super::fs::{FileSystem, RawBody, RawEntry, RawFile, RawListing, WriteDone, WriteMode};
 use crate::automation::{run_program_with, OutputCap};
-use crate::platform::output_with_input;
 use crate::git::runner::failure;
+use crate::platform::output_with_input;
 use crate::workspaces::Workspace;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;

@@ -19,7 +19,7 @@ mod launches;
 mod location;
 mod migrations;
 mod model;
-mod open_with;
+pub mod open_with;
 mod repo_config;
 mod settings_patch;
 mod store;
@@ -37,7 +37,6 @@ pub(crate) use migrations::take_legacy_worker_fields;
 #[cfg(test)]
 pub(crate) use model::Launch;
 pub use model::Workspace;
-pub use open_with::{open_in_editor, open_in_terminal};
 pub use repo_config::RepoConfig;
 pub(crate) use settings_patch::de_double_option;
 pub use settings_patch::{apply_settings_patch, SettingsPatch, MAX_PATCH_AGENTS, MAX_PATCH_LAUNCHES, MAX_PATCH_REPOS};

@@ -157,7 +157,7 @@ fn wt_escape(arg: &str) -> String {
 /// come gnome-terminal, aprono la finestra da un server che non eredita la cartella).
 fn linux_terminal(dir: &str, env: &LaunchEnv) -> Result<Launch, String> {
     let from_var = env.terminal_var.as_deref().map(str::trim).filter(|t| !t.is_empty());
-    let candidates = from_var.into_iter().chain(std::iter::once("x-terminal-emulator")).chain(LINUX_TERMINALS);
+    let mut candidates = from_var.into_iter().chain(std::iter::once("x-terminal-emulator")).chain(LINUX_TERMINALS);
     let program = candidates.find_map(|name| (env.find)(name)).ok_or_else(|| TERMINAL_MISSING.to_string())?;
     let name = Path::new(&program).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let args = match name.as_str() {
@@ -197,12 +197,7 @@ fn known_code_dirs(local_app_data: Option<&str>, program_files: Option<&str>) ->
 /// Primo `name` trovato nelle cartelle `dirs`, nell'ordine. Un nome con un separatore
 /// (`$TERMINAL=/usr/bin/kitty`) si prende com'e', se esiste. `exists` non segue i link:
 /// gli alias di Windows (`wt.exe` in `WindowsApps`) sono punti di reparse.
-pub fn find_program(
-    host: Host,
-    name: &str,
-    dirs: &[PathBuf],
-    exists: impl Fn(&Path) -> bool,
-) -> Option<String> {
+pub fn find_program(host: Host, name: &str, dirs: &[PathBuf], exists: impl Fn(&Path) -> bool) -> Option<String> {
     if name.contains(['/', '\\']) {
         return exists(Path::new(name)).then(|| name.to_string());
     }

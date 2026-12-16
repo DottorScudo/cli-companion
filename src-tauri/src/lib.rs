@@ -203,8 +203,8 @@ pub fn run() {
             session::prune_scrollback,
             // backend fasi 3, 5, 6: salvataggio dell'editor, "Apri in" VS Code e terminale, shell del workspace
             files::files_write,
-            workspaces::open_in_editor,
-            workspaces::open_in_terminal,
+            workspaces::open_with::open_in_editor,
+            workspaces::open_with::open_in_terminal,
             workspaces::set_workspace_shell,
         ])
         .build(tauri::generate_context!())
