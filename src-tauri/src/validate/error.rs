@@ -38,6 +38,12 @@ macro_rules! error_codes {
 }
 
 error_codes! {
+    // Workspace.
+    ShellTooLong => ("shell troppo lunga (max {max} caratteri)", "shell too long (max {max} characters)"),
+    ShellControlChars => (
+        "la shell non puo' contenere caratteri di controllo",
+        "shell cannot contain control characters"
+    ),
     // Impostazioni dei worker.
     RulesTooLong => ("regole troppo lunghe (max {max} caratteri)", "worker_rules too long (max {max} characters)"),
     RulesControlChars => (

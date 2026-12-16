@@ -168,7 +168,7 @@ impl Registry {
 
     /// Applica `signal` al worker `session` se e' attivo (i finiti ignorano
     /// tutto). Ritorna se lo Stop hook va bloccato.
-    fn signal_worker(&mut self, session: &str, signal: WorkerSignal, now: i64) -> bool {
+    pub(super) fn signal_worker(&mut self, session: &str, signal: WorkerSignal, now: i64) -> bool {
         let Some(activity) = self.worker_activity(session) else {
             return false;
         };

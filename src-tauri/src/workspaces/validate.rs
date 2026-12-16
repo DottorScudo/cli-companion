@@ -19,6 +19,9 @@ pub const MAX_REPO_COMMANDS: usize = 30;
 pub const MAX_REPO_COMMAND_LEN: usize = 2000;
 pub const MAX_REPO_PATH_LEN: usize = 300;
 
+/// Lunghezza massima della shell di un workspace (nome o percorso del programma, in caratteri).
+pub const MAX_SHELL_LEN: usize = 260;
+
 /// Id dell'avvio predefinito "shell semplice".
 const SHELL_LAUNCH_ID: &str = "shell";
 /// Chiave del repository che coincide con la root del workspace.
@@ -35,6 +38,20 @@ pub fn normalize_rules(rules: &str) -> Result<String, ValidationError> {
         return Err(ValidationError::new(ErrorCode::RulesControlChars));
     }
     Ok(r.to_string())
+}
+
+/// Shell del workspace (`pwsh`, `cmd`, `zsh`, un percorso...): trim, vuota o assente =
+/// la predefinita (PowerShell su Windows, quella della distro su WSL, `$SHELL` su Linux).
+/// Stesse regole alla creazione e quando la si cambia dopo.
+pub fn normalize_shell(shell: Option<String>) -> Result<Option<String>, ValidationError> {
+    let Some(shell) = shell.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) else { return Ok(None) };
+    if shell.chars().count() > MAX_SHELL_LEN {
+        return Err(ValidationError::new(ErrorCode::ShellTooLong).max(MAX_SHELL_LEN));
+    }
+    if shell.chars().any(char::is_control) {
+        return Err(ValidationError::new(ErrorCode::ShellControlChars));
+    }
+    Ok(Some(shell))
 }
 
 /// Permesso dei worker da testo (trim): "plan", "default", "accept-edits", "bypass".
@@ -144,6 +161,18 @@ mod tests {
 
     fn code<T: std::fmt::Debug>(r: Result<T, ValidationError>) -> ErrorCode {
         r.unwrap_err().code()
+    }
+
+    #[test]
+    fn the_shell_is_trimmed_empty_means_default_and_it_is_limited() {
+        assert_eq!(normalize_shell(Some("  pwsh ".into())).unwrap().as_deref(), Some("pwsh"));
+        let git_bash = "C:\\Program Files\\Git\\bin\\bash.exe";
+        assert_eq!(normalize_shell(Some(git_bash.into())).unwrap().as_deref(), Some(git_bash));
+        assert_eq!(normalize_shell(Some("   ".into())).unwrap(), None);
+        assert_eq!(normalize_shell(None).unwrap(), None);
+        assert!(normalize_shell(Some("a".repeat(MAX_SHELL_LEN))).is_ok());
+        assert_eq!(code(normalize_shell(Some("a".repeat(MAX_SHELL_LEN + 1)))), ErrorCode::ShellTooLong);
+        assert_eq!(code(normalize_shell(Some("zsh\n-c evil".into()))), ErrorCode::ShellControlChars);
     }
 
     #[test]

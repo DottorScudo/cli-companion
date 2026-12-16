@@ -1,5 +1,5 @@
 //! Il confine con il disco: tutto cio' che tocca il file system della radice
-//! sfogliata passa da `FileSystem`. Windows usa `std::fs` (`local`), una distro
+//! sfogliata (lettura e, per l'editor, scrittura) passa da `FileSystem`. Windows usa `std::fs` (`local`), una distro
 //! WSL script `sh` costanti con i percorsi come argomenti (`wsl`); i test
 //! mettono un'implementazione finta.
 
@@ -41,6 +41,24 @@ pub struct RawFile {
     pub body: RawBody,
 }
 
+/// Come scrivere un file (vedi `FileSystem::write`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WriteMode<'a> {
+    /// Sostituisce il file solo se il suo contenuto ha ancora l'impronta data
+    /// (`text::content_hash`): l'ultimo controllo, subito prima di scrivere.
+    Replace { expected_hash: &'a str },
+    /// Crea il file solo se al suo posto non c'e' nulla (nemmeno un link rotto).
+    Create,
+}
+
+/// Esito di una scrittura.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WriteDone {
+    Written,
+    /// Il file non era piu' quello atteso (cambiato, cancellato o creato da altri): nulla e' scritto.
+    Changed,
+}
+
 pub trait FileSystem {
     /// Percorsi reali (symlink risolti) di `root` e di `target`, in questo ordine.
     /// Errore se uno dei due non esiste.
@@ -55,6 +73,13 @@ pub trait FileSystem {
 
     /// Legge un file regolare (reale): nulla se supera `max_bytes`, altrimenti tutto il contenuto.
     fn read(&self, path: &str, max_bytes: u64) -> Result<RawFile, String>;
+
+    /// Al percorso c'e' qualcosa (anche un link rotto)? Il link non si segue.
+    fn exists(&self, path: &str) -> Result<bool, String>;
+
+    /// Scrive `bytes` in `path` (reale, gia' verificato dentro la radice) in modo atomico:
+    /// temporaneo nella stessa cartella e rename, con i permessi del file sostituito.
+    fn write(&self, path: &str, bytes: &[u8], mode: WriteMode) -> Result<WriteDone, String>;
 }
 
 /// Il file system del workspace: locale per Windows, la distro per WSL.

@@ -129,6 +129,7 @@ fn cases() -> Vec<(&'static str, Task, OldTask)> {
         (WorkerActivity::NeedsInput, WorkerStatus::NeedsInput),
         (WorkerActivity::Idle, WorkerStatus::Idle),
         (WorkerActivity::AwaitingAnswer, WorkerStatus::AwaitingAnswer),
+        (WorkerActivity::Delivering, WorkerStatus::Delivering),
     ] {
         add(
             "live",

@@ -1,6 +1,6 @@
 //! Scrittura atomica dei file: temporaneo sincronizzato + rename.
 
-use std::fs::File;
+use std::fs::{File, Permissions};
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -29,28 +29,53 @@ fn retry<T>(attempts: u32, delay: Duration, mut op: impl FnMut() -> io::Result<T
     }
 }
 
-fn write_synced(path: &Path, data: &str) -> io::Result<()> {
+fn write_synced(path: &Path, data: &[u8], permissions: Option<&Permissions>) -> io::Result<()> {
     let mut file = File::create(path)?;
-    file.write_all(data.as_bytes())?;
-    file.sync_all()
+    file.write_all(data)?;
+    file.sync_all()?;
+    drop(file);
+    match permissions {
+        Some(p) => std::fs::set_permissions(path, p.clone()),
+        None => Ok(()),
+    }
+}
+
+/// Nome unico per scrittura: due salvataggi concorrenti dello stesso file
+/// (debounce + chiusura) non devono pestarsi il temporaneo.
+fn next_seq() -> u64 {
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    SEQ.fetch_add(1, Ordering::Relaxed)
+}
+
+/// Scrive `data` in `tmp` (con i permessi dati) e lo rinomina in `path`. Il
+/// temporaneo viene rimosso se qualcosa fallisce. Il rename riprova solo su Windows.
+fn replace_via(tmp: &Path, path: &Path, data: &[u8], permissions: Option<&Permissions>) -> io::Result<()> {
+    let attempts = if cfg!(windows) { RENAME_ATTEMPTS } else { 1 };
+    let result = write_synced(tmp, data, permissions)
+        .and_then(|()| retry(attempts, RENAME_RETRY_DELAY, || std::fs::rename(tmp, path)));
+    if result.is_err() {
+        let _ = std::fs::remove_file(tmp);
+    }
+    result
 }
 
 /// Scrittura atomica: file temporaneo + `sync_all` + rename, cosi' un crash a
 /// meta' salvataggio non lascia un JSON troncato. Il temporaneo viene rimosso
 /// se qualcosa fallisce. Il rename riprova solo su Windows.
 pub(crate) fn write_atomic(path: &Path, data: &str) -> io::Result<()> {
-    // Nome unico per scrittura: due salvataggi concorrenti dello stesso file
-    // (debounce + chiusura) non devono pestarsi il temporaneo.
-    static SEQ: AtomicU64 = AtomicU64::new(0);
-    let n = SEQ.fetch_add(1, Ordering::Relaxed);
-    let tmp = path.with_extension(format!("json.{n}.tmp"));
-    let attempts = if cfg!(windows) { RENAME_ATTEMPTS } else { 1 };
-    let result =
-        write_synced(&tmp, data).and_then(|()| retry(attempts, RENAME_RETRY_DELAY, || std::fs::rename(&tmp, path)));
-    if result.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
-    result
+    let tmp = path.with_extension(format!("json.{}.tmp", next_seq()));
+    replace_via(&tmp, path, data.as_bytes(), None)
+}
+
+/// Scrittura atomica di un file qualunque (l'editor della tab File): come
+/// `write_atomic`, con il temporaneo nascosto accanto al file
+/// (`.<nome>.<pid>.<n>.tmp`, stessa cartella quindi stesso volume) e i permessi
+/// del file sostituito, se esisteva (su Linux il bit di esecuzione di uno script).
+pub(crate) fn write_atomic_bytes(path: &Path, data: &[u8]) -> io::Result<()> {
+    let name = path.file_name().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "percorso senza nome"))?;
+    let tmp_name = format!(".{}.{}.{}.tmp", name.to_string_lossy(), std::process::id(), next_seq());
+    let permissions = std::fs::metadata(path).ok().map(|m| m.permissions());
+    replace_via(&path.with_file_name(tmp_name), path, data, permissions.as_ref())
 }
 
 #[cfg(test)]
@@ -117,6 +142,34 @@ mod tests {
         let names: Vec<String> =
             std::fs::read_dir(&d).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
         assert_eq!(names, vec!["a.json".to_string()]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn bytes_are_written_atomically_next_to_the_file_without_leftovers() {
+        let d = temp_dir("bytes");
+        let path = d.join("main.rs");
+        write_atomic_bytes(&path, b"fn main() {}\r\n").unwrap();
+        write_atomic_bytes(&path, b"\xEF\xBB\xBFsecond").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"\xEF\xBB\xBFsecond");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1, "nessun temporaneo rimasto");
+        let sub = d.join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        assert!(write_atomic_bytes(&sub, b"x").is_err(), "una cartella non si sostituisce");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 2, "il temporaneo fallito e' rimosso");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn bytes_keep_the_permissions_of_the_replaced_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = temp_dir("perms");
+        let path = d.join("run.sh");
+        std::fs::write(&path, "old").unwrap();
+        std::fs::set_permissions(&path, Permissions::from_mode(0o755)).unwrap();
+        write_atomic_bytes(&path, b"new").unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o755);
         let _ = std::fs::remove_dir_all(&d);
     }
 

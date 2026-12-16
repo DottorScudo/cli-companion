@@ -401,3 +401,33 @@ fn a_v2_file_moves_the_preset_launches_to_their_bots() {
     assert!(backups(&dir).is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_shell_can_be_changed_after_creation_and_is_saved() {
+    use crate::workspaces::commands::set_shell;
+    let dir = temp_dir("shell");
+    let store = local_store();
+    store
+        .update(&dir, |list| {
+            list.push(workspace("a"));
+            Ok(())
+        })
+        .unwrap();
+    let saved = set_shell(&store, &dir, "a", Some("  pwsh  ".into())).unwrap();
+    assert_eq!(saved.shell.as_deref(), Some("pwsh"));
+    assert_eq!(read_json(&dir)["data"][0]["shell"], "pwsh");
+    let reloaded = local_store();
+    reloaded.load(&dir);
+    assert_eq!(reloaded.find("a").unwrap().shell.as_deref(), Some("pwsh"));
+
+    assert!(set_shell(&store, &dir, "a", Some("bad\u{7}".into())).is_err(), "validata come alla creazione");
+    assert_eq!(store.find("a").unwrap().shell.as_deref(), Some("pwsh"), "un valore rifiutato non cambia nulla");
+    assert_eq!(set_shell(&store, &dir, "ghost", None).unwrap_err(), WORKSPACE_NOT_FOUND);
+
+    let default = set_shell(&store, &dir, "a", Some("   ".into())).unwrap();
+    assert_eq!(default.shell, None, "vuota = la shell predefinita");
+    let reloaded = local_store();
+    reloaded.load(&dir);
+    assert_eq!(reloaded.find("a").unwrap().shell, None);
+    let _ = std::fs::remove_dir_all(&dir);
+}

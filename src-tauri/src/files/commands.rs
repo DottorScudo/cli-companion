@@ -1,9 +1,10 @@
 //! Comandi Tauri della tab File: risolvono workspace e radice, validano i percorsi
-//! e delegano. Nessuno scrive sul disco.
+//! e delegano. Solo `files_write` scrive sul disco.
 
-use super::dto::{FilesContent, FilesGitStatus, FilesListing, FilesOpenAction, FilesRoot};
+use super::dto::{FilesContent, FilesGitStatus, FilesListing, FilesOpenAction, FilesRoot, FilesWriteOutcome};
 use super::fs::{for_workspace, FileSystem};
 use super::root::{task_worktree, Root};
+use super::write::{write_file, WriteRequest};
 use super::{content, list, open, path, status};
 use crate::automation::{AutomationState, Host, TauriHost};
 use crate::git::runner::RepoRunner;
@@ -92,6 +93,32 @@ pub async fn files_open(
         let root = self::root(&app, &ws, fs.as_ref(), &root)?;
         let request = open::plan_open(fs.as_ref(), &root, &ws.target()?, &rel, action)?;
         open::launch(&request)
+    })
+    .await
+}
+
+/// Salva il testo dell'editor in `rel_path` (vedi `write`): solo dentro la radice, solo
+/// se il file ha ancora l'impronta `expected_hash` letta all'apertura (altrimenti la
+/// risposta e' un conflitto con lo stato attuale), con la fine riga e il BOM del file.
+/// Un file che non esiste si crea solo con `create` (e senza `expected_hash`). Nei
+/// workspace WSL il contenuto passa su stdin a `wsl.exe`.
+#[tauri::command]
+pub async fn files_write(
+    app: AppHandle,
+    workspace_id: String,
+    root: FilesRoot,
+    rel_path: String,
+    text: String,
+    expected_hash: Option<String>,
+    create: bool,
+) -> Result<FilesWriteOutcome, String> {
+    crate::blocking(move || {
+        let ws = workspace(&app, &workspace_id)?;
+        let rel = path::rel_path(&rel_path, ws.kind)?;
+        let fs = for_workspace(&ws)?;
+        let root = self::root(&app, &ws, fs.as_ref(), &root)?;
+        let request = WriteRequest { text: &text, expected_hash: expected_hash.as_deref(), create };
+        write_file(fs.as_ref(), &root, &rel, request)
     })
     .await
 }

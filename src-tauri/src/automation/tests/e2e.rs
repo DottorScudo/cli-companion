@@ -397,3 +397,53 @@ fn get_e2e_result_waits_for_a_running_run() {
     finisher.join().unwrap();
     assert_eq!(r["status"], "passed");
 }
+
+// --- fase di consegna ---
+
+/// Fase del task `id` come la riceve il frontend (non c'e' nel JSON dei tool MCP).
+fn phase_of(st: &AutomationState, h: &FakeHost, id: &str) -> Option<crate::board::TaskPhase> {
+    view(st, h).tasks.iter().find(|t| t.task.id == id).and_then(|t| t.phase)
+}
+
+#[test]
+fn a_passed_run_of_a_flagged_task_moves_the_worker_to_delivery_until_a_new_run() {
+    use crate::board::TaskPhase;
+    let (st, h, w) = flagged(DeliveryMode::Pr, true);
+    assert_eq!(phase_of(&st, &h, "a"), Some(TaskPhase::Working));
+    h.hold_defers();
+    run_e2e(&st, &h, &w);
+    assert_eq!(phase_of(&st, &h, "a"), Some(TaskPhase::Verifying));
+    assert_eq!(task(&st, &h, "a")["worker_status"], "running");
+    h.run_held();
+    assert_eq!(task(&st, &h, "a")["worker_status"], "delivering");
+    assert_eq!(phase_of(&st, &h, "a"), Some(TaskPhase::Delivering));
+    // Un permesso a meta' consegna: il worker aspetta, la fase resta la consegna.
+    st.run(&h, |r| r.signal_worker(&w, WorkerSignal::PermissionPrompt, 5));
+    assert_eq!(task(&st, &h, "a")["worker_status"], "needs_input");
+    assert_eq!(phase_of(&st, &h, "a"), Some(TaskPhase::Delivering));
+    st.run(&h, |r| r.signal_worker(&w, WorkerSignal::UserInput, 6));
+    // Un nuovo E2E (dopo un rebase) riporta alla verifica; un worker consegnante torna al lavoro.
+    st.run(&h, |r| r.signal_worker(&w, WorkerSignal::DeliveryStarted, 7));
+    h.hold_defers();
+    run_e2e(&st, &h, &w);
+    assert_eq!(task(&st, &h, "a")["worker_status"], "running");
+    assert_eq!(phase_of(&st, &h, "a"), Some(TaskPhase::Verifying));
+    h.run_held();
+    complete_ok(&st, &h, &w).unwrap();
+    assert_eq!((status_of(&st, &h), phase_of(&st, &h, "a")), ("done".to_string(), None));
+}
+
+#[test]
+fn a_failed_run_or_an_unflagged_task_never_delivers() {
+    let (st, h, w) = flagged_with(DeliveryMode::Commit, false, Some(JUNIT_FAIL));
+    run_e2e(&st, &h, &w);
+    assert_eq!(task(&st, &h, "a")["worker_status"], "running");
+    let (st, h, w) = running(DeliveryMode::Commit, false);
+    h.repo_cfg.lock().unwrap().insert(".".into(), e2e_repo());
+    call(&st, &h, &w, "get_task", json!({})).unwrap();
+    set_code(&h, "c1", "t1", STATUS_OUT);
+    writes_junit(&h, CHECKOUT, JUNIT_PASS);
+    run_e2e(&st, &h, &w);
+    assert_eq!(task(&st, &h, "a")["e2e_run"]["status"], "passed");
+    assert_eq!(task(&st, &h, "a")["worker_status"], "running", "E2E non richiesto dal task");
+}

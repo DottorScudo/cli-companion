@@ -89,7 +89,7 @@ Task:
   "skill": null,            // SkillRef del Bot, omessa se assente; il worker la carica per prima (vedi get_task)
   "status": "queued",       // queued | running | done | failed
   "fail_reason": null,      // solo se failed, omesso se assente: worker_failed | worker_exited | stopped | interrupted | start_failed (scritto dalla transizione che porta il task a failed; si azzera con "Riprova"; i task falliti prima che esistesse restano senza: motivo sconosciuto, la UI non mostra nulla)
-  "worker_status": null,    // starting | running | background | needs_input | idle | awaiting_answer | ... (come oggi)
+  "worker_status": null,    // starting | running | background | needs_input | idle | awaiting_answer | delivering | ... (vedi "Fasi del worker")
   "session": null,          // tab del worker corrente
   "questions": [],          // TaskQuestion: storico delle domande del worker all'utente (ask_user), omesso se vuoto; ultime 20 (le più vecchie cadono), non si azzera con i tentativi
   "attempts": 0,
@@ -248,6 +248,31 @@ fasi: **in preparazione** (l'app crea worktree ed esegue il setup, il task ha `w
 e nessuna `session`; un battito di vita lo tiene d'occhio il guardiano degli avvii) e **col worker vivo**
 (`session` = il tab, `worker_status` dagli hook). Un evento che riguarda un tentativo o una sessione
 che non sono più quelli del task è rifiutato (`Stale`) e non cambia niente.
+
+### Fasi del worker
+
+La coda mostra la fase di un task `running` con una lista sola: **Prepara · Lavora · Verifica · Consegna**.
+Le fasi non sono stati del task (`TaskStatus` resta `queued | running | done | failed`, `board.json` e i tool MCP non
+cambiano forma): la vista per il frontend (`TaskView`) espone `phase`, derivata e mai salvata
+(`preparing | working | verifying | delivering`, assente fuori da `running`; `board/phase.rs`). `to_json`, cioè il
+JSON di `get_task_details` e `update_task`, la toglie.
+
+| phase | quando |
+|---|---|
+| `preparing` | `RunPhase::Preparing`: l'app crea worktree ed esegue il setup (`worker_status: starting`, nessuna `session`) |
+| `verifying` | un'esecuzione E2E del task è in corso (`e2e_run.status: running`): c'è solo se il worker lancia `run_e2e` |
+| `delivering` | `worker_status: delivering`, oppure task `work` marcato E2E con l'ultima esecuzione `passed` |
+| `working` | ogni altro caso con il worker vivo |
+
+`worker_status: delivering` (`WorkerActivity::Delivering`) dice che il lavoro è verificato e il worker consegna
+(commit, push, PR, merge) prima di `complete_task`. La consegna la esegue **il worker**, non l'app: l'app la vede
+solo quando lo dice un segnale che conosce. Oggi è l'esecuzione E2E passata di un task `work` con `e2e: true`
+(`WorkerSignal::DeliveryStarted`, da `Registry::finish_e2e`): i passi di consegna mettono gli E2E subito prima del
+push. Un nuovo `run_e2e` (dopo un rebase) la interrompe (`DeliveryEnded`: torna `running`). Si entra in consegna solo
+da `starting`, `running` o `background`; un permesso o una domanda a metà consegna portano `worker_status` a
+`needs_input`/`awaiting_answer` come sempre, mentre `phase` resta `delivering` finché l'ultima esecuzione è `passed`.
+Per i task senza E2E l'app non ha un segnale e la fase resta `working` fino alla fine. "Aspetta te"
+(`attention` o `question`) è un segno sopra la fase, non una fase; `delivering` non è `attention`.
 
 `BoardView` = board + per task: `waiting_on: string[]` (dipendenze non `done`, solo per
 `queued`), `blocked_by: string[]` (solo per `queued`: i task `failed` da cui dipende, direttamente o no; mai su disco; vuoto se non è bloccato), `attention: bool`, `question?: TaskQuestion` (la domanda in attesa di risposta, se c'è; la UI la mostra nel dettaglio del task, "Domanda del worker"), `allowed_actions`, `can_edit`, `can_reorder` e `cascade` (vedi "Azioni consentite"); + `rev` monotona (come oggi), `schedule_blocked: bool` (fascia
