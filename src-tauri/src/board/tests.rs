@@ -271,7 +271,7 @@ fn check_specs_validates_ids_graph_and_limits() {
 }
 
 #[test]
-fn board_limit_counts_only_queued_and_running_tasks() {
+fn board_limit_counts_only_queued_standby_and_running_tasks() {
     let none = HashSet::new();
     let board_of = |statuses: &dyn Fn(usize) -> TaskStatus| {
         let mut b = Board::new("w");
@@ -285,8 +285,8 @@ fn board_limit_counts_only_queued_and_running_tasks() {
     // Storico: done e failed non contano, anche se riempiono la board.
     let history = board_of(&|i| if i % 2 == 0 { TaskStatus::Done } else { TaskStatus::Failed });
     assert!(history.check_specs(&[spec("extra", &[])], &none, SpecContext::default()).is_ok());
-    // Running conta come queued.
-    let active = board_of(&|i| if i % 2 == 0 { TaskStatus::Running } else { TaskStatus::Queued });
+    // Running e standby contano come queued.
+    let active = board_of(&|i| [TaskStatus::Running, TaskStatus::Queued, TaskStatus::Standby][i % 3]);
     assert!(active
         .check_specs(&[spec("extra", &[])], &none, SpecContext::default())
         .unwrap_err()
@@ -377,7 +377,7 @@ fn queue_order_move_and_to_top() {
 #[test]
 fn retry_requeues_at_the_bottom_and_keeps_the_previous_outcome() {
     let mut b = board_with(vec![spec("a", &[]), spec("b", &[])]);
-    assert!(b.retry_task("a", 2).unwrap_err().contains("only failed"));
+    assert!(b.retry_task("a", false, 2).unwrap_err().contains("only failed"));
     {
         let t = b.task_mut("a").unwrap();
         let report = build_report("failed", "two tests red", ReportFields::default(), None);
@@ -389,7 +389,7 @@ fn retry_requeues_at_the_bottom_and_keeps_the_previous_outcome() {
         t.worktree =
             Some(WorktreeInfo { path: "p".into(), branch: "task/a".into(), base: "main".into(), setup_done: true });
     }
-    b.retry_task("a", 3).unwrap();
+    b.retry_task("a", false, 3).unwrap();
     assert_eq!(ids(&b), ["b", "a"]);
     let t = b.task("a").unwrap();
     assert_eq!(
@@ -482,7 +482,7 @@ fn reopen_failed_only_resumes_the_same_failure() {
     let mut b = board_with(vec![spec("a", &[])]);
     b.start_task("a", 1).unwrap();
     assert!(b.finish_running("a", None, ended("w1"), None, Some("ended".into()), 2));
-    b.retry_task("a", 3).unwrap();
+    b.retry_task("a", false, 3).unwrap();
     assert!(!b.reopen_failed("a", "w1", 1, "reopened", 4));
 }
 
@@ -501,7 +501,7 @@ fn delete_rules() {
     assert!(b.task("b").unwrap().depends_on.is_empty());
     // Running e done non si eliminano; failed si'.
     set_status(&mut b, "b", TaskStatus::Running);
-    assert!(b.delete_task("b", 4).unwrap_err().contains("only queued or failed"));
+    assert!(b.delete_task("b", 4).unwrap_err().contains("only queued, standby or failed"));
     set_status(&mut b, "b", TaskStatus::Failed);
     assert!(b.delete_task("b", 4).is_ok());
     assert!(b.delete_task("b", 4).is_err());
@@ -519,7 +519,7 @@ fn cascade_delete_without_dependents_behaves_like_delete() {
     assert_eq!(ids(&b), ["b"]);
     assert!(b.delete_with_dependents("a", 3).is_err());
     set_status(&mut b, "b", TaskStatus::Done);
-    assert!(b.delete_with_dependents("b", 3).unwrap_err().contains("only queued or failed"));
+    assert!(b.delete_with_dependents("b", 3).unwrap_err().contains("only queued, standby or failed"));
 }
 
 #[test]
@@ -574,7 +574,7 @@ fn cascade_delete_is_refused_and_leaves_the_board_untouched_when_a_dependent_run
     assert_eq!(e, "cannot delete: c, d are running, stop them first");
     assert_eq!(serde_json::to_value(&b).unwrap(), before);
     // Un task running non e' un punto di partenza valido.
-    assert!(b.delete_with_dependents("c", 2).unwrap_err().contains("only queued or failed"));
+    assert!(b.delete_with_dependents("c", 2).unwrap_err().contains("only queued, standby or failed"));
 }
 
 #[test]
@@ -616,7 +616,7 @@ fn update_rules() {
     assert!(b
         .update_task("a", &json!({"title":"x"}), SpecContext::default(), 3)
         .unwrap_err()
-        .contains("only queued or failed"));
+        .contains("only queued, standby or failed"));
     set_status(&mut b, "a", TaskStatus::Failed);
     b.update_task("a", &json!({"repo":"api"}), SpecContext::default(), 3).unwrap();
     b.task_mut("a").unwrap().worktree =
@@ -704,13 +704,38 @@ fn scheduler_respects_dependencies_pause_and_the_gate() {
     assert!(schedule(&b, &ctx, &AgentGate::default()).is_empty());
     b.paused = false;
     assert!(schedule(&b, &SchedCtx { gate_open: false, ..ctx }, &AgentGate::default()).is_empty());
-    // waiting_on nella vista, solo per i queued.
+    // waiting_on nella vista, solo per i queued (e gli standby).
     let mut b = board_with(vec![spec("a", &[]), spec("b", &["a"])]);
     let v = b.view_with(None, false, &AgentGate::default());
     assert_eq!(v.tasks[1].waiting_on, ["a"]);
     assert!(v.tasks[0].waiting_on.is_empty());
     set_status(&mut b, "a", TaskStatus::Done);
     assert!(b.view_with(None, false, &AgentGate::default()).tasks[1].waiting_on.is_empty());
+}
+
+#[test]
+fn scheduler_never_starts_a_standby_task_and_its_dependents_wait() {
+    let mut b = board_with(vec![spec("a", &[]), spec("b", &[]), spec("c", &["a"])]);
+    let ctx = open(DeliveryMode::Pr, true);
+    b.hold_task("a", 1).unwrap();
+    // Posti liberi per tutti: parte solo `b`; `c` aspetta `a`, in stand-by.
+    assert_eq!(schedule(&b, &ctx, &AgentGate::default()), ["b"]);
+    let v = b.view_with(None, false, &AgentGate::default());
+    assert_eq!((v.tasks[0].task.status(), &v.tasks[2].waiting_on), (TaskStatus::Standby, &vec!["a".to_string()]));
+    // Rilasciato torna in coda, in fondo, e parte.
+    b.release_task("a", 2).unwrap();
+    assert_eq!(ids(&b), ["b", "c", "a"]);
+    assert_eq!(schedule(&b, &ctx, &AgentGate::default()), ["b", "a"]);
+}
+
+#[test]
+fn a_standby_task_blocked_by_a_failed_one_shows_it() {
+    let mut b = board_with(vec![spec("a", &[]), spec("b", &["a"])]);
+    set_status(&mut b, "a", TaskStatus::Failed);
+    set_status(&mut b, "b", TaskStatus::Standby);
+    let v = b.view_with(None, false, &AgentGate::default());
+    assert_eq!(v.tasks[1].blocked_by, ["a"]);
+    assert_eq!(v.tasks[1].waiting_on, ["a"]);
 }
 
 #[test]
@@ -761,7 +786,7 @@ fn view_json_shape_and_list_rows() {
     assert_eq!(v["tasks"][1]["waiting_on"], json!(["a"]));
     assert_eq!(v["tasks"][1]["status"], "queued");
     let list = view.to_list_json(None);
-    assert_eq!(list["counts"], json!({"queued":1,"running":1,"done":0,"failed":0}));
+    assert_eq!(list["counts"], json!({"queued":1,"standby":0,"running":1,"done":0,"failed":0}));
     assert_eq!(list["tasks"][0]["attention"], true);
     assert_eq!(list["tasks"][1]["waiting_on"], json!(["a"]));
     assert!(list["tasks"][0].get("task").is_none(), "no specification text in the rows");

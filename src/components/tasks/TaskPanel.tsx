@@ -1,6 +1,6 @@
 import { useCallback, useId, useMemo, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { AlertTriangle, ListOrdered, Loader2, MessageCircleQuestion, Sparkles, XCircle } from "lucide-react";
+import { AlertTriangle, ListOrdered, Loader2, MessageCircleQuestion, Pause, Sparkles, XCircle } from "lucide-react";
 import { useProjectProposals } from "../../hooks/useProject";
 import { useTaskAgents } from "../../hooks/useTaskAgents";
 import { api } from "../../lib/tauri";
@@ -109,7 +109,8 @@ export default function TaskPanel({
     setPausing(false);
   };
   const retry = useCallback(
-    (taskId: string) => run(() => api.taskAction(workspaceId, taskId, "retry")),
+    (taskId: string, standby = false) =>
+      run(() => api.taskAction(workspaceId, taskId, standby ? "retry_standby" : "retry")),
     [run, workspaceId],
   );
   const move = useCallback(
@@ -174,6 +175,13 @@ export default function TaskPanel({
         count: counts.queued,
         label: "task in coda",
         className: "text-muted-foreground",
+      },
+      {
+        key: "standby",
+        icon: Pause,
+        count: counts.standby,
+        label: "task in stand-by",
+        className: "text-status-standby",
       },
       { key: "failed", icon: XCircle, count: counts.failed, label: "task falliti", className: "text-destructive" },
     ];

@@ -97,6 +97,17 @@ fn cases() -> Vec<(&'static str, Task, OldTask)> {
     );
     add("queued, first time", TaskState::default(), OldTask::default());
     add(
+        "standby",
+        TaskState::Standby { previous_attempt: Some(previous()) },
+        OldTask {
+            status: TaskStatus::Standby,
+            previous_attempt: Some(previous()),
+            attempts: 1,
+            note: Some("n".into()),
+            ..OldTask::default()
+        },
+    );
+    add(
         "preparing",
         TaskState::Running(Run {
             started_at: 20,
@@ -206,6 +217,7 @@ fn the_status_names_and_the_preparing_step_are_the_old_ones() {
     let by = |status| cases().into_iter().find(|(_, t, _)| t.status() == status).map(|(_, t, _)| t).unwrap();
     let v = |t: &Task| serde_json::to_value(t).unwrap();
     assert_eq!(v(&by(TaskStatus::Queued))["status"], "queued");
+    assert_eq!(v(&by(TaskStatus::Standby))["status"], "standby");
     let running = v(&by(TaskStatus::Running));
     assert_eq!((&running["status"], &running["worker_status"]), (&json!("running"), &json!("starting")));
     assert_eq!(running["preparing"], "setup 1/1: npm ci");
@@ -228,6 +240,15 @@ fn a_queued_record_drops_what_belongs_to_other_states() {
         (t.session(), t.worker_status(), t.report(), t.started_at(), t.finished_at()),
         (None, None, None, None, None)
     );
+}
+
+#[test]
+fn a_standby_record_keeps_the_previous_attempt_and_drops_the_rest() {
+    let t = read(json!({"status": "standby", "session": "w1", "report": report(), "started_at": 3,
+        "previous_attempt": {"summary": "s"}}));
+    let previous = PreviousAttempt { summary: Some("s".into()), note: None };
+    assert_eq!(t.state(), &TaskState::Standby { previous_attempt: Some(previous) });
+    assert_eq!((t.session(), t.report(), t.started_at()), (None, None, None));
 }
 
 #[test]

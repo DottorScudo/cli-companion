@@ -19,12 +19,13 @@ import type { WorktreeInfo } from "./WorktreeInfo";
  */
 export type TaskView = { 
 /**
- * Dipendenze non `done` (solo per `queued`).
+ * Dipendenze non `done` (solo per `queued` e `standby`): tra queste anche
+ * quelle in stand-by, che non partono finche' l'utente non le rilascia.
  */
 waiting_on: Array<string>, 
 /**
  * I task `failed` da cui il task dipende, direttamente o no (solo per
- * `queued`): non partira' finche' non si risolvono.
+ * `queued` e `standby`): non partira' finche' non si risolvono.
  */
 blocked_by: Array<string>, 
 /**

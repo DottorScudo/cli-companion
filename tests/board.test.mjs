@@ -30,6 +30,7 @@ import {
   isNoGit,
   NO_GIT_HELP,
   isParallel,
+  isWaiting,
   issueLabel,
   matchesQuery,
   mergeBoard,
@@ -52,6 +53,7 @@ import {
   taskRepos,
   toggleStatus,
   updatedLabel,
+  standbyTasks,
   waitingOnLabel,
   workerSubStatus,
 } from "../src/lib/board.ts";
@@ -82,9 +84,23 @@ const task = (extra = {}) => ({
 });
 
 describe("board: stati", () => {
-  it("etichette italiane dei quattro stati e dell'attenzione", () => {
-    assert.deepEqual(STATUSES.map(statusLabel), ["Da fare", "In corso", "Fatto", "Fallito"]);
+  it("etichette italiane dei cinque stati e dell'attenzione", () => {
+    assert.deepEqual(STATUSES.map(statusLabel), ["Da fare", "Stand-by", "In corso", "Fatto", "Fallito"]);
     assert.equal(statusLabel("attention"), "Richiede attenzione");
+  });
+  it("lo stand-by ha un colore suo, distinto da tutti gli altri stati", () => {
+    assert.equal(statusTextClass("standby"), "text-status-standby");
+    assert.equal(statusDotClass("standby"), "bg-status-standby");
+    assert.match(statusBorderClass("standby"), /status-standby/);
+    for (const s of [...STATUSES.filter((x) => x !== "standby"), "attention", "question"]) {
+      assert.notEqual(statusDotClass(s), statusDotClass("standby"), s);
+    }
+  });
+  it("aspettano di partire i task in coda e in stand-by", () => {
+    assert.deepEqual(
+      STATUSES.filter((s) => isWaiting(s)),
+      ["queued", "standby"],
+    );
   });
   it("colori della palette: grigio, ambra, verde, rosso, arancione", () => {
     assert.equal(statusTextClass("queued"), "text-muted-foreground");
@@ -136,6 +152,7 @@ describe("board: selettori", () => {
       task({ id: "f1", status: "failed" }),
       task({ id: "r2", status: "running", attention: true }),
       task({ id: "d-mid", status: "done", finished_at: NOW - 2 * DAY }),
+      task({ id: "s1", status: "standby" }),
     ],
   };
   it("le domande pendenti si contano a parte, senza gonfiare l'attenzione", () => {
@@ -167,6 +184,11 @@ describe("board: selettori", () => {
       failedTasks(board).map((t) => t.id),
       ["f1"],
     );
+    assert.deepEqual(
+      standbyTasks(board).map((t) => t.id),
+      ["s1"],
+      "lo stand-by non e' nella coda che parte",
+    );
   });
   it("fatti: ultimi 7 giorni, dal piu' recente; senza limite tutti", () => {
     assert.equal(DONE_RECENT_DAYS, 7);
@@ -192,12 +214,13 @@ describe("board: selettori", () => {
     assert.deepEqual(taskCounts(board), {
       proposals: 1,
       queued: 2,
+      standby: 1,
       running: 2,
       done: 3,
       failed: 1,
       attention: 1,
       question: 0,
-      total: 8,
+      total: 9,
     });
     assert.equal(attentionCount(board), 1);
     assert.equal(activeCount(board), 2);
@@ -206,13 +229,13 @@ describe("board: selettori", () => {
     assert.equal(taskCounts(null).total, 0);
   });
   it("avanzamento: solo i fatti", () => {
-    assert.deepEqual(progress(board.tasks), { done: 3, total: 8 });
+    assert.deepEqual(progress(board.tasks), { done: 3, total: 9 });
     assert.deepEqual(progress([]), { done: 0, total: 0 });
   });
   it("dipendenze possibili: tutto tranne i fatti", () => {
     assert.deepEqual(
       dependencyCandidates(board).map((t) => t.id),
-      ["q1", "r1", "q2", "f1", "r2"],
+      ["q1", "r1", "q2", "f1", "r2", "s1"],
     );
   });
   it("repository dei task (root come '.')", () => {
@@ -245,8 +268,11 @@ describe("board: azioni", () => {
   it("ogni azione ha un'etichetta italiana", () => {
     assert.deepEqual(ACTION_LABELS, {
       retry: "Riprova",
+      retry_standby: "Riprova in stand-by",
       mark_done: "Segna come fatto",
       stop: "Ferma",
+      release: "Rilascia",
+      standby: "Metti in stand-by",
       delete: "Elimina",
       delete_cascade: "Elimina tutti",
       to_top: "In cima alla coda",
@@ -268,8 +294,9 @@ describe("board: azioni", () => {
 
 describe("board: testi", () => {
   const all = [
-    { id: "a", title: "Schema" },
-    { id: "b", title: "Vista Kanban" },
+    { id: "a", title: "Schema", status: "queued" },
+    { id: "b", title: "Vista Kanban", status: "running" },
+    { id: "h", title: "Migrazione", status: "standby" },
   ];
   it("attende X / attende N task", () => {
     assert.equal(waitingOnLabel({ status: "queued", waiting_on: ["b"] }, all), "attende Vista Kanban");
@@ -277,6 +304,13 @@ describe("board: testi", () => {
     assert.equal(waitingOnLabel({ status: "queued", waiting_on: ["x"] }, all), "attende x");
     assert.equal(waitingOnLabel({ status: "queued", waiting_on: [] }, all), null);
     assert.equal(waitingOnLabel({ status: "running", waiting_on: ["a"] }, all), null);
+  });
+  it("attende un task in stand-by: lo dice, perche' non partira' da solo", () => {
+    assert.equal(waitingOnLabel({ status: "queued", waiting_on: ["h"] }, all), "attende Migrazione, in stand-by");
+    assert.equal(waitingOnLabel({ status: "queued", waiting_on: ["a", "h"] }, all), "attende 2 task, 1 in stand-by");
+    // Anche un task in stand-by dice cosa aspetta.
+    assert.equal(waitingOnLabel({ status: "standby", waiting_on: ["a"] }, all), "attende Schema");
+    assert.equal(blockedByLabel({ status: "standby", blocked_by: ["a"] }, all), "bloccato da Schema");
   });
   it("bloccato da X / bloccato da N task", () => {
     assert.equal(blockedByLabel({ status: "queued", blocked_by: ["b"] }, all), "bloccato da Vista Kanban");
@@ -325,6 +359,7 @@ describe("board: testi", () => {
     const done = task({ status: "done", started_at: NOW - HOUR, finished_at: NOW - HOUR + 9 * MIN });
     assert.equal(formatTaskDuration(done, NOW), "9m");
     assert.equal(formatTaskDuration(task({ status: "queued" }), NOW), "");
+    assert.equal(formatTaskDuration(task({ status: "standby", started_at: NOW - HOUR }), NOW), "");
     assert.equal(formatTaskDuration(task({ status: "failed" }), NOW), "");
   });
   it("aggiornato: tempo relativo in italiano", () => {

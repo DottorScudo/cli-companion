@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { Loader2, XCircle } from "lucide-react";
+import { Loader2, Pause, XCircle } from "lucide-react";
+import { ACTION_LABELS } from "../../lib/board";
 import type { Task } from "../../lib/board";
+import { canDo } from "../../lib/taskActions";
 
 interface PanelFailedCardProps {
   task: Task;
@@ -8,21 +10,24 @@ interface PanelFailedCardProps {
   reason: string;
   /** Titoli dei task in coda che questo fallimento blocca. */
   blocking: string[];
-  /** Riprova: rimette il task in coda. Rigetta con l'errore del comando. */
-  onRetry: (taskId: string) => Promise<void>;
+  /** Riprova: rimette il task in coda (con `standby`, in stand-by). Rigetta con l'errore del comando. */
+  onRetry: (taskId: string, standby?: boolean) => Promise<void>;
   /** Apre il dettaglio del task nel Tasks Manager. */
   onOpen: (taskId: string) => void;
 }
 
-/** Card di un task fallito: motivo su una riga, task bloccati e "Riprova". */
+const BUTTON =
+  "flex h-[26px] flex-shrink-0 items-center gap-1 rounded-md border border-border-strong px-2.5 text-xs transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
+
+/** Card di un task fallito: motivo su una riga, task bloccati, "Riprova" e "Riprova in stand-by". */
 export default function PanelFailedCard({ task, reason, blocking, onRetry, onOpen }: PanelFailedCardProps) {
-  const [retrying, setRetrying] = useState(false);
-  const retry = async () => {
-    setRetrying(true);
+  const [retrying, setRetrying] = useState<"queue" | "standby" | null>(null);
+  const retry = async (standby: boolean) => {
+    setRetrying(standby ? "standby" : "queue");
     try {
-      await onRetry(task.id);
+      await onRetry(task.id, standby);
     } finally {
-      setRetrying(false);
+      setRetrying(null);
     }
   };
   return (
@@ -40,15 +45,30 @@ export default function PanelFailedCard({ task, reason, blocking, onRetry, onOpe
           <span className="truncate text-[11px] text-muted-foreground">Blocca: {blocking.join(", ")}</span>
         )}
       </button>
-      <button
-        type="button"
-        disabled={retrying}
-        onClick={() => void retry()}
-        className="flex h-[26px] flex-shrink-0 items-center gap-1 rounded-md border border-border-strong px-2.5 text-xs transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
-      >
-        {retrying && <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-        Riprova
-      </button>
+      <div className="flex flex-shrink-0 items-center gap-1">
+        <button type="button" disabled={retrying !== null} onClick={() => void retry(false)} className={BUTTON}>
+          {retrying === "queue" && (
+            <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          )}
+          {ACTION_LABELS.retry}
+        </button>
+        {canDo(task, "retry_standby") && (
+          <button
+            type="button"
+            disabled={retrying !== null}
+            title={`${ACTION_LABELS.retry_standby}: torna da fare ma non parte finché non lo rilasci`}
+            aria-label={`${ACTION_LABELS.retry_standby}: ${task.title}`}
+            onClick={() => void retry(true)}
+            className={`${BUTTON} px-1.5 text-status-standby`}
+          >
+            {retrying === "standby" ? (
+              <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            ) : (
+              <Pause className="h-3 w-3" aria-hidden="true" />
+            )}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

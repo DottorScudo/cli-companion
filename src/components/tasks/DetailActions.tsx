@@ -3,7 +3,9 @@ import {
   ArrowUpToLine,
   CheckCheck,
   ExternalLink,
+  Pause,
   Pencil,
+  Play,
   RotateCw,
   SquareTerminal,
   Trash2,
@@ -108,9 +110,32 @@ export default function DetailActions({
 
   return (
     <div className="flex flex-wrap gap-1.5">
+      {canDo(task, "release") && (
+        <Button
+          type="button"
+          disabled={busy}
+          title="Torna in coda, in fondo: parte quando tocca a lui"
+          onClick={() => onAction("release")}
+          className={btn}
+        >
+          <Play /> {ACTION_LABELS.release}
+        </Button>
+      )}
       {canDo(task, "retry") && (
         <Button type="button" disabled={busy} onClick={() => onAction("retry")} className={btn}>
           <RotateCw /> {ACTION_LABELS.retry}
+        </Button>
+      )}
+      {canDo(task, "retry_standby") && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy}
+          title="Torna da fare ma non parte finché non lo rilasci"
+          onClick={() => onAction("retry_standby")}
+          className={ghost}
+        >
+          <Pause /> {ACTION_LABELS.retry_standby}
         </Button>
       )}
       {canDo(task, "mark_done") && (
@@ -130,6 +155,18 @@ export default function DetailActions({
         </Button>
       )}
       {canDo(task, "to_top") && <ToTopButton task={task} board={board} busy={busy} onAction={onAction} />}
+      {canDo(task, "standby") && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy}
+          title="Resta da fare ma non parte finché non lo rilasci"
+          onClick={() => onAction("standby")}
+          className={ghost}
+        >
+          <Pause /> {ACTION_LABELS.standby}
+        </Button>
+      )}
       {showTerminal && (
         <Button
           type="button"

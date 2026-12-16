@@ -20,7 +20,7 @@ const NULL_BOT: &str = "`bot` cannot be null: a task always keeps a bot, give th
 const MODEL_MAX: usize = 128;
 
 const DESCRIPTION: &str = "Ask the user to change the title, the specification, the dependencies, the model or the \
-    bot of a task that is queued or failed. It NEVER changes anything: it posts a request card in this thread that \
+    bot of a task that is queued, standby or failed. It NEVER changes anything: it posts a request card in this thread that \
     shows what changes (before and after) and the change is applied only if the user clicks Confirm. The request \
     expires after 30 minutes. You will be woken up with the outcome (confirmed, cancelled, expired or no longer \
     valid): until then do not say that the task was changed. Pass only the fields to change; the new value replaces \

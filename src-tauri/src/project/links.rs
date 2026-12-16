@@ -25,9 +25,9 @@ pub struct LinkedTask {
 }
 
 impl LinkedTask {
-    /// In coda o in corso: non ancora concluso (`done` o `failed`).
+    /// In coda, in stand-by o in corso: non ancora concluso (`done` o `failed`).
     fn is_open(&self) -> bool {
-        matches!(self.status, TaskStatus::Queued | TaskStatus::Running)
+        self.status.is_waiting() || self.status == TaskStatus::Running
     }
 }
 

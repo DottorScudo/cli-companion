@@ -30,7 +30,7 @@ fn finished(report: Option<TaskReport>) -> Finished {
     Finished { started_at: Some(20), finished_at: 30, report }
 }
 
-/// Le sei forme che uno stato puo' avere, con il tentativo 1 (la coda: 0).
+/// Le sette forme che uno stato puo' avere, con il tentativo 1 (coda e stand-by: 0).
 fn states() -> Vec<(&'static str, Task)> {
     let at = |attempts: u32, note: Option<&str>, state: TaskState| {
         let mut t = task();
@@ -42,6 +42,7 @@ fn states() -> Vec<(&'static str, Task)> {
     let ended = FailCause::SessionEnded { session: W1.into() };
     vec![
         ("queued", at(0, None, TaskState::Queued { previous_attempt: Some(prev("before")) })),
+        ("standby", at(0, None, TaskState::Standby { previous_attempt: Some(prev("before")) })),
         ("preparing", at(1, None, run(RunPhase::Preparing { step: Some("setup".into()), heartbeat: 25 }))),
         ("live", at(1, None, run(RunPhase::Live { session: W1.into(), worker: WorkerActivity::Running }))),
         ("done", at(1, None, TaskState::Done(finished(Some(report("delivered")))))),
@@ -86,7 +87,10 @@ fn table() -> Vec<(&'static str, TaskEvent, &'static [&'static str])> {
         ("finish", finish(None), &["preparing", "live"]),
         ("finish for the session", finish(Some(W1)), &["live"]),
         ("requeue", TaskEvent::Requeue { note: "n".into() }, &["preparing", "live"]),
-        ("retry", TaskEvent::Retry, failed),
+        ("retry", TaskEvent::Retry { standby: false }, failed),
+        ("retry on standby", TaskEvent::Retry { standby: true }, failed),
+        ("hold", TaskEvent::Hold, &["queued"]),
+        ("release", TaskEvent::Release, &["standby"]),
         ("mark done", TaskEvent::MarkDone, failed),
         ("reopen", TaskEvent::Reopen { session: W1.into(), attempt: 1, note: "r".into() }, &["failed_ended"]),
     ]
@@ -103,19 +107,19 @@ fn every_event_is_allowed_only_in_its_states_and_a_rejection_changes_nothing() {
                 assert_ne!(t, task, "{event_name} in {state_name}: nothing changed");
                 continue;
             }
-            let expected = match event {
-                TaskEvent::Retry => LifecycleError::NotAllowed {
-                    task: "a".into(),
-                    status: task.status(),
-                    op: Op::Action(TaskAction::Retry),
-                },
-                TaskEvent::MarkDone => LifecycleError::NotAllowed {
-                    task: "a".into(),
-                    status: task.status(),
-                    op: Op::Action(TaskAction::MarkDone),
-                },
-                _ => LifecycleError::Stale,
+            let action = match event {
+                TaskEvent::Retry { standby: false } => Some(TaskAction::Retry),
+                TaskEvent::Retry { standby: true } => Some(TaskAction::RetryStandby),
+                TaskEvent::MarkDone => Some(TaskAction::MarkDone),
+                TaskEvent::Hold => Some(TaskAction::Standby),
+                TaskEvent::Release => Some(TaskAction::Release),
+                _ => None,
             };
+            let expected = action.map_or(LifecycleError::Stale, |a| LifecycleError::NotAllowed {
+                task: "a".into(),
+                status: task.status(),
+                op: Op::Action(a),
+            });
             assert_eq!(result, Err(expected), "{event_name} in {state_name}");
             assert_eq!(t, task, "{event_name} in {state_name}: rejected but changed");
         }
@@ -253,7 +257,7 @@ fn requeue_returns_to_the_queue_keeping_only_the_previous_attempt() {
 fn retry_requeues_with_the_outcome_of_the_attempt() {
     let mut t = state_named("failed_ended");
     t.set_last_report(Some("partial"));
-    t.apply(TaskEvent::Retry, 41).unwrap();
+    t.apply(TaskEvent::Retry { standby: false }, 41).unwrap();
     let expected = PreviousAttempt { summary: Some("partial".into()), note: Some("ended".into()) };
     assert_eq!(t.state(), &TaskState::Queued { previous_attempt: Some(expected) });
     assert_eq!((t.note(), t.last_report(), t.updated_at, t.attempts()), (None, None, 41, 1));
@@ -261,8 +265,32 @@ fn retry_requeues_with_the_outcome_of_the_attempt() {
     // Senza report ne' nota non c'e' niente da ricordare.
     let mut t = state_named("failed_other");
     t.set_note(None);
-    t.apply(TaskEvent::Retry, 42).unwrap();
+    t.apply(TaskEvent::Retry { standby: false }, 42).unwrap();
     assert_eq!(t.state(), &TaskState::Queued { previous_attempt: None });
+}
+
+#[test]
+fn retry_on_standby_keeps_the_outcome_but_holds_the_task() {
+    let mut t = state_named("failed_ended");
+    t.set_last_report(Some("partial"));
+    t.apply(TaskEvent::Retry { standby: true }, 41).unwrap();
+    let expected = PreviousAttempt { summary: Some("partial".into()), note: Some("ended".into()) };
+    assert_eq!(t.state(), &TaskState::Standby { previous_attempt: Some(expected.clone()) });
+    assert_eq!((t.status(), t.note(), t.last_report(), t.updated_at), (TaskStatus::Standby, None, None, 41));
+    assert_eq!(t.previous_attempt(), Some(&expected));
+}
+
+#[test]
+fn hold_and_release_move_between_queue_and_standby_keeping_the_previous_attempt() {
+    let mut t = state_named("queued");
+    t.apply(TaskEvent::Hold, 50).unwrap();
+    assert_eq!(t.state(), &TaskState::Standby { previous_attempt: Some(prev("before")) });
+    assert_eq!((t.updated_at, t.attempts(), t.started_at()), (50, 0, None));
+    // Un task in stand-by non parte: lo scheduler lo salta, e l'evento e' rifiutato.
+    assert_eq!(t.clone().apply(TaskEvent::Start, 51), Err(LifecycleError::Stale));
+    t.apply(TaskEvent::Release, 52).unwrap();
+    assert_eq!(t.state(), &TaskState::Queued { previous_attempt: Some(prev("before")) });
+    assert_eq!(t.updated_at, 52);
 }
 
 #[test]
@@ -296,7 +324,7 @@ fn reopen_needs_the_same_session_attempt_and_a_session_end() {
     // Un fallimento per un'altra causa, o gia' ripreso da un retry, non si riapre.
     assert_eq!(state_named("failed_other").apply(reopen(W1, 1), 44), Err(LifecycleError::Stale));
     let mut retried = state_named("failed_ended");
-    retried.apply(TaskEvent::Retry, 44).unwrap();
+    retried.apply(TaskEvent::Retry { standby: false }, 44).unwrap();
     assert_eq!(retried.apply(reopen(W1, 1), 45), Err(LifecycleError::Stale));
     // Senza un inizio noto riparte da adesso.
     let mut t = state_named("failed_ended");
@@ -354,7 +382,7 @@ fn every_failure_records_its_reason_and_retry_clears_it() {
         let outcome = Outcome::Failed(Failure { cause: FailCause::Other, reason });
         t.apply(TaskEvent::Finish { session: None, outcome, report: None, note: None }, 50).unwrap();
         assert_eq!(t.fail_reason(), Some(reason));
-        t.apply(TaskEvent::Retry, 51).unwrap();
+        t.apply(TaskEvent::Retry { standby: false }, 51).unwrap();
         assert_eq!(t.fail_reason(), None, "{reason:?}: Riprova azzera il motivo");
     }
 }

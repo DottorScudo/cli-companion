@@ -20,9 +20,40 @@ fn temp_dir(name: &str) -> PathBuf {
 }
 
 #[test]
-fn the_current_schema_version_is_four() {
-    assert_eq!(board_store("ws-1.json".into()).schema_version(), 4);
-    assert_eq!(BOARD_FORMAT.schema_version(), 4);
+fn the_current_schema_version_is_five() {
+    assert_eq!(board_store("ws-1.json".into()).schema_version(), 5);
+    assert_eq!(BOARD_FORMAT.schema_version(), 5);
+}
+
+// --- stand-by (versione 5) ---
+
+#[test]
+fn a_v4_board_migrates_unchanged_and_is_saved_as_v5() {
+    let data = json!({"workspace_id": "ws-1", "tasks": [{"id": "a", "title": "A", "task": "t", "status": "queued"}]});
+    let raw = json!({"schema_version": 4, "data": data}).to_string();
+    let dir = temp_dir("v4");
+    std::fs::write(dir.join("ws-1.json"), &raw).unwrap();
+    let store = board_store("ws-1.json".into());
+    let loaded = store.load(&dir);
+    assert!(loaded.warning.is_none());
+    assert_eq!(loaded.value.task("a").unwrap().status(), TaskStatus::Queued);
+    store.save(&dir, &loaded.value).unwrap();
+    let on_disk: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("ws-1.json")).unwrap()).unwrap();
+    assert_eq!(on_disk["schema_version"], 5);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_standby_task_is_saved_and_reloaded() {
+    let raw = json!({"schema_version": 5, "data": {"workspace_id": "w", "tasks": [
+        {"id": "a", "title": "A", "task": "t", "status": "standby", "previous_attempt": {"note": "n"}}
+    ]}})
+    .to_string();
+    let b = Board::from_json(&raw, NOW).unwrap();
+    let a = b.task("a").unwrap();
+    assert_eq!((a.status(), a.previous_attempt().and_then(|p| p.note.as_deref())), (TaskStatus::Standby, Some("n")));
+    let saved = serde_json::to_value(&b).unwrap();
+    assert_eq!(saved["tasks"][0]["status"], "standby");
 }
 
 // --- il file reale di oggi (versione 0) ---
@@ -114,7 +145,7 @@ fn a_real_file_is_saved_inside_the_current_envelope_and_reloads_identically() {
     store.save(&dir, &board).unwrap();
     let saved = std::fs::read_to_string(dir.join("ws-1.json")).unwrap();
     let on_disk: Value = serde_json::from_str(&saved).unwrap();
-    assert_eq!(on_disk["schema_version"], 4);
+    assert_eq!(on_disk["schema_version"], 5);
     assert_eq!(on_disk["data"], serde_json::to_value(&board).unwrap());
     // La forma salvata si rilegge uguale, dal file e dal testo.
     let loaded = store.load(&dir);
@@ -173,7 +204,7 @@ fn a_v011_file_saved_in_the_envelope_has_no_removed_fields_and_is_stable() {
     store.save(&dir, &board).unwrap();
     let saved = std::fs::read_to_string(dir.join("ws-1.json")).unwrap();
     let on_disk: Value = serde_json::from_str(&saved).unwrap();
-    assert_eq!(on_disk["schema_version"], 4);
+    assert_eq!(on_disk["schema_version"], 5);
     for gone in [
         "owner",
         "requests",

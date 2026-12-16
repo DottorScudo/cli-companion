@@ -911,7 +911,7 @@ Il contratto con il frontend e con i tool MCP è [BOARD.MD](BOARD.MD). File:
 
 | File | Contenuto |
 |---|---|
-| `model.rs` | `Board`, `Task`, `Proposal`, `TaskStatus` (`queued|running|done|failed`), `WorktreeInfo`, costanti (limiti, note standard) |
+| `model.rs` | `Board`, `Task`, `Proposal`, `TaskStatus` (`queued|standby|running|done|failed`), `WorktreeInfo`, costanti (limiti, note standard) |
 | `state.rs` | `TaskState`: `Queued`, `Running(Run)` con fase `Preparing` (l'app prepara worktree e setup, nessun worker) o `Live` (il tab del worker e la sua attività), `Done(Finished)`, `Failed { finished, cause }` |
 | `lifecycle.rs`, `lifecycle/` | **l'unico posto che scrive lo stato del task**: `TaskEvent` applicato con `Task::apply`; `actions.rs` ha la tabella `permits(stato, operazione)` e `TaskAction`; `ops.rs` i metodi di `Board` (ferma, riprova, segna come fatto, archiviazione del workspace) |
 | `queue.rs`, `cascade.rs` | specifiche, proposte (accetta/scarta), modifica, riordino, eliminazione anche a cascata (indice delle dipendenze inverse) |
@@ -927,7 +927,7 @@ Il contratto con il frontend e con i tool MCP è [BOARD.MD](BOARD.MD). File:
 | `persist.rs`, `legacy.rs`, `legacy_settings.rs`, `legacy_goals.rs` (passi 2→3 e 3→4), `recovery.rs`, `archive.rs` | formato su disco (busta, migrazioni, righe degli archivi), migrazioni dei file (v0.11, impostazioni per agente), recupero dopo un riavvio, selezione dei task da archiviare |
 
 - **Scheduler.** `schedule` non fa nulla con la coda in pausa o con il gate chiuso (workspace archiviato, oppure con
-  fasce attive e fuori fascia); sceglie i `queued` con tutte le dipendenze `done`, nell'ordine dell'array. In modalità
+  fasce attive e fuori fascia); sceglie i `queued` con tutte le dipendenze `done`, nell'ordine dell'array (mai uno `standby`, che aspetta il rilascio dell'utente). In modalità
   parallela (`pr`/`local_merge` con `parallel`) fino a `max_parallel` running, altrimenti uno per repository, comunque
   entro `max_parallel` (un task `plan`, nel suo worktree, non occupa il repository). Salta anche i task il cui agente è nel `AgentGate` del contesto (non pronto nel target del
   workspace): restano `queued` e non occupano slot (vedi “Integrazioni: stato, risolutore e prontezza”).
@@ -965,7 +965,8 @@ dati, consegna, scheduler, tool, UI): [BOARD.MD](BOARD.MD). Struttura a strati, 
 - `boards.rs`: parte del `Registry` che tiene le board (proposte, modifiche dei task, scheduler).
   `boards/lifecycle.rs`: avvio dei task, guardiano degli avvii, archiviazione del workspace e pulizia
   nel `Registry`. `boards/commands.rs`: logica dei comandi Tauri della UI. `boards/session.rs`: tool
-  MCP delle sessioni (Intake, revisore e pianificatore).
+  MCP delle sessioni (Intake, revisore e pianificatore). `boards/task_actions.rs`: azioni dell'utente su un task
+  (riprova, stand-by, rilascio, segna come fatto, riordino, stop).
 - `worktrees.rs`: tipi e helper condivisi di git (percorsi, `git`, verifica dei repository) e file
   della board.
   `worktrees/start.rs`: avvio di un task (base, `git fetch`, worktree, setup, spawn); `start/setup.rs`: hook del worktree appena creato.
@@ -1083,7 +1084,7 @@ istruzioni, ambiente e passi di consegna in `board/texts.rs`, `board/prompts/wor
 `board/prompts/engineering_standard.md`, descrizioni dei tool MCP, errori delle RPC). UI e commenti restano in italiano.
 
 ```text
-Intake: propose_tasks --RPC--> board.proposals --board-update--> UI: Accetta --> coda (queued)
+Intake: propose_tasks --RPC--> board.proposals --board-update--> UI: Accetta --> coda (queued; Accetta in stand-by --> standby)
 scheduler (dopo ogni modifica) --> running --> thread: base, worktree, setup --> emit automation-spawn
 W: claude "<bootstrap>" --> get_task --> lavora, consegna (commit/push/PR/merge) --> complete_task
                                                           dopo 1,5 s: automation-close; chiuso il tab: pulizia
@@ -1626,7 +1627,7 @@ src/
   scrollback e non vengono ripristinati.
 - **Tasks Manager** (`components/tasks/`, `lib/board.ts`, `lib/boardLayout.ts`, `hooks/useBoards.ts`, `stores/boards.ts`):
   `lib/board.ts` (zero-dep, testato) ha i tipi del contratto (`BoardView`, `Task`, `Proposal`,
-  `Delivery`), i quattro stati (+ "Richiede attenzione" e "In attesa di risposta", per un task con una domanda
+  `Delivery`), i cinque stati (+ "Richiede attenzione" e "In attesa di risposta", per un task con una domanda
   pendente: stato `question` di `displayStatus`, distinto dall'attenzione) con etichette e colori, selettori, ricerca/filtri,
   formati di durata e consegna, `mergeBoard` per `rev`. `useBoardsSync` (montato da `App`) carica `board_get`
   e ascolta `board-update`, `useTaskNotify` ascolta `task-notify` (notifica di sistema); i componenti chiamano `api` e

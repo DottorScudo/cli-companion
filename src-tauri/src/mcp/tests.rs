@@ -371,7 +371,7 @@ fn schemas_match_the_rust_validation() {
     assert_eq!(keys(&by("list_tasks")["inputSchema"]["properties"]), ["status"]);
     assert_eq!(
         by("list_tasks")["inputSchema"]["properties"]["status"]["items"]["enum"],
-        json!(["queued", "running", "done", "failed"])
+        json!(["queued", "standby", "running", "done", "failed"])
     );
     assert_eq!(by("delete_task")["inputSchema"]["required"], json!(["id"]));
     assert_eq!(by("get_task_details")["inputSchema"]["required"], json!(["id"]));

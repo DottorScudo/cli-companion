@@ -49,7 +49,7 @@ pub const NOT_A_WORKSPACE_THREAD: &str =
     "Action requests work only in a thread of a workspace channel, for the tasks of that thread.";
 const CARD_NOT_POSTED: &str = "The request could not be posted.";
 const NO_CHANGES: &str = "An update request needs the fields to change.";
-const NOT_EDITABLE: &str = "and cannot be edited now: only queued or failed tasks can be changed.";
+const NOT_EDITABLE: &str = "and cannot be edited now: only queued, standby or failed tasks can be changed.";
 
 /// Il nome dell'azione sul filo, come nei tool e negli esiti per il modello.
 pub fn action_code(action: RequestedAction) -> &'static str {

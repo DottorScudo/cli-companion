@@ -19,7 +19,7 @@ interface NeedsYouSectionProps {
   agents: TaskAgents;
   onBoard: (board: BoardView) => void;
   /** Riprova un task fallito. Rigetta con l'errore del comando. */
-  onRetry: (taskId: string) => Promise<void>;
+  onRetry: (taskId: string, standby?: boolean) => Promise<void>;
   onOpenManager: (taskId?: string) => void;
   onFocusTab: (tabId: string) => void;
   /** Nome e immagine del bot di un tab (se la funzione e' attiva). */

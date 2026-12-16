@@ -10,6 +10,8 @@ import {
   dragIntent,
   defaultPrefs,
   isTypingTarget,
+  STANDBY_SUBTITLE,
+  kanbanColumnOf,
   kanbanColumns,
   kanbanMeta,
   listRows,
@@ -89,6 +91,15 @@ describe("kanban", () => {
       ["f2", "f1"],
     );
   });
+  it("lo stand-by sta in Da fare, dopo la coda che parte", () => {
+    const withStandby = [task("s1", { status: "standby" }), ...tasks];
+    assert.deepEqual(
+      kanbanColumns(withStandby, "", NOW).queued.map((t) => t.id),
+      ["q1", "q2", "s1"],
+    );
+    assert.equal(kanbanColumnOf("standby"), "queued");
+    assert.equal(kanbanColumnOf("failed"), "failed");
+  });
   it("la ricerca filtra le card", () => {
     const c = kanbanColumns(tasks, "importa", NOW);
     assert.deepEqual(
@@ -130,6 +141,7 @@ describe("kanban", () => {
   it("meta: modello, tempo o esito", () => {
     assert.deepEqual(kanbanMeta(task("a", { model: "opus" }), NOW), ["opus"]);
     assert.deepEqual(kanbanMeta(task("a", { attempts: 1 }), NOW), ["tentativo 2"]);
+    assert.deepEqual(kanbanMeta(task("a", { status: "standby", attempts: 1 }), NOW), ["tentativo 2"]);
     assert.deepEqual(
       kanbanMeta(task("a", { status: "running", model: "sonnet", started_at: NOW - 12 * 60_000 }), NOW),
       ["sonnet", "12m"],
@@ -181,24 +193,28 @@ describe("lista", () => {
   it("conteggi: seguono ricerca e repo, non gli stati", () => {
     assert.deepEqual(statusCounts(tasks, { query: "", repos: [], agents: [] }), {
       queued: 1,
+      standby: 0,
       running: 1,
       done: 1,
       failed: 1,
     });
     assert.deepEqual(statusCounts(tasks, { query: "alfa", repos: [], agents: [] }), {
       queued: 0,
+      standby: 0,
       running: 1,
       done: 0,
       failed: 0,
     });
     assert.deepEqual(statusCounts(tasks, { query: "", repos: ["api"], agents: [] }), {
       queued: 1,
+      standby: 0,
       running: 0,
       done: 0,
       failed: 0,
     });
     assert.deepEqual(statusCounts(tasks, { query: "", repos: [], agents: ["nessuno"] }), {
       queued: 0,
+      standby: 0,
       running: 0,
       done: 0,
       failed: 0,
@@ -232,6 +248,18 @@ describe("lista", () => {
       listSubtitle(task("f", { status: "failed", note: "stopped by the user" }), all, pos),
       "stopped by the user",
     );
+  });
+  it("sottotitolo in stand-by: cosa aspetta, altrimenti che parte al rilascio; niente posizione in coda", () => {
+    const all = [task("x"), task("s", { status: "standby" }), task("w", { waiting_on: ["s"] })];
+    const pos = queuePositions(all);
+    assert.equal(pos.has("s"), false);
+    assert.equal(listSubtitle(all[1], all, pos), STANDBY_SUBTITLE);
+    assert.equal(listSubtitle({ ...all[1], waiting_on: ["x"] }, all, pos), "attende Task x");
+    assert.equal(listSubtitle(all[2], all, pos), "attende Task s, in stand-by");
+  });
+  it("conteggi: lo stand-by ha il suo chip", () => {
+    const counts = statusCounts([task("s", { status: "standby" }), task("q")], { query: "", repos: [], agents: [] });
+    assert.deepEqual(counts, { queued: 1, standby: 1, running: 0, done: 0, failed: 0 });
   });
 });
 

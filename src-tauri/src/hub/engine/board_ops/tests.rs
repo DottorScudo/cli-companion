@@ -62,7 +62,7 @@ impl FakeWriter {
 impl BoardWriter for FakeWriter {
     fn act_on_task(&self, workspace: &str, task_id: &str, action: TaskAction) -> Result<BoardView, String> {
         self.write(format!("{workspace} {task_id} {action:?}"), |b| match action {
-            TaskAction::Retry => b.retry_task(task_id, 1),
+            TaskAction::Retry => b.retry_task(task_id, false, 1),
             TaskAction::ToTop => b.task_to_top(task_id, 1),
             other => panic!("azione non attesa: {other:?}"),
         })

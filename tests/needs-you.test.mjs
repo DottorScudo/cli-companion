@@ -67,3 +67,17 @@ describe("needsYou: proposte di progetto", () => {
     assert.notEqual(needsYouKey(item), needsYouKey({ kind: "proposal", proposal: { id: "p1" } }));
   });
 });
+
+describe("needsYou: task falliti", () => {
+  it("un fallito elenca chi blocca, anche i task in stand-by", () => {
+    const tasks = [
+      { id: "f", status: "failed", blocked_by: [], title: "F", note: null, fail_reason: null },
+      { id: "q", status: "queued", blocked_by: ["f"], title: "In coda" },
+      { id: "s", status: "standby", blocked_by: ["f"], title: "Trattenuto" },
+      { id: "d", status: "done", blocked_by: ["f"], title: "Fatto" },
+    ];
+    const [item] = needsYou({ tasks, proposals: [], settings_proposals: [] });
+    assert.equal(item.kind, "failed");
+    assert.deepEqual(item.blocking, ["In coda", "Trattenuto"]);
+  });
+});

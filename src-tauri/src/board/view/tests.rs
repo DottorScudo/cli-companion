@@ -7,7 +7,7 @@ use crate::board::{
     TaskState, WorkerActivity,
 };
 use serde_json::json;
-use TaskAction::{Delete, DeleteCascade, MarkDone, Retry, Stop, ToTop};
+use TaskAction::{Delete, DeleteCascade, MarkDone, Release, Retry, RetryStandby, Standby, Stop, ToTop};
 
 /// Board con i task `(id, dipendenze, stato)` nell'ordine dato.
 fn board(tasks: &[(&str, &[&str], TaskStatus)]) -> Board {
@@ -35,10 +35,11 @@ use TaskStatus::{Done, Failed, Queued, Running};
 
 #[test]
 fn a_task_without_dependents_gets_the_actions_of_its_status() {
-    let expected: [(TaskStatus, &[TaskAction], bool); 4] = [
-        (Queued, &[Delete, ToTop], true),
+    let expected: [(TaskStatus, &[TaskAction], bool); 5] = [
+        (Queued, &[Standby, Delete, ToTop], true),
+        (TaskStatus::Standby, &[Release, Delete], true),
         (Running, &[Stop], false),
-        (Failed, &[Retry, MarkDone, Delete], true),
+        (Failed, &[Retry, RetryStandby, MarkDone, Delete], true),
         (Done, &[], false),
     ];
     for (status, actions, can_edit) in expected {
@@ -52,7 +53,7 @@ fn a_task_without_dependents_gets_the_actions_of_its_status() {
 
 #[test]
 fn delete_gives_way_to_the_cascade_when_open_tasks_depend_on_the_task() {
-    for status in [Queued, Failed] {
+    for status in [Queued, TaskStatus::Standby, Failed] {
         let b = board(&[("a", &[], status), ("b", &["a"], Queued), ("c", &["b"], Queued), ("d", &["a"], Done)]);
         let v = view(&b, "a");
         assert!(!v.allowed_actions.contains(&Delete), "{status:?}: b la aspetta");
@@ -64,14 +65,14 @@ fn delete_gives_way_to_the_cascade_when_open_tasks_depend_on_the_task() {
     // I dipendenti a loro volta si possono togliere da soli.
     let b = board(&[("a", &[], Queued), ("b", &["a"], Queued), ("c", &["b"], Queued)]);
     assert_eq!(view(&b, "b").cascade.dependents, ["c"]);
-    assert_eq!(view(&b, "c").allowed_actions, [Delete, ToTop]);
+    assert_eq!(view(&b, "c").allowed_actions, [Standby, Delete, ToTop]);
 }
 
 #[test]
 fn a_done_dependent_does_not_block_delete() {
     let b = board(&[("a", &[], Failed), ("d", &["a"], Done)]);
     let v = view(&b, "a");
-    assert_eq!(v.allowed_actions, [Retry, MarkDone, Delete]);
+    assert_eq!(v.allowed_actions, [Retry, RetryStandby, MarkDone, Delete]);
     assert_eq!(v.cascade, CascadeDelete::default());
 }
 
@@ -79,7 +80,7 @@ fn a_done_dependent_does_not_block_delete() {
 fn a_running_dependent_forbids_both_deletes_and_is_listed() {
     let b = board(&[("a", &[], Failed), ("b", &["a"], Running), ("c", &["b"], Queued)]);
     let v = view(&b, "a");
-    assert_eq!(v.allowed_actions, [Retry, MarkDone]);
+    assert_eq!(v.allowed_actions, [Retry, RetryStandby, MarkDone]);
     assert_eq!(v.cascade.dependents, ["b", "c"]);
     assert_eq!(v.cascade.running, ["b"]);
     // La vista dice la verita': la cascata si rifiuterebbe davvero.
@@ -112,6 +113,8 @@ fn the_view_agrees_with_the_operations_it_advertises() {
         ("a", &[], Failed),
         ("b", &["a"], Queued),
         ("q", &[], Queued),
+        ("s", &[], TaskStatus::Standby),
+        ("w", &["s"], Queued),
         ("r", &[], Running),
         ("f", &[], Failed),
         ("d", &[], Done),
@@ -121,7 +124,10 @@ fn the_view_agrees_with_the_operations_it_advertises() {
         let attempt = |action: TaskAction| {
             let mut copy = b.clone();
             match action {
-                Retry => copy.retry_task(id, 2),
+                Retry => copy.retry_task(id, false, 2),
+                RetryStandby => copy.retry_task(id, true, 2),
+                Standby => copy.hold_task(id, 2),
+                Release => copy.release_task(id, 2),
                 MarkDone => copy.mark_done(id, 2),
                 Stop => copy.check_stop(id),
                 Delete => copy.delete_task(id, 2).map(|_| ()),
@@ -148,7 +154,7 @@ fn the_view_agrees_with_the_operations_it_advertises() {
 fn the_new_fields_have_stable_names_after_the_old_ones() {
     let b = board(&[("a", &[], Failed), ("b", &["a"], Queued)]);
     let v = serde_json::to_value(view(&b, "a")).unwrap();
-    assert_eq!(v["allowed_actions"], json!(["retry", "mark_done", "delete_cascade"]));
+    assert_eq!(v["allowed_actions"], json!(["retry", "retry_standby", "mark_done", "delete_cascade"]));
     assert_eq!(v["can_edit"], true);
     assert_eq!(v["can_reorder"], false);
     assert_eq!(v["cascade"], json!({"dependents": ["b"], "running": []}));

@@ -45,7 +45,10 @@ fn only_a_task_that_can_be_edited_gets_a_request() {
     let t = linked_thread(vec![]);
     for id in ["r-1", "d-1"] {
         let e = open_update(&t, id, &json!({ "title": "x" })).unwrap_err();
-        assert!(e.ends_with("and cannot be edited now: only queued or failed tasks can be changed."), "{id}: {e}");
+        assert!(
+            e.ends_with("and cannot be edited now: only queued, standby or failed tasks can be changed."),
+            "{id}: {e}"
+        );
     }
 }
 

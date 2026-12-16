@@ -8,7 +8,7 @@
 use crate::agents::{registry, tier_models, PermissionMode, TierModels};
 use crate::automation::settings::REASON_MAX;
 use crate::automation::{Gates, Method, Role};
-use crate::board::{MAX_TASKS_PER_BOARD, OPTIONS_MAX, OPTION_MAX, QUESTION_MAX};
+use crate::board::{TaskStatus, MAX_TASKS_PER_BOARD, OPTIONS_MAX, OPTION_MAX, QUESTION_MAX};
 use crate::workspaces::{
     DeliveryMode, MergeMethod, MAX_COMMAND_LEN, MAX_E2E_TIMEOUT_MIN, MAX_LAUNCH_NAME_LEN, MAX_PATCH_AGENTS,
     MAX_PATCH_LAUNCHES, MAX_PATCH_REPOS, MAX_REPO_COMMANDS, MAX_REPO_COMMAND_LEN, MAX_REPO_PATH_LEN, MAX_RULES_LEN,
@@ -140,7 +140,7 @@ fn propose_tasks_tool() -> Value {
 fn reviewer_propose_tasks_tool() -> Value {
     propose_tasks_schema(
         "Queue the fix tasks and the new review. No approval: after all-or-nothing validation they are accepted at \
-         once, at the HEAD of the queue; queued tasks depending on the reviewed work wait for the new review. \
+         once, at the HEAD of the queue; queued or standby tasks depending on the reviewed work wait for the new review. \
          Returns {status: \"accepted\", tasks, waiting}.",
         true,
     )
@@ -177,7 +177,7 @@ fn propose_tasks_schema(description: &str, with_blocks: bool) -> Value {
             "type": "array",
             "items": { "type": "string" },
             "maxItems": MAX_TASKS_PER_BOARD,
-            "description": "Other queued tasks to hold until the new review is done (same code, or they assume \
+            "description": "Other queued or standby tasks to hold until the new review is done (same code, or they assume \
                             the reviewed result works)."
         });
     }
@@ -209,7 +209,7 @@ fn list_tasks_tool() -> Value {
         "List the task queue: counts per status, pending proposals and one \
          compact row per task (id, title, status, kind unless work, verdict for reviews, attention, waiting_on, summary, note, fail_reason, blocked_by). \
          fail_reason: worker_failed|worker_exited|stopped|interrupted|start_failed. \
-         blocked_by: failed tasks it depends on.",
+         blocked_by: failed dependencies.",
     )
 }
 
@@ -225,7 +225,7 @@ fn queue_tool(description: &str) -> Value {
         json!({
             "status": {
                 "type": "array",
-                "items": { "type": "string", "enum": ["queued", "running", "done", "failed"] },
+                "items": { "type": "string", "enum": TaskStatus::ALL.map(TaskStatus::as_str) },
                 "description": "Only tasks in these statuses (default: all)."
             }
         }),
@@ -243,7 +243,7 @@ fn proposal_tool(name: &str, description: &str) -> Value {
 fn update_proposal_tool() -> Value {
     tool(
         "update_proposal",
-        "Replace the tasks of a pending proposal (same fields and validation as propose_tasks). All-or-nothing;          accepting stays the user's.",
+        "Replace the tasks of a pending proposal (same fields and validation as propose_tasks). All-or-nothing; accepting stays the user's.",
         json!({
             "id": { "type": "string", "description": "Proposal id." },
             "tasks": {
@@ -267,14 +267,14 @@ pub fn session_tools() -> Vec<Value> {
         get_task_details_tool(),
         tool(
             "update_task",
-            "Change a queued or failed task: omitted fields stay, null clears repo, agent, model and bot (a new bot re-applies its settings). repo is fixed once \
+            "Change a queued, standby or failed task: omitted fields stay, null clears repo, agent, model and bot (a new bot re-applies its settings). repo is fixed once \
              the task has a worktree. Returns the task without its text.",
             update,
             &["id"],
         ),
         tool(
             "delete_task",
-            "Delete a queued or failed task that no unfinished task depends on.",
+            "Delete a queued, standby or failed task that no unfinished task depends on.",
             json!({ "id": { "type": "string", "description": "Id of the task." } }),
             &["id"],
         ),
@@ -664,7 +664,8 @@ pub fn instructions(role: Option<Role>, workspace: Option<&str>, gates: Gates) -
             let mut text = "cli-companion: you may propose tasks for this workspace's queue with propose_tasks. The user \
                 accepts or discards them in the app and automated workers deliver them on their own. Never wait for workers \
                 or for the decision (no sleep, polling or repeated calls): end your turn. list_tasks, get_task_details, \
-                update_task and delete_task inspect and fix the queue; get_proposal, update_proposal and discard_proposal                 correct or drop a pending proposal. Write task texts in the language of the conversation. \
+                update_task and delete_task inspect and fix the queue (only the user \
+                releases standby tasks); get_proposal, update_proposal and discard_proposal correct or drop a pending proposal. Write task texts in the language of the conversation. \
                 save_skill, list_skills and delete_skill manage the user's global skills. get_workspace_settings and \
                 propose_settings read and propose changes to the workspace settings; the user approves them in the app."
                 .to_string();

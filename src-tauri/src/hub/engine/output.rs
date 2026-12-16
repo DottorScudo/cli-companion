@@ -277,7 +277,7 @@ mod tests {
         let none = BoardQuery { statuses: vec![crate::board::TaskStatus::Done], ..BoardQuery::default() };
         let v = board_status(&board_of(45), &names(), &none);
         assert_eq!((v["total"].as_u64(), v["tasks"].as_array().map(Vec::len)), (Some(0), Some(0)));
-        assert_eq!(v["counts"], json!({"queued": 45, "running": 0, "done": 0, "failed": 0}));
+        assert_eq!(v["counts"], json!({"queued": 45, "standby": 0, "running": 0, "done": 0, "failed": 0}));
         assert_eq!(v["proposals_pending"], 0);
     }
 

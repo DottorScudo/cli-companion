@@ -171,7 +171,7 @@ fn a_new_attempt_does_not_inherit_the_pending_question() {
         note: None,
     };
     t.apply(failed, 20).unwrap();
-    t.apply(TaskEvent::Retry, 21).unwrap();
+    t.apply(TaskEvent::Retry { standby: false }, 21).unwrap();
     t.apply(TaskEvent::Start, 22).unwrap();
     assert_eq!(t.attempts(), 2);
     assert!(t.pending_question().is_none(), "the question belongs to attempt 1");

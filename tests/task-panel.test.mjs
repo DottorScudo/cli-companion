@@ -110,7 +110,7 @@ describe("riordino", () => {
 });
 
 describe("vista Globale", () => {
-  const ws = [{ id: "w1" }, { id: "w2" }, { id: "w3" }, { id: "w4" }];
+  const ws = [{ id: "w1" }, { id: "w2" }, { id: "w3" }, { id: "w4" }, { id: "w5" }];
   const boards = {
     w1: {
       tasks: [
@@ -124,7 +124,7 @@ describe("vista Globale", () => {
     },
     w2: { tasks: [task("f", "failed")], proposals: [] },
     w3: { tasks: [task("d2", "done")], proposals: [] },
-    // w4 senza board
+    w4: { tasks: [task("s", "standby"), task("d3", "done")], proposals: [] },
   };
   it("una domanda pendente conta come tale, non come attenzione", () => {
     const question = { id: "q-1-1", attempt: 1, text: "Quale?", asked_at: 1 };
@@ -138,13 +138,16 @@ describe("vista Globale", () => {
     const groups = activityGroups(ws, boards);
     assert.deepEqual(
       groups.map((g) => g.workspace.id),
-      ["w1", "w2"],
+      ["w1", "w2", "w4"],
     );
     assert.equal(groups[0].running.length, 2);
     assert.equal(groups[0].queued.length, 2);
     assert.equal(groups[0].next.id, "q2");
     assert.equal(groups[1].failed, 1);
     assert.equal(groups[1].next, null);
+    // Un task in stand-by non e' il prossimo: non parte da solo.
+    assert.equal(groups[2].standby, 1);
+    assert.equal(groups[2].next, null);
   });
   it("le sole proposte bastano", () => {
     const g = activityGroups([{ id: "x" }], { x: { tasks: [], proposals: [{ id: "p" }] } });
@@ -164,12 +167,14 @@ describe("vista Globale", () => {
       attention: 1,
       question: 0,
       queued: 2,
+      standby: 1,
       failed: 1,
       proposals: 0,
     });
     assert.equal(groupSummary(groups[0]), "2 in corso · 2 in coda");
     assert.equal(groupSummary(groups[1]), "1 fallito");
-    assert.equal(groupSummary({ running: [], queued: [], failed: 3 }), "3 falliti");
+    assert.equal(groupSummary(groups[2]), "1 in stand-by");
+    assert.equal(groupSummary({ running: [], queued: [], standby: 0, failed: 3 }), "3 falliti");
   });
   it("proposalsText", () => {
     assert.equal(proposalsText(1), "1 proposta in attesa");

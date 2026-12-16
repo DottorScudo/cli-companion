@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /** Chiave delle sezioni del corpo della tab Task: il riepilogo scorre a quella con `data-section` uguale. */
-export type PanelSectionKey = "needs-you" | "proposals" | "running" | "queue" | "recent";
+export type PanelSectionKey = "needs-you" | "proposals" | "running" | "queue" | "standby" | "recent";
 
 interface PanelSectionProps {
   title: string;

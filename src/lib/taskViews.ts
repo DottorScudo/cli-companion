@@ -45,7 +45,13 @@ function isView(v: unknown): v is ManagerView {
 
 // ---------------------------------------------------------------- Kanban
 
-export type KanbanColumnKey = TaskStatus;
+/** Le colonne: i task in stand-by stanno in "Da fare", con il loro badge. */
+export type KanbanColumnKey = Exclude<TaskStatus, "standby">;
+
+/** La colonna di un task nel Kanban. */
+export function kanbanColumnOf(status: TaskStatus): KanbanColumnKey {
+  return status === "standby" ? "queued" : status;
+}
 
 /** Una colonna per stato (i Fatti sono quelli degli ultimi 7 giorni, dal più recente). */
 export interface KanbanColumns extends Record<KanbanColumnKey, Task[]> {
@@ -53,13 +59,16 @@ export interface KanbanColumns extends Record<KanbanColumnKey, Task[]> {
   doneOlder: number;
 }
 
-/** Colonne del Kanban con la ricerca applicata; "Da fare" resta nell'ordine di partenza. */
+/**
+ * Colonne del Kanban con la ricerca applicata; "Da fare" resta nell'ordine di
+ * partenza, con in fondo i task in stand-by (non partono finché non si rilasciano).
+ */
 export function kanbanColumns(tasks: Task[], query: string, now: number): KanbanColumns {
   const visible = tasks.filter((t) => matchesQuery(t, query));
   const done = doneTasks({ tasks: visible }, now);
   const doneAll = visible.filter((t) => t.status === "done").length;
   return {
-    queued: visible.filter((t) => t.status === "queued"),
+    queued: [...visible.filter((t) => t.status === "queued"), ...visible.filter((t) => t.status === "standby")],
     running: visible.filter((t) => t.status === "running"),
     done,
     failed: visible.filter((t) => t.status === "failed").sort((a, b) => b.updated_at - a.updated_at),
@@ -107,6 +116,7 @@ export function kanbanMeta(task: Task, now: number): string[] {
   if (task.model) parts.push(task.model);
   switch (task.status) {
     case "queued":
+    case "standby":
       if (task.attempts > 0) parts.push(`tentativo ${task.attempts + 1}`);
       break;
     case "running": {
@@ -172,7 +182,7 @@ export function statusCounts(
   tasks: Task[],
   filter: Pick<TaskFilter, "query" | "repos" | "agents">,
 ): Record<TaskStatus, number> {
-  const counts = { queued: 0, running: 0, done: 0, failed: 0 };
+  const counts = { queued: 0, standby: 0, running: 0, done: 0, failed: 0 };
   for (const t of filterTasks(tasks, { ...filter, statuses: [] })) counts[t.status]++;
   return counts;
 }
@@ -184,8 +194,15 @@ export function queuePositions(tasks: Pick<Task, "id" | "status">[]): Map<string
   return map;
 }
 
+/** Sottotitolo di una riga di un task in stand-by senza altre attese. */
+export const STANDBY_SUBTITLE = "In stand-by: parte quando lo rilasci";
+
 /** Sottotitolo di una riga: l'esito, il motivo del fallimento o a che punto è. */
-export function listSubtitle(task: Task, tasks: Pick<Task, "id" | "title">[], positions: Map<string, number>): string {
+export function listSubtitle(
+  task: Task,
+  tasks: Pick<Task, "id" | "title" | "status">[],
+  positions: Map<string, number>,
+): string {
   switch (task.status) {
     case "done":
       return task.report?.summary || task.last_report || "";
@@ -196,6 +213,7 @@ export function listSubtitle(task: Task, tasks: Pick<Task, "id" | "title">[], po
     default: {
       const waiting = queueHoldLabel(task, tasks);
       if (waiting) return waiting;
+      if (task.status === "standby") return STANDBY_SUBTITLE;
       const pos = positions.get(task.id);
       return pos === 1 ? "Prossimo in coda" : pos ? `In coda, posizione ${pos}` : "";
     }

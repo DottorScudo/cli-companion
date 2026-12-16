@@ -5,6 +5,7 @@ import {
   ListOrdered,
   Loader2,
   MessageCircleQuestion,
+  Pause,
   Sparkles,
   XCircle,
 } from "lucide-react";
@@ -97,6 +98,13 @@ export default function GlobalTaskPanel({
         count: totals.queued,
         label: "task in coda",
         className: "text-muted-foreground",
+      },
+      {
+        key: "standby",
+        icon: Pause,
+        count: totals.standby,
+        label: "task in stand-by",
+        className: "text-status-standby",
       },
       { key: "failed", icon: XCircle, count: totals.failed, label: "task falliti", className: "text-destructive" },
     ];

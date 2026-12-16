@@ -98,14 +98,14 @@ pub fn diff(prev: &BoardSnapshot, next: &BoardSnapshot) -> Vec<BoardEvent> {
     events
 }
 
-/// L'evento di un cambio di stato: `queued` non ne ha (un "Riprova" o uno
-/// stop che rimette in coda si vedra' alla ripartenza).
+/// L'evento di un cambio di stato: `queued` e `standby` non ne hanno (un
+/// "Riprova", uno stop che rimette in coda o uno stand-by si vedranno alla ripartenza).
 fn status_change(before: TaskStatus, after: TaskStatus) -> Option<TaskChange> {
     if before == after {
         return None;
     }
     match after {
-        TaskStatus::Queued => None,
+        TaskStatus::Queued | TaskStatus::Standby => None,
         TaskStatus::Running => Some(TaskChange::Started),
         TaskStatus::Done => Some(TaskChange::Done),
         TaskStatus::Failed => Some(TaskChange::Failed),

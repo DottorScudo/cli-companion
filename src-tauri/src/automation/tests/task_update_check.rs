@@ -38,5 +38,5 @@ fn the_check_refuses_a_task_that_cannot_be_edited() {
     let (st, h) = (AutomationState::default(), FakeHost::with_delivery(DeliveryMode::Commit, false));
     queue(&st, &h, vec![spec("a", &[])]);
     let e = boards::task_update_check(&st, &h, "ws-1", "a", &json!({"title": "x"})).unwrap_err();
-    assert!(e.contains("only queued or failed"), "{e}");
+    assert!(e.contains("only queued, standby or failed"), "{e}");
 }

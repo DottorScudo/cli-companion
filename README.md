@@ -335,7 +335,9 @@ Setup: reinstalla il plugin da **Impostazioni → Generale → Integrazioni** (p
 distro WSL). Il plugin dichiara il server MCP `cli-companion` (`cli-companion --mcp`); fuori dai
 terminali di cli-companion, o con l'app chiusa, non espone alcun tool.
 
-Stati di un task: **Da fare** (`queued`), **In corso** (`running`, con "Richiede attenzione" se il
+Stati di un task: **Da fare** (`queued`), **Stand-by** (`standby`: pronto ma trattenuto, parte solo quando lo
+rilasci con "Rilascia" e allora va in fondo alla coda; ci entra con "Metti in stand-by", "Accetta in stand-by" su una
+proposta o "Riprova in stand-by" su un fallito), **In corso** (`running`, con "Richiede attenzione" se il
 worker aspetta te), **Fatto** (`done`, già consegnato) e **Fallito** (`failed`, "Riprova" lo rimette
 in fondo alla coda riusando worktree e branch). Al riavvio dell'app i task in corso risultano falliti.
 

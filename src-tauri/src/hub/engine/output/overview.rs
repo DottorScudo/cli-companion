@@ -100,7 +100,7 @@ mod tests {
             (list[0]["workspace"].as_str(), list[0]["workspace_name"].as_str()),
             (Some("ws-1"), Some("Muse Companion"))
         );
-        assert_eq!(list[0]["counts"], json!({"queued": 2, "running": 0, "done": 0, "failed": 0}));
+        assert_eq!(list[0]["counts"], json!({"queued": 2, "standby": 0, "running": 0, "done": 0, "failed": 0}));
         assert!(list[0].get("paused").is_none() && list[0].get("attention_tasks").is_none());
         assert_eq!((list[1]["workspace_name"].as_str(), list[1]["paused"].as_bool()), (Some("Sito Web"), Some(true)));
         assert!(out.get("omitted_workspaces").is_none());

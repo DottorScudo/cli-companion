@@ -2,7 +2,7 @@
 // intervento dell'utente, nell'ordine in cui il pannello lo mostra. Funzioni
 // pure a zero dipendenze, importabili sia dall'app sia dai test `node --test`.
 
-import { displayStatus, shortReport } from "./board.ts";
+import { displayStatus, isWaiting, shortReport } from "./board.ts";
 import type { BoardView, Proposal, SettingsProposalView, Task } from "./board.ts";
 import type { ProjectProposal } from "./project.ts";
 import { failureReason } from "./taskPanel.ts";
@@ -23,9 +23,9 @@ export type NeedsYouItem =
 
 type Source = Pick<BoardView, "tasks" | "proposals" | "settings_proposals">;
 
-/** I task in coda bloccati da `taskId` (campo `blocked_by` della vista), per titolo. */
+/** I task in coda o in stand-by bloccati da `taskId` (campo `blocked_by` della vista), per titolo. */
 function blockedTitles(tasks: readonly Task[], taskId: string): string[] {
-  return tasks.filter((t) => t.status === "queued" && t.blocked_by.includes(taskId)).map((t) => t.title);
+  return tasks.filter((t) => isWaiting(t.status) && t.blocked_by.includes(taskId)).map((t) => t.title);
 }
 
 /** Nessuna proposta di progetto: il Progetto spento non porta voci in "Serve a te". */

@@ -24,6 +24,7 @@
   --status-running: #f5b544;
   --status-attention: #fb923c;
   --status-finished: #34d399;
+  --status-standby: #a78bfa; /* trattenuto dall'utente: non parte finché non lo rilascia */
   --graph-edge: #3a4857; /* arco del grafo delle dipendenze non ancora soddisfatto */
 
   /* Variabili shadcn */
@@ -93,6 +94,7 @@
   --color-status-running: var(--status-running);
   --color-status-attention: var(--status-attention);
   --color-status-finished: var(--status-finished);
+  --color-status-standby: var(--status-standby);
   --font-sans: "Geist Variable", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", Consolas, "Cascadia Code", monospace;
   --color-border: var(--border);

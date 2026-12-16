@@ -34,10 +34,10 @@ export function threadPanelTasks(thread: Pick<HubThread, "channel" | "task_ids">
   });
 }
 
-/** Stati dei task che la sezione Task del pannello mostra: in corso (anche con attenzione o domanda) e in coda. */
-const ACTIVE_STATUSES: ReadonlySet<TaskStatus> = new Set<TaskStatus>(["queued", "running"]);
+/** Stati dei task che la sezione Task del pannello mostra: in corso (anche con attenzione o domanda), in coda e in stand-by. */
+const ACTIVE_STATUSES: ReadonlySet<TaskStatus> = new Set<TaskStatus>(["queued", "standby", "running"]);
 
-/** Solo i task in corso o in coda, nell'ordine ricevuto: quelli conclusi o falliti non si mostrano. */
+/** Solo i task in corso, in coda o in stand-by, nell'ordine ricevuto: quelli conclusi o falliti non si mostrano. */
 export function activeThreadPanelTasks(tasks: readonly ThreadPanelTask[]): ThreadPanelTask[] {
   return tasks.filter(({ task }) => ACTIVE_STATUSES.has(task.status));
 }

@@ -97,17 +97,18 @@ describe("threadPanelSessions", () => {
 describe("activeThreadPanelTasks", () => {
   const entry = (id, status, extra = {}) => ({ task: { ...task(id), status, ...extra }, workspace: "ws1" });
 
-  it("tiene i task in corso (anche con attenzione) e in coda, nell'ordine ricevuto", () => {
+  it("tiene i task in corso (anche con attenzione), in coda e in stand-by, nell'ordine ricevuto", () => {
     const tasks = [
       entry("r", "running"),
       entry("d", "done"),
       entry("q", "queued"),
       entry("f", "failed"),
+      entry("s", "standby"),
       entry("att", "running", { attention: true }),
     ];
     assert.deepEqual(
       activeThreadPanelTasks(tasks).map((r) => r.task.id),
-      ["r", "q", "att"],
+      ["r", "q", "s", "att"],
     );
   });
 

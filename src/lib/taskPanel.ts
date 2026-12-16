@@ -9,6 +9,7 @@ import {
   pendingProposals,
   queuedTasks,
   runningTasks,
+  standbyTasks,
 } from "./board.ts";
 import type { BoardView, Task, TaskSpec } from "./board.ts";
 import { canDo, deleteControl } from "./taskActions.ts";
@@ -111,13 +112,15 @@ export interface ActivityGroup<W> {
   workspace: W;
   running: Task[];
   queued: Task[];
+  /** Task in stand-by: non partono finché l'utente non li rilascia. */
+  standby: number;
   failed: number;
   proposals: number;
   /** Primo task in coda che può partire (senza attese); altrimenti il primo in coda. */
   next: Task | null;
 }
 
-/** Workspace con task in corso, in coda, falliti o proposte, nell'ordine dato. */
+/** Workspace con task in corso, in coda, in stand-by, falliti o proposte, nell'ordine dato. */
 export function activityGroups<W extends { id: string }>(
   workspaces: readonly W[],
   boards: Record<string, Pick<BoardView, "tasks" | "proposals" | "settings_proposals"> | undefined>,
@@ -128,41 +131,47 @@ export function activityGroups<W extends { id: string }>(
     if (!board) continue;
     const running = runningTasks(board);
     const queued = queuedTasks(board);
+    const standby = standbyTasks(board).length;
     const failed = board.tasks.filter((t) => t.status === "failed").length;
     const proposals = pendingProposals(board);
-    if (running.length + queued.length + failed + proposals === 0) continue;
+    if (running.length + queued.length + standby + failed + proposals === 0) continue;
     const next = queued.find((t) => t.waiting_on.length === 0) ?? queued[0] ?? null;
-    groups.push({ workspace, running, queued, failed, proposals, next });
+    groups.push({ workspace, running, queued, standby, failed, proposals, next });
   }
   return groups;
 }
 
-/** Totali di tutti i gruppi (in corso, di cui attenzione e domande, in coda, falliti, proposte). */
-export function activityTotals(groups: Pick<ActivityGroup<unknown>, "running" | "queued" | "failed" | "proposals">[]): {
+/** Totali di tutti i gruppi (in corso, di cui attenzione e domande, in coda, in stand-by, falliti, proposte). */
+export function activityTotals(
+  groups: Pick<ActivityGroup<unknown>, "running" | "queued" | "standby" | "failed" | "proposals">[],
+): {
   running: number;
   attention: number;
   question: number;
   queued: number;
+  standby: number;
   failed: number;
   proposals: number;
 } {
-  const t = { running: 0, attention: 0, question: 0, queued: 0, failed: 0, proposals: 0 };
+  const t = { running: 0, attention: 0, question: 0, queued: 0, standby: 0, failed: 0, proposals: 0 };
   for (const g of groups) {
     t.running += g.running.length;
     t.attention += g.running.filter((r) => displayStatus(r) === "attention").length;
     t.question += g.running.filter((r) => displayStatus(r) === "question").length;
     t.queued += g.queued.length;
+    t.standby += g.standby;
     t.failed += g.failed;
     t.proposals += g.proposals;
   }
   return t;
 }
 
-/** "2 in corso · 4 in coda" (+ " · 1 fallito"); le parti a zero si omettono. */
-export function groupSummary(g: { running: unknown[]; queued: unknown[]; failed: number }): string {
+/** "2 in corso · 4 in coda" (+ " · 1 in stand-by" e " · 1 fallito"); le parti a zero si omettono. */
+export function groupSummary(g: { running: unknown[]; queued: unknown[]; standby: number; failed: number }): string {
   const parts: string[] = [];
   if (g.running.length > 0) parts.push(`${g.running.length} in corso`);
   if (g.queued.length > 0) parts.push(`${g.queued.length} in coda`);
+  if (g.standby > 0) parts.push(`${g.standby} in stand-by`);
   if (g.failed > 0) parts.push(g.failed === 1 ? "1 fallito" : `${g.failed} falliti`);
   return parts.join(" · ");
 }

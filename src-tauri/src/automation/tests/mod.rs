@@ -43,6 +43,7 @@ mod second_agent;
 mod session_end;
 mod settings;
 mod skills;
+mod standby;
 mod task_agent;
 mod task_update_check;
 mod worker;

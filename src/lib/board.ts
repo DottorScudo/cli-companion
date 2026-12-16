@@ -36,7 +36,7 @@ export type { TaskSpec } from "../bindings/TaskSpec.ts";
 export type { TestRun as TaskTestResult } from "../bindings/TestRun.ts";
 export type { Verdict as ReviewVerdict } from "../bindings/Verdict.ts";
 
-/** Stato mostrato: i quattro stati più "Richiede attenzione" (running con `attention`) e "In attesa di risposta" (running con una domanda pendente). */
+/** Stato mostrato: i cinque stati più "Richiede attenzione" (running con `attention`) e "In attesa di risposta" (running con una domanda pendente). */
 export type DisplayStatus = TaskStatus | "attention" | "question";
 
 // ---------------------------------------------------------------- stati
@@ -46,8 +46,19 @@ function variantsOf<U extends string>(order: Record<U, true>): U[] {
   return Object.keys(order) as U[];
 }
 
-/** Ordine dei quattro stati (legenda, filtri, conteggi). */
-export const STATUSES = variantsOf<TaskStatus>({ queued: true, running: true, done: true, failed: true });
+/** Ordine dei cinque stati (legenda, filtri, conteggi). */
+export const STATUSES = variantsOf<TaskStatus>({
+  queued: true,
+  standby: true,
+  running: true,
+  done: true,
+  failed: true,
+});
+
+/** Il task aspetta di partire: in coda o in stand-by (chi dipende da lui aspetta). */
+export function isWaiting(status: TaskStatus): boolean {
+  return status === "queued" || status === "standby";
+}
 
 interface StatusMeta {
   label: string;
@@ -60,8 +71,8 @@ interface StatusMeta {
 }
 
 /**
- * Da fare = grigio, In corso = ambra, Richiede attenzione = arancione, Fatto =
- * verde, Fallito = rosso. Il blu (primary) è solo per ciò che l'utente può
+ * Da fare = grigio, Stand-by = viola, In corso = ambra, Richiede attenzione =
+ * arancione, Fatto = verde, Fallito = rosso. Il blu (primary) è solo per ciò che l'utente può
  * decidere: azioni, proposte e domande dei worker (In attesa di risposta).
  */
 const META: Record<DisplayStatus, StatusMeta> = {
@@ -70,6 +81,12 @@ const META: Record<DisplayStatus, StatusMeta> = {
     text: "text-muted-foreground",
     dot: "bg-muted-foreground",
     border: "border-border-strong",
+  },
+  standby: {
+    label: "Stand-by",
+    text: "text-status-standby",
+    dot: "bg-status-standby",
+    border: "border-status-standby/70",
   },
   running: {
     label: "In corso",
@@ -138,6 +155,11 @@ export function queuedTasks(board: Tasks): Task[] {
   return board.tasks.filter((t) => t.status === "queued");
 }
 
+/** Task in stand-by, nell'ordine dell'array: non partono finché l'utente non li rilascia. */
+export function standbyTasks(board: Tasks): Task[] {
+  return board.tasks.filter((t) => t.status === "standby");
+}
+
 /** Task in corso, nell'ordine dell'array. */
 export function runningTasks(board: Tasks): Task[] {
   return board.tasks.filter((t) => t.status === "running");
@@ -188,6 +210,7 @@ export function taskCounts(
   const c: TaskCounts = {
     proposals: pendingProposals(board),
     queued: 0,
+    standby: 0,
     running: 0,
     done: 0,
     failed: 0,
@@ -250,8 +273,11 @@ export function clampToBounds(n: number, { min, max }: Bounds): number {
 
 export const ACTION_LABELS: Record<TaskAction, string> = {
   retry: "Riprova",
+  retry_standby: "Riprova in stand-by",
   mark_done: "Segna come fatto",
   stop: "Ferma",
+  release: "Rilascia",
+  standby: "Metti in stand-by",
   delete: "Elimina",
   delete_cascade: "Elimina tutti",
   to_top: "In cima alla coda",
@@ -275,18 +301,22 @@ export function prUrl(task: Pick<Task, "report">): string | null {
 
 // ---------------------------------------------------------------- testi e formati
 
-/** "attende X" (un solo task: il suo titolo) o "attende N task"; null se non aspetta. */
+/**
+ * "attende X" (un solo task: il suo titolo) o "attende N task"; null se non
+ * aspetta. Se ciò che aspetta è in stand-by lo dice: non partirà da solo.
+ */
 export function waitingOnLabel(
   task: Pick<Task, "waiting_on" | "status">,
-  tasks: Pick<Task, "id" | "title">[],
+  tasks: Pick<Task, "id" | "title" | "status">[],
 ): string | null {
   const w = task.waiting_on;
-  if (task.status !== "queued" || w.length === 0) return null;
+  if (!isWaiting(task.status) || w.length === 0) return null;
+  const held = w.filter((id) => tasks.find((t) => t.id === id)?.status === "standby").length;
   if (w.length === 1) {
     const title = tasks.find((t) => t.id === w[0])?.title;
-    return `attende ${title ?? w[0]}`;
+    return `attende ${title ?? w[0]}${held > 0 ? ", in stand-by" : ""}`;
   }
-  return `attende ${w.length} task`;
+  return `attende ${w.length} task${held > 0 ? `, ${held} in stand-by` : ""}`;
 }
 
 /** "bloccato da X" (un solo task: il suo titolo) o "bloccato da N task"; null se non è bloccato. */
@@ -295,7 +325,7 @@ export function blockedByLabel(
   tasks: Pick<Task, "id" | "title">[],
 ): string | null {
   const b = task.blocked_by;
-  if (task.status !== "queued" || b.length === 0) return null;
+  if (!isWaiting(task.status) || b.length === 0) return null;
   if (b.length === 1) {
     const title = tasks.find((t) => t.id === b[0])?.title;
     return `bloccato da ${title ?? b[0]}`;
@@ -306,7 +336,7 @@ export function blockedByLabel(
 /** Perché un task è in coda e non parte: "bloccato da …" ha la precedenza su "attende …". */
 export function queueHoldLabel(
   task: Pick<Task, "waiting_on" | "blocked_by" | "status">,
-  tasks: Pick<Task, "id" | "title">[],
+  tasks: Pick<Task, "id" | "title" | "status">[],
 ): string | null {
   return blockedByLabel(task, tasks) ?? waitingOnLabel(task, tasks);
 }
@@ -384,7 +414,7 @@ export function taskDuration(
 ): number | null {
   if (!task.started_at) return null;
   if (task.status === "running") return Math.max(0, now - task.started_at);
-  if (task.status === "queued") return null;
+  if (isWaiting(task.status)) return null;
   return Math.max(0, finishedAt(task) - task.started_at);
 }
 

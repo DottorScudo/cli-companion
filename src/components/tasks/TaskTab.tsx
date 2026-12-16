@@ -1,6 +1,6 @@
 import { useMemo, useRef } from "react";
 import { Plus, Sparkles } from "lucide-react";
-import { isParallel, queuedTasks, runningTasks, taskCounts } from "../../lib/board";
+import { isParallel, queuedTasks, runningTasks, standbyTasks, taskCounts } from "../../lib/board";
 import type { BoardView, TaskAction } from "../../lib/board";
 import type { BotImage } from "../../lib/bots";
 import type { NeedsYouItem } from "../../lib/needsYou";
@@ -11,6 +11,7 @@ import NeedsYouSection from "./NeedsYouSection";
 import PanelQueue from "./PanelQueue";
 import PanelRecent from "./PanelRecent";
 import PanelRunningCard from "./PanelRunningCard";
+import PanelStandby from "./PanelStandby";
 import PanelSection from "./PanelSection";
 import type { PanelSectionKey } from "./PanelSection";
 import TaskSummaryBar from "./TaskSummaryBar";
@@ -26,7 +27,8 @@ interface TaskTabProps {
   /** Istante corrente per i tempi trascorsi. */
   now: number;
   onBoard: (board: BoardView) => void;
-  onRetry: (taskId: string) => Promise<void>;
+  /** Riprova un task fallito; con `standby` resta in stand-by ("Riprova in stand-by"). */
+  onRetry: (taskId: string, standby?: boolean) => Promise<void>;
   onMove: (taskId: string, beforeId: string | null) => void;
   onTaskAction: (taskId: string, action: TaskAction) => void;
   onOpenManager: (taskId?: string) => void;
@@ -42,7 +44,7 @@ const FOOTER_BUTTON =
 
 const NOTICE = "mx-2.5 mt-2.5 rounded-lg bg-status-running/10 px-2.5 py-2 text-xs text-status-running";
 
-/** Corpo della tab Task: riepilogo, serve a te, in corso, in coda trascinabile, fatti di recente e piede con "Nuovo task". */
+/** Corpo della tab Task: riepilogo, serve a te, in corso, in coda trascinabile, in stand-by, fatti di recente e piede con "Nuovo task". */
 export default function TaskTab({
   workspaceId,
   board,
@@ -65,6 +67,7 @@ export default function TaskTab({
   const counts = useMemo(() => taskCounts(board), [board]);
   const running = useMemo(() => (board ? runningTasks(board) : []), [board]);
   const queued = useMemo(() => (board ? queuedTasks(board) : []), [board]);
+  const standby = useMemo(() => (board ? standbyTasks(board) : []), [board]);
   const summary = useMemo(() => (board ? taskSummary(board, now) : null), [board, now]);
   const recent = useMemo(() => (board ? recentDone(board, now) : null), [board, now]);
 
@@ -72,10 +75,11 @@ export default function TaskTab({
     const keys = new Set<PanelSectionKey>();
     if (running.length > 0) keys.add("running");
     if (queued.length > 0) keys.add("queue");
+    if (standby.length > 0) keys.add("standby");
     if (counts.proposals > 0) keys.add("proposals");
     if (recent && recent.items.length > 0) keys.add("recent");
     return keys;
-  }, [running, queued, counts.proposals, recent]);
+  }, [running, queued, standby, counts.proposals, recent]);
 
   const jumpTo = (section: PanelSectionKey) => {
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -85,7 +89,8 @@ export default function TaskTab({
   };
 
   const parallel = board ? isParallel(board.delivery ?? { mode: "commit", parallel: false }) : false;
-  const hasActive = running.length + queued.length + counts.failed + counts.proposals + needsYouItems.length > 0;
+  const hasActive =
+    running.length + queued.length + standby.length + counts.failed + counts.proposals + needsYouItems.length > 0;
 
   return (
     <>
@@ -152,6 +157,24 @@ export default function TaskTab({
                   bots={agents.bots}
                   onOpen={onOpenManager}
                   onMove={onMove}
+                  onAction={onTaskAction}
+                />
+              </PanelSection>
+            )}
+
+            {standby.length > 0 && (
+              <PanelSection
+                title="IN STAND-BY"
+                sectionKey="standby"
+                count={standby.length}
+                hint="partono quando li rilasci"
+                titleClassName="text-status-standby"
+              >
+                <PanelStandby
+                  tasks={standby}
+                  allTasks={board.tasks}
+                  bots={agents.bots}
+                  onOpen={onOpenManager}
                   onAction={onTaskAction}
                 />
               </PanelSection>

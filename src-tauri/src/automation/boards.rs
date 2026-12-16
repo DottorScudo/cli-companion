@@ -1,7 +1,8 @@
 //! Board dentro l'automazione: la parte del `Registry` che tiene le board
 //! (stato puro + `Effect`) e lo scheduler che le fa avanzare. Il resto sta nei
 //! sottomoduli: `lifecycle` (avvio dei task, guardiano, pulizia), `commands`
-//! (comandi Tauri della UI) e `session` (tool MCP delle sessioni). Git e
+//! (comandi Tauri della UI), `session` (tool MCP delle sessioni) e
+//! `task_actions` (azioni dell'utente su un task). Git e
 //! worktree sono in `worktrees`; tipi, validazione e scheduler puri in
 //! `crate::board`. Il contratto e' `docs/BOARD.MD`.
 
@@ -14,6 +15,7 @@ mod agents;
 mod commands;
 mod lifecycle;
 mod session;
+mod task_actions;
 
 pub(super) use agents::ReadinessLookup;
 pub(super) use commands::{
@@ -77,14 +79,15 @@ impl Registry {
         self.edit(ws, |b| b.create_task(spec, ctx, now))
     }
 
-    /// Segna `no_git` sui task `queued` la cui cartella e' stata appena
-    /// controllata (`ensure_repos`): lo scheduler, che gira dopo, lo legge.
+    /// Segna `no_git` sui task `queued` o `standby` (appena accettati in
+    /// stand-by) la cui cartella e' stata appena controllata (`ensure_repos`):
+    /// lo scheduler, che gira dopo, lo legge.
     pub(in crate::automation) fn note_no_git(&mut self, ws: &str, kinds: &FolderKinds) {
         let Some(b) = self.boards.get_mut(ws) else {
             return;
         };
         let mut changed = false;
-        for t in b.tasks.iter_mut().filter(|t| t.status() == board::TaskStatus::Queued) {
+        for t in b.tasks.iter_mut().filter(|t| t.status().is_waiting()) {
             let key = board::repo_key(t.repo.as_deref());
             if let Some((_, no_git)) = kinds.iter().find(|(k, _)| *k == key) {
                 changed |= std::mem::replace(&mut t.no_git, *no_git) != *no_git;
@@ -155,19 +158,19 @@ impl Registry {
         self.edit(ws, |b| b.update_proposal(id, specs, ctx, now))
     }
 
-    /// Accetta (tutta, o solo `task_ids`) o scarta la proposta `id`.
+    /// Accetta (come dice `how`: tutta o una scelta, in coda o in stand-by) o scarta la proposta `id`.
     pub fn decide_proposal(
         &mut self,
         ws: &str,
         id: &str,
         accept: bool,
-        task_ids: Option<&[String]>,
+        how: board::Acceptance<'_>,
         ctx: SpecContext<'_>,
         now: i64,
     ) -> Result<(), String> {
         self.edit(ws, |b| {
             if accept {
-                b.accept_selected(id, task_ids, ctx, now).map(|_| ())
+                b.accept_selected(id, how, ctx, now).map(|_| ())
             } else {
                 b.discard_proposal(id, now)
             }
@@ -226,48 +229,6 @@ impl Registry {
             }
         }
         self.effects.extend(effects);
-    }
-
-    pub fn retry_task(&mut self, ws: &str, id: &str, now: i64) -> Result<(), String> {
-        self.edit(ws, |b| b.retry_task(id, now))
-    }
-
-    /// "Segna come fatto": il task fallito diventa `done` e il suo esito va al
-    /// progetto, come ogni altra conclusione.
-    pub fn mark_task_done(&mut self, ws: &str, id: &str, now: i64) -> Result<(), String> {
-        self.edit(ws, |b| b.mark_done(id, now))?;
-        self.record_marked_done(ws, id);
-        Ok(())
-    }
-
-    pub fn move_task(&mut self, ws: &str, id: &str, before: Option<&str>, now: i64) -> Result<(), String> {
-        self.edit(ws, |b| b.move_task(id, before, now))
-    }
-
-    pub fn task_to_top(&mut self, ws: &str, id: &str, now: i64) -> Result<(), String> {
-        self.edit(ws, |b| b.task_to_top(id, now))
-    }
-
-    /// "Ferma": il task `running` fallisce e il tab del worker si chiude.
-    pub fn stop_task(&mut self, ws: &str, id: &str, now: i64) -> Result<(), String> {
-        let b = self.boards.get(ws).ok_or_else(|| "task not found: the board is empty".to_string())?;
-        b.check_stop(id)?;
-        let session = b.task(id).and_then(|t| t.session().map(str::to_string));
-        if let Some(w) = session.as_deref().and_then(|s| self.workers.get_mut(s)).filter(|w| w.tab_open) {
-            w.ended.get_or_insert(WorkerEnd::Closed);
-            let tab = w.session.clone();
-            self.touch(&tab, now);
-            self.effects.push(Effect::Close { tab_id: tab, delay: Duration::ZERO });
-        }
-        self.fail_task(
-            ws,
-            id,
-            None,
-            board::STOPPED_NOTE,
-            Failure { cause: FailCause::Other, reason: FailReason::Stopped },
-            now,
-        );
-        Ok(())
     }
 
     pub fn set_board(
