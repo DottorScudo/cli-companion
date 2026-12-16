@@ -1,84 +1,66 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { diffLineKind, diffsStats, toolStatusLabel } from "../../lib/chatFormat";
-import type { DiffLineKind } from "../../lib/chatFormat";
-import type { ChatItem, FileDiff, ToolStatus } from "../../lib/tauri";
+import { toolLine } from "../../lib/chatBlocks";
+import { toolStatusLabel } from "../../lib/chatFormat";
+import type { ChatItem, ToolStatus } from "../../lib/tauri";
 import { cn } from "../../lib/utils";
+import DiffView from "../git/DiffView";
 import TruncatedNote from "./TruncatedNote";
 
 type ToolItem = Extract<ChatItem, { kind: "tool" }>;
 
 const STATUS_STYLES: Record<ToolStatus, string> = {
-  pending: "text-muted-foreground",
+  pending: "text-faint",
   running: "text-status-running",
-  done: "text-status-finished",
+  done: "text-faint",
   error: "text-destructive",
 };
 
-const DIFF_STYLES: Record<DiffLineKind, string> = {
-  add: "text-status-finished",
-  del: "text-destructive",
-  hunk: "text-primary",
-  meta: "text-faint",
-  ctx: "text-text-secondary",
-};
+const CODE =
+  "m-0 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-md bg-base px-2.5 py-2 font-mono text-[11px] leading-relaxed text-text-secondary";
 
-const CODE = "overflow-x-auto border-t border-border bg-base px-2.5 py-2 font-mono text-[11.5px] leading-relaxed";
-
-function Diff({ diff }: { diff: FileDiff }) {
-  return (
-    <div>
-      <p className="border-t border-border px-2.5 pt-1.5 font-mono text-[11px] text-muted-foreground">{diff.path}</p>
-      <pre className={CODE}>
-        {diff.patch.split("\n").map((line, i) => (
-          <span key={i} className={cn("block whitespace-pre", DIFF_STYLES[diffLineKind(line)])}>
-            {line || " "}
-          </span>
-        ))}
-      </pre>
-      {diff.truncated && <TruncatedNote />}
-    </div>
-  );
-}
-
-/** Chiamata di uno strumento: scheda a scomparsa con input, output e diff colorati. */
+/**
+ * Una riga del dettaglio di un gruppo di attivita' ("Read src/lib/usage.ts"):
+ * si apre su input, output e diff dello strumento.
+ */
 export default function ChatToolCard({ item }: { item: ToolItem }) {
   const [open, setOpen] = useState(false);
-  const stats = diffsStats(item.diffs);
+  const hasDetail = item.input !== "" || !!item.output || item.diffs.length > 0;
   return (
-    <div className="max-w-[92%] overflow-hidden rounded-lg border border-border-strong bg-pane-header text-xs">
+    <li className="flex flex-col">
       <button
         type="button"
         aria-expanded={open}
+        disabled={!hasDetail}
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-text-secondary hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        className="flex w-full min-w-0 items-center gap-1.5 rounded text-left hover:text-text-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:hover:text-inherit"
       >
-        <ChevronRight
-          className={cn("h-3 w-3 flex-none transition-transform", open && "rotate-90")}
-          aria-hidden="true"
-        />
-        <span className="font-semibold text-primary">{item.name}</span>
-        {item.title && <span className="min-w-0 truncate">{item.title}</span>}
-        {stats && (
-          <span className="flex-none font-mono">
-            <span className="text-status-finished">+{stats.added}</span>{" "}
-            <span className="text-destructive">−{stats.removed}</span>
+        <span className="min-w-0 flex-1 truncate">{toolLine(item)}</span>
+        {item.status !== "done" && (
+          <span className={cn("flex-none font-sans text-[11px]", STATUS_STYLES[item.status])}>
+            {toolStatusLabel(item.status)}
           </span>
         )}
-        <span className={cn("ml-auto flex-none text-[11px]", STATUS_STYLES[item.status])}>
-          {toolStatusLabel(item.status)}
-        </span>
+        {hasDetail && (
+          <ChevronRight
+            className={cn("h-3 w-3 flex-none transition-transform", open && "rotate-90")}
+            aria-hidden="true"
+          />
+        )}
       </button>
       {open && (
-        <>
-          {item.input !== "" && <pre className={cn(CODE, "whitespace-pre-wrap break-words")}>{item.input}</pre>}
-          {item.output && <pre className={cn(CODE, "whitespace-pre-wrap break-words")}>{item.output}</pre>}
+        <div className="my-1 flex flex-col gap-1.5 font-mono">
+          {item.input !== "" && <pre className={CODE}>{item.input}</pre>}
+          {item.output && <pre className={CODE}>{item.output}</pre>}
           {item.diffs.map((diff, i) => (
-            <Diff key={`${diff.path}:${i}`} diff={diff} />
+            <div key={`${diff.path}:${i}`} className="flex flex-col gap-0.5">
+              <span className="text-[10.5px] text-faint">{diff.path}</span>
+              <DiffView diff={diff.patch} truncated={diff.truncated} />
+            </div>
           ))}
           {item.truncated && <TruncatedNote />}
-        </>
+        </div>
       )}
-    </div>
+    </li>
   );
 }

@@ -2,7 +2,8 @@
 //! L'adattatore traduce la sorgente dell'agente (hook, trascrizione, server
 //! locale) in `ChatEvent`; il core li normalizza e li inoltra al frontend.
 
-use crate::chat::{ChatCommand, ChatEvent, ChatFeatures, ChatItem};
+use super::{Effort, PermissionMode};
+use crate::chat::{ChatCommand, ChatEvent, ChatFeatures, ChatItem, OutgoingMessage};
 use crate::platform::Target;
 use serde_json::Value;
 use std::fmt;
@@ -63,6 +64,25 @@ impl fmt::Debug for ChatSink {
     }
 }
 
+/// fase 4a: chat. Cosa una sessione aperta sa cambiare dal composer: `None` =
+/// si cambia dalla chat; `Some(motivo)` = no, e il composer mostra il
+/// controllo disattivato con il motivo (vuoto = il core scrive quello generico,
+/// "<agente> sceglie ... all'avvio della sessione").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LiveControls {
+    pub model: Option<&'static str>,
+    pub effort: Option<&'static str>,
+    pub mode: Option<&'static str>,
+}
+
+impl LiveControls {
+    /// Niente si cambia a sessione aperta, con i motivi generici.
+    pub const FIXED: Self = Self { model: Some(""), effort: Some(""), mode: Some("") };
+}
+
+/// Messaggio di una sessione che non sa applicare un controllo.
+pub const CONTROL_UNSUPPORTED: &str = "L'agente non permette di cambiarlo dalla chat";
+
 /// Apertura della chat di un tab.
 pub trait ChatBridge: Sync {
     /// Cosa sa fare la chat di questo agente. Stabile e pura.
@@ -77,6 +97,18 @@ pub trait ChatBridge: Sync {
     /// Apre la sorgente della chat di un tab: gli eventi vanno a `sink`.
     /// Puo' bloccare (processo, rete): il core la chiama fuori dal main thread.
     fn open(&self, ctx: ChatContext, sink: ChatSink) -> Result<Box<dyn ChatSession>, String>;
+
+    /// fase 4a: chat. Cosa la sessione aperta sa cambiare dal composer (modello,
+    /// ragionamento, modalita'). Di base nulla.
+    fn live_controls(&self) -> LiveControls {
+        LiveControls::FIXED
+    }
+
+    /// fase 4a: chat. La modalita' di permesso con cui partono i tab interattivi
+    /// (non i worker, che hanno quella del workspace), se l'agente la fissa.
+    fn interactive_mode(&self) -> Option<PermissionMode> {
+        None
+    }
 }
 
 /// Una chat aperta. Chi la tiene e' l'hub, che chiama i metodi fuori dal main
@@ -87,6 +119,33 @@ pub trait ChatSession: Send + Sync {
 
     /// Esegue un comando dell'utente.
     fn send(&self, command: ChatCommand) -> Result<(), String>;
+
+    /// fase 4a: chat. Un messaggio dell'utente con i suoi allegati, gia' nella
+    /// cartella della sessione. Di base i percorsi (nella forma dell'ambiente
+    /// dell'agente) vanno in fondo al testo e l'agente li legge con i suoi
+    /// strumenti; un adattatore che passa le immagini all'agente in modo nativo
+    /// la sostituisce.
+    fn send_message(&self, message: OutgoingMessage) -> Result<(), String> {
+        self.send(ChatCommand::Send { text: message.text_with_paths() })
+    }
+
+    /// fase 4a: chat. Cambia il modello della sessione (gia' validato con il
+    /// `ModelCatalog` dell'agente). Solo se `live_controls().model` e' `None`.
+    fn set_model(&self, _model: &str) -> Result<(), String> {
+        Err(CONTROL_UNSUPPORTED.to_string())
+    }
+
+    /// fase 4a: chat. Cambia il ragionamento della sessione (uno dei livelli
+    /// dell'agente). Solo se `live_controls().effort` e' `None`.
+    fn set_effort(&self, _effort: Effort) -> Result<(), String> {
+        Err(CONTROL_UNSUPPORTED.to_string())
+    }
+
+    /// fase 4a: chat. Cambia la modalita' di permesso della sessione. Solo se
+    /// `live_controls().mode` e' `None`.
+    fn set_mode(&self, _mode: PermissionMode) -> Result<(), String> {
+        Err(CONTROL_UNSUPPORTED.to_string())
+    }
 
     /// Un frame arrivato da un hook del tab (prodotto da `hook_frame`, gia'
     /// autenticato dal canale). Puo' arrivare da thread diversi e in ordine

@@ -21,7 +21,7 @@ mod transcript_file;
 mod transcript_lines;
 
 use super::ClaudeCode;
-use crate::agents::{ChatBridge, ChatContext, ChatSession, ChatSink};
+use crate::agents::{ChatBridge, ChatContext, ChatSession, ChatSink, LiveControls, PermissionMode};
 use crate::chat::ChatFeatures;
 use serde_json::Value;
 use session::ClaudeChat;
@@ -40,4 +40,19 @@ impl ChatBridge for ClaudeCode {
     fn open(&self, ctx: ChatContext, sink: ChatSink) -> Result<Box<dyn ChatSession>, String> {
         Ok(Box::new(ClaudeChat::new(ctx, sink)))
     }
+
+    /// Modello e ragionamento si cambiano con i comandi `/model` e `/effort`,
+    /// che il terminale esegue anche mentre l'agente lavora. La modalita' no:
+    /// nel terminale si cambia solo ciclando con Maiusc+Tab, e l'app non sa da
+    /// quale si parte.
+    fn live_controls(&self) -> LiveControls {
+        LiveControls { model: None, effort: None, mode: Some(MODE_ONLY_IN_TERMINAL) }
+    }
+
+    /// I tab interattivi partono con `--dangerously-skip-permissions` (`INTERACTIVE_COMMAND`).
+    fn interactive_mode(&self) -> Option<PermissionMode> {
+        Some(PermissionMode::Bypass)
+    }
 }
+
+const MODE_ONLY_IN_TERMINAL: &str = "Claude Code cambia modalità solo nel terminale, con Maiusc+Tab";

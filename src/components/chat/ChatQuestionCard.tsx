@@ -1,20 +1,38 @@
 import type { ChatItem } from "../../lib/tauri";
+import { Button } from "../ui/button";
 
 type QuestionItem = Extract<ChatItem, { kind: "question" }>;
 
-/** Domanda dell'agente: per ora si risponde nel terminale. */
-export default function ChatQuestionCard({ item }: { item: QuestionItem }) {
+/**
+ * Scheda ambra di una domanda dell'agente. Le scelte si vedono ma si danno nel
+ * terminale: nessun agente oggi accetta la risposta dalla chat (disattivate con il motivo).
+ */
+export default function ChatQuestionCard({
+  item,
+  onOpenTerminal,
+}: {
+  item: QuestionItem;
+  onOpenTerminal?: () => void;
+}) {
   return (
-    <div className="flex max-w-[92%] flex-col gap-1.5 rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm">
-      <p>{item.prompt}</p>
-      {item.choices.length > 0 && (
-        <ul className="list-disc pl-5 text-xs text-muted-foreground">
-          {item.choices.map((choice, i) => (
-            <li key={i}>{choice}</li>
-          ))}
-        </ul>
-      )}
-      <p className="text-[11px] text-faint">Rispondi nel terminale</p>
+    <div
+      role="alert"
+      className="flex flex-col gap-2.5 rounded-xl border border-status-attention/45 bg-base px-3.5 py-[13px]"
+    >
+      <span className="text-[11px] font-medium uppercase tracking-[0.07em] text-status-attention">Domanda</span>
+      <p className="m-0 whitespace-pre-wrap break-words">{item.prompt}</p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {item.choices.map((choice, i) => (
+          <Button key={i} size="sm" variant="outline" disabled title="Si risponde nel terminale">
+            {choice}
+          </Button>
+        ))}
+        {onOpenTerminal && (
+          <Button size="sm" variant={item.choices.length > 0 ? "ghost" : "default"} onClick={onOpenTerminal}>
+            Rispondi nel terminale
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,11 +1,16 @@
 //! Comandi Tauri della chat. Validano l'input, risolvono l'agente tramite il
 //! contratto `ChatBridge` e passano il lavoro (che puo' bloccare) all'hub.
 
+use super::controls::{controls_of, ChatControls};
 use super::hub::{ChatHub, ChatOutput};
 use super::model::{ChatEvent, ChatFeatures, PermissionDecision};
+use super::outgoing::{OutgoingAttachment, OutgoingMessage};
 use super::permissions::{PermissionPrompt, PERMISSION_WAIT};
 use super::terminal::TabTerminal;
-use crate::agents::{registry, ChatContext, PermissionVerdict};
+use crate::agents::{registry, ChatContext, Effort, PermissionMode, PermissionVerdict};
+use crate::attachments::listing::{describe_with_path, AttachmentPaths};
+use crate::attachments::storage::Claimed;
+use crate::platform::TargetKind;
 use crate::ipc::NotifyPayload;
 use crate::workspaces::WorkspaceStore;
 use std::sync::Arc;
@@ -60,11 +65,114 @@ pub async fn chat_open(
     crate::blocking(move || open(&app, &tab_id, &agent_id, on_event)).await
 }
 
-/// Invia un messaggio dell'utente alla sessione del tab.
+/// Invia un messaggio dell'utente alla sessione del tab, con gli allegati
+/// caricati nello staging (`attachments`, id): si spostano nella cartella della
+/// sessione (l'id del tab) e tornano nello staging se l'invio fallisce.
 #[tauri::command]
-pub async fn chat_send(app: AppHandle, tab_id: String, text: String) -> Result<(), String> {
+pub async fn chat_send(
+    app: AppHandle,
+    tab_id: String,
+    text: String,
+    attachments: Option<Vec<String>>,
+) -> Result<(), String> {
     validate_tab(&tab_id)?;
-    crate::blocking(move || app.state::<ChatHub>().send(&tab_id, &text)).await
+    let ids = attachments.unwrap_or_default();
+    crate::attachments::validate_ids(&ids)?;
+    crate::blocking(move || {
+        let hub = app.state::<ChatHub>();
+        if ids.is_empty() {
+            return hub.send(&tab_id, &text);
+        }
+        let env = workspace_kind(&app, &tab_id)?;
+        let root = crate::attachments::app::root(&app)?;
+        let claimed = Claimed::take(&root, &tab_id, &ids)?;
+        let message = outgoing(&text, &claimed, AttachmentPaths { root: &root, env }, &tab_id);
+        log_attachments(&tab_id, &message);
+        match hub.send_message(&tab_id, message) {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                claimed.release();
+                Err(e)
+            }
+        }
+    })
+    .await
+}
+
+/// L'ambiente dell'agente del tab: decide la forma dei percorsi degli allegati.
+fn workspace_kind(app: &AppHandle, tab_id: &str) -> Result<TargetKind, String> {
+    let workspace_id = crate::pty::workspace_of_tab(app, tab_id).ok_or("Il terminale di questo tab non e' attivo")?;
+    Ok(app.state::<WorkspaceStore>().find(&workspace_id).ok_or("workspace non trovato")?.kind)
+}
+
+/// Il messaggio con gli allegati spostati nella sessione `session`.
+fn outgoing(text: &str, claimed: &Claimed, paths: AttachmentPaths<'_>, session: &str) -> OutgoingMessage {
+    let attachments = claimed
+        .attachments()
+        .iter()
+        .map(|a| OutgoingAttachment {
+            name: a.name.clone(),
+            mime: a.mime.clone(),
+            host_path: crate::attachments::layout::stored_file(paths.root, session, a).unwrap_or_default(),
+            line: describe_with_path(paths, session, a),
+        })
+        .collect();
+    OutgoingMessage { text: text.to_string(), attachments }
+}
+
+/// Riga di log degli allegati consegnati (nome, tipo e file sull'host).
+fn log_attachments(tab_id: &str, message: &OutgoingMessage) {
+    let list: Vec<String> =
+        message.attachments.iter().map(|a| format!("{} ({}) {}", a.name, a.mime, a.host_path.display())).collect();
+    log::info!("chat: {} allegati nel messaggio del tab {tab_id}: {}", list.len(), list.join(", "));
+}
+
+/// fase 4a: chat. I controlli del composer (modello, ragionamento, modalita')
+/// per l'agente `agent_id`: cosa offre e cosa cambia a sessione aperta.
+#[tauri::command]
+pub fn chat_controls(agent_id: String) -> Result<ChatControls, String> {
+    Ok(controls_of(registry::find(&agent_id)?))
+}
+
+/// fase 4a: chat. Cambia il modello della sessione aperta del tab.
+#[tauri::command]
+pub async fn chat_set_model(app: AppHandle, tab_id: String, model: String) -> Result<(), String> {
+    validate_tab(&tab_id)?;
+    crate::blocking(move || {
+        let hub = app.state::<ChatHub>();
+        let agent_id = hub.agent_of(&tab_id).ok_or("Nessuna chat aperta per questo tab")?;
+        let integration = registry::find(&agent_id)?;
+        let catalog = integration.capabilities().models.ok_or("L'agente non dichiara i suoi modelli")?;
+        if !catalog.is_valid(&model) {
+            return Err(format!("Modello non valido: {model}"));
+        }
+        if controls_of(integration).model.live {
+            hub.set_model(&tab_id, &model)
+        } else {
+            Err("L'agente non cambia modello a sessione aperta".to_string())
+        }
+    })
+    .await
+}
+
+/// fase 4a: chat. Cambia il ragionamento della sessione aperta del tab.
+#[tauri::command]
+pub async fn chat_set_effort(app: AppHandle, tab_id: String, effort: Effort) -> Result<(), String> {
+    validate_tab(&tab_id)?;
+    crate::blocking(move || {
+        let hub = app.state::<ChatHub>();
+        let agent_id = hub.agent_of(&tab_id).ok_or("Nessuna chat aperta per questo tab")?;
+        let controls = controls_of(registry::find(&agent_id)?);
+        if !controls.effort_levels.contains(&effort) {
+            return Err(format!("Livello di ragionamento non supportato: {}", effort.as_str()));
+        }
+        if controls.effort.live {
+            hub.set_effort(&tab_id, effort)
+        } else {
+            Err("L'agente non cambia ragionamento a sessione aperta".to_string())
+        }
+    })
+    .await
 }
 
 /// Interrompe il turno in corso.
@@ -145,4 +253,22 @@ pub fn on_permission_request(
 /// Chiude tutte le chat (uscita dall'app).
 pub fn close_all(app: &AppHandle) {
     app.state::<ChatHub>().close_all();
+}
+
+/// fase 4a: chat. Cambia la modalita' di permesso della sessione aperta del tab
+/// (`"plan"` | `"default"` | `"accept-edits"` | `"bypass"`).
+#[tauri::command]
+pub async fn chat_set_mode(app: AppHandle, tab_id: String, mode: String) -> Result<(), String> {
+    validate_tab(&tab_id)?;
+    let mode = PermissionMode::parse(&mode).ok_or_else(|| format!("Modalità non valida: {mode}"))?;
+    crate::blocking(move || {
+        let hub = app.state::<ChatHub>();
+        let agent_id = hub.agent_of(&tab_id).ok_or("Nessuna chat aperta per questo tab")?;
+        if controls_of(registry::find(&agent_id)?).mode.live {
+            hub.set_mode(&tab_id, mode)
+        } else {
+            Err("L'agente non cambia modalità a sessione aperta".to_string())
+        }
+    })
+    .await
 }

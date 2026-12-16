@@ -28,6 +28,11 @@ import type { GitStatusSummary } from "../bindings/GitStatusSummary.ts";
 import type { HeadroomSettings } from "../bindings/HeadroomSettings.ts";
 import type { HeadroomStatus } from "../bindings/HeadroomStatus.ts";
 import type { ChatEvent } from "../bindings/ChatEvent.ts";
+// fase 4a: chat
+import type { Attachment } from "../bindings/Attachment.ts";
+import type { AttachmentPreview } from "../bindings/AttachmentPreview.ts";
+import type { ChatControls } from "../bindings/ChatControls.ts";
+import type { Effort } from "../bindings/Effort.ts";
 import type { ChatFeatures } from "../bindings/ChatFeatures.ts";
 import type { ChatItem } from "../bindings/ChatItem.ts";
 import type { ChatOrigin } from "../bindings/ChatOrigin.ts";
@@ -108,6 +113,9 @@ export type {
   Workspace,
 };
 export type { DeliveryMode } from "../bindings/DeliveryMode.ts";
+// fase 4a: chat
+export type { Attachment, AttachmentPreview, ChatControls, Effort };
+export type { ChatControl } from "../bindings/ChatControl.ts";
 export type { E2eConfig } from "../bindings/E2eConfig.ts";
 export type { Launch } from "../bindings/Launch.ts";
 export type { MergeMethod } from "../bindings/MergeMethod.ts";
@@ -265,7 +273,9 @@ export const api = {
   chatOpen: (tabId: string, agentId: string, onEvent: Channel<ChatEvent>) =>
     invoke<ChatFeatures>("chat_open", { tabId, agentId, onEvent }),
 
-  chatSend: (tabId: string, text: string) => invoke<void>("chat_send", { tabId, text }),
+  /** Con `attachments` (id dello staging) gli allegati passano nella cartella della sessione del tab. */
+  chatSend: (tabId: string, text: string, attachments: readonly string[] = []) =>
+    invoke<void>("chat_send", { tabId, text, attachments }),
 
   chatInterrupt: (tabId: string) => invoke<void>("chat_interrupt", { tabId }),
 
@@ -277,6 +287,35 @@ export const api = {
 
   /** Idempotente. */
   chatClose: (tabId: string) => invoke<void>("chat_close", { tabId }),
+
+  // fase 4a: chat
+  /** Modello, ragionamento e modalita' del composer: cosa offre l'agente e cosa cambia a sessione aperta. */
+  chatControls: (agentId: string) => invoke<ChatControls>("chat_controls", { agentId }),
+
+  chatSetModel: (tabId: string, model: string) => invoke<void>("chat_set_model", { tabId, model }),
+
+  chatSetEffort: (tabId: string, effort: Effort) => invoke<void>("chat_set_effort", { tabId, effort }),
+
+  chatSetMode: (tabId: string, mode: PermissionMode) => invoke<void>("chat_set_mode", { tabId, mode }),
+
+  /** Copia nello staging un file scelto con il dialog del sistema. */
+  attachmentsStageFile: (path: string) => invoke<Attachment>("attachments_stage_file", { path }),
+
+  /** Mette nello staging i byte (base64) di un file incollato o trascinato. */
+  attachmentsStageBytes: (name: string, dataBase64: string) =>
+    invoke<Attachment>("attachments_stage_bytes", { name, dataBase64 }),
+
+  /** Toglie dallo staging gli allegati rimossi dal composer. */
+  attachmentsDiscard: (ids: readonly string[]) => invoke<void>("attachments_discard", { ids }),
+
+  attachmentsList: (session: string) => invoke<Attachment[]>("attachments_list", { session }),
+
+  /** Anteprima di un'immagine: nello staging (`session` null) o gia' inviata nella sessione. */
+  attachmentsPreview: (session: string | null, id: string) =>
+    invoke<AttachmentPreview>("attachments_preview", { session, id }),
+
+  /** Toglie gli allegati della sessione (tab chiuso dall'utente). */
+  attachmentsForgetSession: (session: string) => invoke<void>("attachments_forget_session", { session }),
 
   testAgentNotify: () => invoke<string>("test_agent_notify"),
 

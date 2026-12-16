@@ -1,12 +1,14 @@
-// Vista scelta per ogni tab (Terminale o Chat), per chiave. Un tab senza voce
-// mostra il terminale. Ogni transizione ritorna lo stesso stato se non cambia
-// nulla, cosi' l'archivio non notifica.
+// Vista scelta per ogni tab (Chat o Terminale), per chiave. Un tab senza voce
+// mostra la chat (fase 4a: e' la vista predefinita per gli agenti che la
+// supportano; un tab senza chat mostra comunque il terminale, lo decide chi
+// legge). Ogni transizione ritorna lo stesso stato se non cambia nulla, cosi'
+// l'archivio non notifica.
 
 import { createStore } from "../lib/store.ts";
 
 export type PaneView = "terminal" | "chat";
 
-export const DEFAULT_PANE_VIEW: PaneView = "terminal";
+export const DEFAULT_PANE_VIEW: PaneView = "chat";
 
 export type PaneViewState = Readonly<Record<string, PaneView>>;
 
