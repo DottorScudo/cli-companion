@@ -1541,13 +1541,16 @@ src/
   `gridRects(n)` = griglia automatica (cols = ceil(sqrt n), rows = ceil(n/cols), ultima
   riga incompleta allargata a tutta larghezza, rettangoli in %), `reorderIds`,
   e le transizioni di stato dei gruppi (`openTab`, `closeTabIn`, `selectGroup`,
-  `setActivePane`, `toggleMaximize`, `reorderTabs`, `reorderGroups`, `computePaneLayouts`).
+  `setActivePane`, `toggleMaximize`, `reorderTabs`, `reorderGroups`, `shiftGroup`, `computePaneLayouts`).
 - **Gruppi per workspace**: la barra del titolo ha un tab per ogni workspace con almeno un
   terminale (nome, numero di terminali, stato aggregato: ❗ > ✓ > pallino giallo).
   Ordine = prima apertura, modificabile trascinando le tab (HTML5 DnD: `stores/titleTabDrag.ts`,
-  `app/actions/titleTabs.ts`, transizione `reorderGroups`). L'ordine è quello di
+  `app/actions/titleTabs.ts`, transizione `reorderGroups`) o da tastiera: con il focus su
+  una tab di progetto **Alt+← / Alt+→** la spostano di una posizione (`lib/titleTabKeys.ts`,
+  `shiftGroup`), il focus la segue e una regione `aria-live` annuncia la nuova posizione; il
+  gestore è sulla tab, quindi nei terminali i tasti restano alle CLI. L'ordine è quello di
   `layout.groups`, quindi si salva con la sessione, ed è indipendente da quello della Sidebar;
-  un gruppo chiuso e riaperto torna in fondo. La tab "Globale" resta prima, non si trascina e
+  un gruppo chiuso e riaperto torna in fondo. La tab "Globale" resta prima, non si trascina, non si sposta e
   non accetta rilasci. Aprire un terminale ne attiva il gruppo; il click su una card della
   Sidebar (non sui pulsanti) seleziona il gruppo; l'ultimo terminale chiuso fa sparire il
   gruppo e ne seleziona un altro.
@@ -1595,7 +1598,7 @@ src/
   bordi lo gestisce tao): `components/TitleBar.tsx` (44px) ha logo, tab dei gruppi
   (`★ Globale (N)` per primo, poi i workspace, con la favicon del progetto se c'è; tab attivo fuso col contenuto sotto, tinta
   arancio se serve una risposta; scroll orizzontale in overflow; le tab dei workspace si
-  riordinano trascinandole, con barra di rilascio `bg-primary` e tab trascinata attenuata) e i pulsanti
+  riordinano trascinandole (o con Alt+←/→), con barra di rilascio `bg-primary` e tab trascinata attenuata) e i pulsanti
   minimizza / massimizza-ripristina / chiudi (46px, chiudi rosso). Le zone libere sono
   `data-tauri-drag-region` (trascina; doppio clic = massimizza); i controlli no.
   Chiudi usa `close()`, quindi passa dall'`onCloseRequested` registrato da
