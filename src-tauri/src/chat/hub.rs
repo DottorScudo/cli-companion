@@ -7,9 +7,10 @@
 
 use super::limits::{MAX_SEND_BYTES, MAX_TRANSCRIPT_HINTS, MAX_TRANSCRIPT_PATH_BYTES};
 use super::model::{ChatCommand, ChatEvent, ChatFeatures, PermissionDecision, PermissionState};
+use super::outgoing::OutgoingMessage;
 use super::permissions::{final_state, is_hook_card, permission_card, verdict_of, PermissionDesk, PermissionPrompt};
 use super::state::ChatState;
-use crate::agents::{ChatBridge, ChatContext, ChatSession, ChatSink, PermissionVerdict};
+use crate::agents::{ChatBridge, ChatContext, ChatSession, ChatSink, Effort, PermissionMode, PermissionVerdict};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -126,14 +127,43 @@ impl ChatHub {
 
     /// Invia un messaggio dell'utente all'agente.
     pub fn send(&self, tab_id: &str, text: &str) -> Result<(), String> {
-        if text.trim().is_empty() {
+        self.send_message(tab_id, OutgoingMessage::text(text))
+    }
+
+    /// fase 4a: chat. Invia un messaggio con i suoi allegati (gia' nella
+    /// cartella della sessione): il testo puo' mancare se c'e' almeno un allegato.
+    pub fn send_message(&self, tab_id: &str, message: OutgoingMessage) -> Result<(), String> {
+        if message.text.trim().is_empty() && message.attachments.is_empty() {
             return Err("Il messaggio e' vuoto".to_string());
         }
-        if text.len() > MAX_SEND_BYTES {
+        if message.text.len() > MAX_SEND_BYTES {
             return Err(format!("Il messaggio e' troppo lungo (massimo {} KiB)", MAX_SEND_BYTES / KIB));
         }
         let tab = self.live_tab(tab_id)?;
-        run(&tab, ChatCommand::Send { text: text.to_string() }, "invio del messaggio")
+        tab.session.send_message(message).map_err(|e| format!("invio del messaggio non riuscito: {e}"))
+    }
+
+    /// fase 4a: chat. Cambia il modello della sessione (gia' validato dal chiamante).
+    pub fn set_model(&self, tab_id: &str, model: &str) -> Result<(), String> {
+        let tab = self.live_tab(tab_id)?;
+        tab.session.set_model(model).map_err(|e| format!("cambio di modello non riuscito: {e}"))
+    }
+
+    /// fase 4a: chat. Cambia il ragionamento della sessione (gia' validato dal chiamante).
+    pub fn set_effort(&self, tab_id: &str, effort: Effort) -> Result<(), String> {
+        let tab = self.live_tab(tab_id)?;
+        tab.session.set_effort(effort).map_err(|e| format!("cambio di ragionamento non riuscito: {e}"))
+    }
+
+    /// fase 4a: chat. Cambia la modalita' di permesso della sessione.
+    pub fn set_mode(&self, tab_id: &str, mode: PermissionMode) -> Result<(), String> {
+        let tab = self.live_tab(tab_id)?;
+        tab.session.set_mode(mode).map_err(|e| format!("cambio di modalità non riuscito: {e}"))
+    }
+
+    /// L'agente della chat aperta del tab, se la sorgente non e' finita.
+    pub fn agent_of(&self, tab_id: &str) -> Option<String> {
+        self.live_tab(tab_id).ok().map(|tab| tab.agent_id.clone())
     }
 
     /// Interrompe il turno in corso, se l'agente lo permette.

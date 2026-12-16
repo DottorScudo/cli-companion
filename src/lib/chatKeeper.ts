@@ -34,6 +34,11 @@ export interface ChatKeeperDeps {
   close: (tabId: string) => Promise<void>;
   /** Errore di una chiusura: non si ignora mai. */
   onError: (scope: string, err: unknown) => void;
+  /**
+   * Il tab e' stato chiuso dall'utente (non un cambio di agente o una
+   * riapertura): toglie cio' che resta della sessione, per esempio gli allegati.
+   */
+  forget?: (tabId: string) => Promise<void>;
 }
 
 interface Entry {
@@ -52,10 +57,27 @@ export interface ChatKeeper {
   retry: (tabId: string) => void;
   /** Toglie la voce del tab e chiude la chat nel backend. */
   close: (tabId: string) => void;
+  /**
+   * Segue la chat del tab senza aprirla (intestazione, titolo): `listener` scatta a ogni
+   * cambio della sua voce, anche se nasce dopo. Ritorna la disiscrizione.
+   */
+  observe: (tabId: string, listener: () => void) => () => void;
 }
 
 export function createChatKeeper(deps: ChatKeeperDeps): ChatKeeper {
   const entries = new Map<string, Entry>();
+  const observers = new Map<string, Set<() => void>>();
+
+  const notifyObservers = (tabId: string) => {
+    const set = observers.get(tabId);
+    if (set) for (const listener of [...set]) if (set.has(listener)) listener();
+  };
+
+  /** Il tab della voce, se la voce e' ancora quella attuale. */
+  const tabOf = (entry: Entry): string | undefined => {
+    for (const [tabId, current] of entries) if (current === entry) return tabId;
+    return undefined;
+  };
 
   const setView = (entry: Entry, view: ChatSessionView) => {
     if (view === entry.view) return;
@@ -63,6 +85,8 @@ export function createChatKeeper(deps: ChatKeeperDeps): ChatKeeper {
     for (const listener of [...entry.listeners]) {
       if (entry.listeners.has(listener)) listener();
     }
+    const tabId = tabOf(entry);
+    if (tabId !== undefined) notifyObservers(tabId);
   };
 
   const closeBackend = (tabId: string, previous: Promise<void>) =>
@@ -91,6 +115,7 @@ export function createChatKeeper(deps: ChatKeeperDeps): ChatKeeper {
     const entry: Entry = { agentId, view: LOADING_VIEW, listeners: new Set(), settled: after };
     entries.set(tabId, entry);
     start(tabId, entry, after);
+    notifyObservers(tabId);
     return entry;
   };
 
@@ -114,14 +139,36 @@ export function createChatKeeper(deps: ChatKeeperDeps): ChatKeeper {
     entry.view = LOADING_VIEW;
     start(tabId, entry, Promise.resolve());
     for (const listener of [...entry.listeners]) listener();
+    notifyObservers(tabId);
   };
 
   const close = (tabId: string) => {
     const entry = entries.get(tabId);
-    if (!entry) return;
+    observers.delete(tabId);
+    const forget = deps.forget;
+    const forgetSession = () =>
+      forget ? forget(tabId).catch((e) => deps.onError("pulizia della sessione", e)) : Promise.resolve();
+    if (!entry) {
+      void forgetSession();
+      return;
+    }
     entries.delete(tabId);
-    void closeBackend(tabId, entry.settled);
+    void closeBackend(tabId, entry.settled).then(forgetSession);
   };
 
-  return { subscribe, get: (tabId) => entries.get(tabId)?.view ?? LOADING_VIEW, retry, close };
+  const observe = (tabId: string, listener: () => void): (() => void) => {
+    let set = observers.get(tabId);
+    if (!set) {
+      set = new Set();
+      observers.set(tabId, set);
+    }
+    set.add(listener);
+    const own = set;
+    return () => {
+      own.delete(listener);
+      if (own.size === 0 && observers.get(tabId) === own) observers.delete(tabId);
+    };
+  };
+
+  return { subscribe, get: (tabId) => entries.get(tabId)?.view ?? LOADING_VIEW, retry, close, observe };
 }

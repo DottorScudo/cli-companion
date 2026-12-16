@@ -341,3 +341,49 @@ fn the_context_of_the_open_carries_the_transcript_to_the_session() {
     hub.open(&fake, AGENT, ctx, received.output()).unwrap();
     assert_eq!(fake.chat.opened_transcript().as_deref(), Some("/t/a.jsonl"));
 }
+
+// fase 4a: chat — messaggi con allegati e controlli del composer.
+
+fn attachment_line(name: &str) -> crate::chat::outgoing::OutgoingAttachment {
+    crate::chat::outgoing::OutgoingAttachment {
+        name: name.to_string(),
+        mime: "image/png".to_string(),
+        host_path: std::path::PathBuf::from(name),
+        line: format!("/data/{name} — {name} (image/png, 1 bytes)"),
+    }
+}
+
+#[test]
+fn attachments_reach_a_session_without_native_images_as_paths_in_the_text() {
+    use crate::chat::outgoing::{OutgoingMessage, ATTACHMENTS_HEADER};
+    let (hub, fake, received) = (ChatHub::default(), fake(), Received::default());
+    open(&hub, &fake, &received).unwrap();
+    let only_attachments = OutgoingMessage { text: "  ".to_string(), attachments: vec![attachment_line("a.png")] };
+    hub.send_message(TAB, only_attachments).unwrap();
+    let with_text = OutgoingMessage { text: "guarda".to_string(), attachments: vec![attachment_line("b.png")] };
+    hub.send_message(TAB, with_text).unwrap();
+    assert_eq!(
+        fake.chat.received(),
+        vec![
+            ChatCommand::Send { text: format!("{ATTACHMENTS_HEADER}\n- /data/a.png — a.png (image/png, 1 bytes)") },
+            ChatCommand::Send {
+                text: format!("guarda\n\n{ATTACHMENTS_HEADER}\n- /data/b.png — b.png (image/png, 1 bytes)")
+            },
+        ]
+    );
+    // Ne' testo ne' allegati: niente da inviare.
+    assert!(hub.send_message(TAB, OutgoingMessage::default()).unwrap_err().contains("vuoto"));
+}
+
+#[test]
+fn composer_controls_are_unsupported_unless_the_session_implements_them() {
+    use crate::agents::{Effort, PermissionMode, CONTROL_UNSUPPORTED};
+    let (hub, fake, received) = (ChatHub::default(), fake(), Received::default());
+    open(&hub, &fake, &received).unwrap();
+    assert!(hub.set_model(TAB, "m").unwrap_err().contains(CONTROL_UNSUPPORTED));
+    assert!(hub.set_effort(TAB, Effort::High).unwrap_err().contains(CONTROL_UNSUPPORTED));
+    assert!(hub.set_mode(TAB, PermissionMode::Plan).unwrap_err().contains(CONTROL_UNSUPPORTED));
+    assert_eq!(hub.agent_of(TAB).as_deref(), Some(AGENT));
+    assert_eq!(hub.agent_of("altro"), None);
+    assert!(fake.chat.received().is_empty());
+}

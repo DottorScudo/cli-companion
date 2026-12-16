@@ -42,9 +42,14 @@ pub fn staged_dir(root: &Path, id: &str) -> Result<PathBuf, String> {
     Ok(staging_dir(root).join(checked(id, INVALID_ID)?))
 }
 
+/// La cartella che contiene quelle delle sessioni (mai lo staging).
+pub fn sessions_root(root: &Path) -> PathBuf {
+    root.join(SESSIONS_DIR)
+}
+
 /// La cartella degli allegati di una sessione.
 pub fn session_dir(root: &Path, session: &str) -> Result<PathBuf, String> {
-    Ok(root.join(SESSIONS_DIR).join(checked(session, INVALID_SESSION)?))
+    Ok(sessions_root(root).join(checked(session, INVALID_SESSION)?))
 }
 
 /// La cartella di un allegato inviato nella sessione.
@@ -85,6 +90,7 @@ mod tests {
         let file = stored_file(&root, "tab-1", &attachment("att-1-2", "a b.txt")).unwrap();
         assert_eq!(file, root.join("sessions").join("tab-1").join("att-1-2").join("a b.txt"));
         assert_eq!(session_dir(&root, "tab-1").unwrap(), root.join("sessions").join("tab-1"));
+        assert_eq!(sessions_root(&root), root.join("sessions"));
     }
 
     #[test]

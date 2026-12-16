@@ -3,6 +3,7 @@
 //! Il core non sa quale agente c'e' dietro: parla solo con il contratto.
 
 mod commands;
+mod controls;
 mod hub;
 mod limits;
 #[cfg_attr(
@@ -11,6 +12,7 @@ mod limits;
 )]
 mod model;
 mod normalize;
+pub(crate) mod outgoing;
 mod permissions;
 mod state;
 mod terminal;
@@ -25,3 +27,4 @@ pub use model::{
     ToolStatus, TurnOutcome,
 };
 pub use normalize::cut;
+pub use outgoing::OutgoingMessage;

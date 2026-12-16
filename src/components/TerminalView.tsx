@@ -16,6 +16,7 @@ import { RESTORE_SEPARATOR, SCROLLBACK_LINES, SCROLLBACK_SAVE_MS } from "../lib/
 import { cn } from "../lib/utils";
 import PaneHeader from "./PaneHeader";
 import ChatView from "./chat/ChatView";
+import type { ChatPaneInfo } from "./chat/ChatView";
 import { useInertRef } from "./workbench/useInertRef";
 import type { PaneView } from "../stores/paneView";
 import type { PtyEvent } from "../lib/tauri";
@@ -89,6 +90,11 @@ interface Props {
   /** Vista mostrata (gia' ridotta a "terminal" se la chat non e' disponibile). */
   paneView?: PaneView;
   onPaneViewChange?: (tabId: string, view: PaneView) => void;
+  // fase 4a: chat
+  /** Agente, inizio e modifiche della sessione, per l'intestazione. */
+  sessionMeta?: { agentName: string | null; startedAt: number; changes: number; onShowChanges?: () => void };
+  /** Cio' che la chat sa della sessione (agente, workspace, worker, modifiche). */
+  chatInfo?: ChatPaneInfo;
 }
 
 function TerminalView({
@@ -127,6 +133,8 @@ function TerminalView({
   awaitingAnswer = false,
   paneView = "terminal",
   onPaneViewChange,
+  sessionMeta,
+  chatInfo,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const onExitRef = useRef(onExit);
@@ -546,6 +554,10 @@ function TerminalView({
           usage={usage}
           branch={branch}
           view={switcher}
+          agentName={sessionMeta?.agentName}
+          startedAt={sessionMeta?.startedAt}
+          changes={sessionMeta?.changes}
+          onShowChanges={sessionMeta?.onShowChanges}
           maximized={maximized}
           onToggleMaximize={() => onToggleMaximize(tabId)}
           onClose={() => onClose(tabId)}
@@ -570,6 +582,7 @@ function TerminalView({
                 focused={focused}
                 active={active}
                 awaitingAnswer={awaitingAnswer}
+                info={chatInfo}
               />
             </div>
           )}

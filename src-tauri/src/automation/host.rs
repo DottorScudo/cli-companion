@@ -274,10 +274,13 @@ impl Host for TauriHost {
 
     fn worker_permissions_file(&self, ws: &Workspace, agent: &str) -> Result<Option<String>, String> {
         let data_dir = auto::data_dir(&self.0)?;
-        // Nessuna cartella fuori dal repository da leggere senza conferme: gli
-        // allegati dell'Agents HUB non ci sono piu' (0.32). Il contratto resta
-        // per gli allegati della chat (fase 4).
-        agents::worker_permissions_file(agent, &data_dir, &ws.id, ws.kind, ws.worker.rules_for(agent), &[])
+        // fase 4a: chat. I worker leggono senza conferme (e non modificano mai)
+        // gli allegati che l'utente manda nella loro chat. Il file delle regole
+        // e' del workspace e si scrive prima che il tab del worker esista: la
+        // cartella piu' stretta che contiene la sessione del worker e' quella
+        // delle sessioni, mai lo staging ne' il resto dei dati dell'app.
+        let readable = [crate::attachments::layout::sessions_root(&crate::attachments::app::root(&self.0)?)];
+        agents::worker_permissions_file(agent, &data_dir, &ws.id, ws.kind, ws.worker.rules_for(agent), &readable)
     }
 
     fn emit_spawn(&self, ev: &SpawnEvent) {

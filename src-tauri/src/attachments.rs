@@ -12,15 +12,10 @@
 //! ogni caricamento); gli allegati di una sessione chiusa si tolgono con
 //! `storage::forget_session`.
 //!
-//! Collegamento: per ora c'e' solo l'API Rust e la pulizia dello staging
-//! all'avvio. I comandi Tauri (staging da percorso e da byte, lettura per
-//! l'anteprima, percorso per aprire il file) arrivano con la chat unificata
-//! della fase 4: per questo il modulo e' pubblico nella libreria e i suoi test
-//! ne esercitano tutta l'API. Nato dagli allegati dell'Agents HUB (0.31).
-//! Quando la chat aprira' gli allegati con l'app predefinita va aggiunto in
-//! `capabilities/default.json` il permesso `opener:allow-open-path` sulla sola
-//! cartella delle sessioni (`$APPDATA/attachments/sessions/**`): oggi non c'e',
-//! perche' nessuno lo usa.
+//! Collegamento: i comandi Tauri della chat (`commands`: staging da percorso e
+//! da byte, rimozione, elenco, anteprima, oblio della sessione) e la consegna
+//! con il messaggio in `chat_send`, che sposta gli allegati nella cartella
+//! della sessione (l'id del tab). Nato dagli allegati dell'Agents HUB (0.31).
 //!
 //! Un file per responsabilita':
 //! - `name`: pulizia dei nomi per Windows (puro);
@@ -28,9 +23,11 @@
 //! - `layout`: i percorsi, con la validazione di ogni componente (puro);
 //! - `listing`: come gli allegati si raccontano agli agenti (puro);
 //! - `storage`: le operazioni su disco (staging, spostamento, elenco, pulizia);
-//! - `app`: la radice nella cartella dati dell'app e la pulizia all'avvio.
+//! - `app`: la radice nella cartella dati dell'app e la pulizia all'avvio;
+//! - `commands`: i comandi Tauri della chat.
 
 pub mod app;
+pub mod commands;
 pub mod layout;
 pub mod listing;
 mod mime;
@@ -40,6 +37,7 @@ pub mod storage;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
+use ts_rs::TS;
 
 /// Allegati di un messaggio.
 pub const ATTACHMENTS_MAX: usize = 5;
@@ -50,7 +48,8 @@ const ID_PREFIX: &str = "att";
 
 /// Un file allegato. Il percorso non si salva: si ricava da radice, sessione,
 /// `id` e `name` (`layout::stored_file`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub struct Attachment {
     /// `att-<millisecondi>-<n>` (`next_id`).
     pub id: String,
