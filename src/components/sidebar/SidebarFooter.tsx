@@ -6,12 +6,13 @@ import { openHeadroomDashboard } from "../../app/actions/headroom";
 import { openSettings } from "../../app/actions/settings";
 import { configStore } from "../../stores/config";
 import { uiStore } from "../../stores/ui";
+import StatusLegend from "./StatusLegend";
 import UsageMeters from "./UsageMeters";
 import { ICON_BTN } from "./styles";
 
 /**
  * Piede della sidebar: limiti di utilizzo (prima stavano nella barra di stato), poi Impostazioni con il
- * pallino dell'aggiornamento e la versione, e Headroom se è attivo.
+ * pallino dell'aggiornamento e la versione, la legenda degli stati (?) e Headroom se è attivo.
  */
 export default function SidebarFooter() {
   const updateAvailable = useStore(uiStore, (s) => s.updateAvailable);
@@ -32,6 +33,7 @@ export default function SidebarFooter() {
           {updateAvailable && <UpdateDot />}
           {appVersion && <span className="ml-auto font-mono text-[11px] text-faint">v{appVersion}</span>}
         </button>
+        <StatusLegend />
         {headroomEnabled && (
           <button
             type="button"

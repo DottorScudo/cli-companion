@@ -387,3 +387,29 @@ export function overlayTitle(model: Pick<OverlayModel, "working" | "capacity" | 
 export function planEnabled(ws: { project_enabled?: boolean | null }): boolean {
   return ws.project_enabled === true;
 }
+
+// ---------------------------------------------------------------- "Adesso"
+
+/** La coda di un workspace in poche parole per la barra "Adesso". */
+export interface QueueNowSummary {
+  /** Worker occupati e posti: "1/3"; `null` se la coda non è caricata o è in pausa. */
+  counts: string | null;
+  /** Cosa succede dopo: "prossimo #7", "nessun task pronto", "coda vuota", "in pausa", "fuori fascia oraria". */
+  hint: string | null;
+}
+
+/**
+ * "Coda · n/m · prossimo #id": quanti worker lavorano su quanti possibili e il primo task pronto a partire.
+ * `board` assente (non ancora caricata) = niente numeri.
+ */
+export function queueNowSummary(
+  board: Pick<BoardView, "tasks" | "delivery" | "max_parallel" | "paused" | "schedule_blocked"> | null,
+): QueueNowSummary {
+  if (!board) return { counts: null, hint: null };
+  if (board.paused) return { counts: null, hint: "in pausa" };
+  const counts = `${runningTasks(board).length}/${workerCapacity(board)}`;
+  if (board.schedule_blocked) return { counts, hint: "fuori fascia oraria" };
+  const queued = board.tasks.filter((t) => t.status === "queued");
+  const next = firstReady(queued);
+  return { counts, hint: next ? `prossimo #${next.id}` : queued.length > 0 ? "nessun task pronto" : "coda vuota" };
+}

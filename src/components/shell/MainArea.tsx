@@ -8,12 +8,14 @@ import Workbench from "../workbench/Workbench";
 import CodeSection from "./CodeSection";
 import HomeView from "./HomeView";
 import TasksSection from "./TasksSection";
+import TopLine from "./TopLine";
 import WorkspaceHeader from "./WorkspaceHeader";
 
 /**
- * Area principale, a destra della sidebar: Home, In attesa di te o il workspace mostrato (intestazione e
- * sezioni Sessioni · Task · Codice). Le sessioni restano sempre montate: Task e Codice le coprono sotto
- * l'intestazione, Home e In attesa di te coprono tutta l'area. Nessun overlay di navigazione oltre a questo.
+ * Area principale, a destra della sidebar: in cima la riga del percorso e di "Adesso"; sotto Home, In attesa
+ * di te o il workspace mostrato (intestazione e sezioni Sessioni · Task · Codice). Le sessioni restano sempre
+ * montate: Task e Codice le coprono sotto l'intestazione, Home e In attesa di te coprono tutta l'area sotto
+ * la riga in cima. Nessun overlay di navigazione oltre a questo.
  */
 function MainArea() {
   const view = useShownView();
@@ -24,26 +26,29 @@ function MainArea() {
   const page = view === "workspace" && !ws ? "home" : view;
 
   return (
-    <main className="relative flex min-w-0 flex-1 flex-col bg-pane-area">
-      {ws && <WorkspaceHeader ws={ws} />}
-      <div className="relative flex min-h-0 flex-1">
-        <Workbench />
-        {ws && page === "workspace" && section === "tasks" && (
-          <div className="absolute inset-0 z-20 flex flex-col bg-pane-area">
-            <TasksSection workspace={ws} />
-          </div>
-        )}
-        {ws && page === "workspace" && section === "code" && (
-          <div className="absolute inset-0 z-20 flex flex-col bg-pane-area">
-            <CodeSection workspace={ws} />
+    <main className="flex min-w-0 flex-1 flex-col bg-pane-area">
+      <TopLine view={page} ws={ws} />
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        {ws && <WorkspaceHeader ws={ws} />}
+        <div className="relative flex min-h-0 flex-1">
+          <Workbench />
+          {ws && page === "workspace" && section === "tasks" && (
+            <div className="absolute inset-0 z-20 flex flex-col bg-pane-area">
+              <TasksSection workspace={ws} />
+            </div>
+          )}
+          {ws && page === "workspace" && section === "code" && (
+            <div className="absolute inset-0 z-20 flex flex-col bg-pane-area">
+              <CodeSection workspace={ws} />
+            </div>
+          )}
+        </div>
+        {page !== "workspace" && (
+          <div className="absolute inset-0 z-30 overflow-y-auto bg-pane-area">
+            {page === "home" ? <HomeView /> : <InboxView />}
           </div>
         )}
       </div>
-      {page !== "workspace" && (
-        <div className="absolute inset-0 z-30 overflow-y-auto bg-pane-area">
-          {page === "home" ? <HomeView /> : <InboxView />}
-        </div>
-      )}
     </main>
   );
 }

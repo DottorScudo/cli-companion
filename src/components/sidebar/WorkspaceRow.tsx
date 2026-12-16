@@ -12,7 +12,7 @@ import SessionRow from "./SessionRow";
 import WaitCount from "./WaitCount";
 import WorkspaceMenu from "./WorkspaceMenu";
 import { openFolder } from "./actions";
-import { ICON_BTN } from "./styles";
+import { ICON_BTN, SELECTED } from "./styles";
 import { useRowExpanded, useRowPlace, useRowSessions, useRowView } from "./useWorkspaceRow";
 import { useWorkspaceReorder } from "./useWorkspaceReorder";
 
@@ -48,8 +48,8 @@ function WorkspaceRow({ ws, now }: { ws: Workspace; now: number }) {
       )}
       <div
         className={cn(
-          "group/line flex items-center rounded-md transition-colors",
-          place === "other" ? "bg-surface-2" : "hover:bg-surface",
+          "group/line relative flex items-center rounded-md transition-colors",
+          place !== null ? SELECTED : "hover:bg-surface",
         )}
       >
         <button
@@ -57,7 +57,10 @@ function WorkspaceRow({ ws, now }: { ws: Workspace; now: number }) {
           onClick={() => toggleExpanded(ws.id)}
           aria-expanded={expanded}
           aria-label={`${expanded ? "Chiudi" : "Apri"} ${ws.name}`}
-          className="grid h-8 w-[22px] flex-shrink-0 place-items-center rounded-l-md text-faint hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className={cn(
+            "grid h-8 w-[22px] flex-shrink-0 place-items-center rounded-l-md hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+            place === null ? "text-faint" : "text-foreground",
+          )}
         >
           <ChevronRight
             className={cn("h-3.5 w-3.5 transition-transform motion-reduce:transition-none", expanded && "rotate-90")}
@@ -69,7 +72,7 @@ function WorkspaceRow({ ws, now }: { ws: Workspace; now: number }) {
           title={path}
           className={cn(
             "flex h-8 min-w-0 flex-1 items-center gap-2 pl-0.5 pr-1 text-left text-[13px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-            place !== null ? "font-medium text-foreground" : "text-text-secondary group-hover/line:text-foreground",
+            place === null && "text-text-secondary group-hover/line:text-foreground",
           )}
         >
           <span className="min-w-0 flex-1 truncate">{ws.name}</span>

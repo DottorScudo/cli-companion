@@ -1,8 +1,9 @@
 import type { TabStatus } from "../lib/agents";
+import { statusWord } from "../lib/status";
+import type { StatusTone } from "../lib/status";
 import { cn } from "../lib/utils";
 
-/** I quattro stati dell'interfaccia più "inattivo": al lavoro, aspetta te, fatto, fallito. */
-export type StatusTone = "run" | "wait" | "ok" | "err" | "idle";
+export type { StatusTone };
 
 /** Tono del pallino per lo stato di una sessione. */
 export function sessionTone(status: Pick<TabStatus, "icon" | "tone">): StatusTone {
@@ -10,14 +11,6 @@ export function sessionTone(status: Pick<TabStatus, "icon" | "tone">): StatusTon
   if (status.icon === "check") return "ok";
   return status.tone === "busy" ? "run" : "idle";
 }
-
-const TONE_LABEL: Record<StatusTone, string> = {
-  run: "Al lavoro",
-  wait: "Aspetta te",
-  ok: "Fatto",
-  err: "Fallito",
-  idle: "Inattiva",
-};
 
 /**
  * Pallino di stato: pulsa al lavoro, ha un alone quando aspetta te, pieno per fatto e fallito, vuoto se
@@ -32,11 +25,12 @@ export default function StatusDot({
   label?: string;
   className?: string;
 }) {
+  const text = label ?? statusWord(tone, null, true);
   return (
     <span
       role="img"
-      aria-label={label ?? TONE_LABEL[tone]}
-      title={label ?? TONE_LABEL[tone]}
+      aria-label={text}
+      title={text}
       data-tone={tone}
       className={cn("status-dot inline-block", className)}
     />

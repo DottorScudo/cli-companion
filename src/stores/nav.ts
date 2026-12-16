@@ -27,9 +27,9 @@ export interface NavState {
   inboxFilter: string | null;
 }
 
-/** Senza una sessione salvata si parte dalle sessioni del workspace mostrato (Home se non ce n'è nessuno). */
+/** All'avvio si parte sempre dalla Home: da lì si vede cosa lavora e cosa aspetta l'utente. */
 export const INITIAL_NAV: NavState = {
-  view: "workspace",
+  view: "home",
   section: "sessions",
   codeTab: "git",
   expanded: [],
@@ -104,8 +104,9 @@ export interface RestoredNav {
 
 /**
  * Navigazione salvata, validata: valori sconosciuti tornano a quelli iniziali e i workspace che non
- * esistono più si scartano. Senza `nav` (sessioni fino alla 0.31, anche con la vista Globale) si
- * riparte dalle sessioni dell'ultimo workspace attivo.
+ * esistono più si scartano. La vista salvata non conta: l'app si apre sempre sulla Home (sezione,
+ * workspace mostrato e workspace aperti nella sidebar si ricordano, per quando si entra in un workspace).
+ * Senza `nav` (sessioni fino alla 0.31, anche con la vista Globale) si riparte dall'ultimo workspace attivo.
  */
 export function parseNav(raw: unknown, workspaceIds: Iterable<string>): RestoredNav {
   if (!isObj(raw)) return { nav: INITIAL_NAV, workspaceId: null };
@@ -117,7 +118,7 @@ export function parseNav(raw: unknown, workspaceIds: Iterable<string>): Restored
   const workspaceId = typeof raw.workspaceId === "string" && known.has(raw.workspaceId) ? raw.workspaceId : null;
   return {
     nav: {
-      view: oneOf(NAV_VIEWS, raw.view, INITIAL_NAV.view),
+      view: INITIAL_NAV.view,
       section: oneOf(WORKSPACE_SECTIONS, raw.section, INITIAL_NAV.section),
       codeTab: oneOf(CODE_TABS, raw.codeTab, INITIAL_NAV.codeTab),
       expanded,

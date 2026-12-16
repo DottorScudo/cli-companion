@@ -19,6 +19,7 @@
   --base: #0f1419; /* sidebar e barra del titolo */
   --surface: #161c23; /* card, menu, dialog, hover */
   --surface-2: #1d242d; /* selezionato */
+  --sel: #242f3b; /* voce aperta nella sidebar: più chiara di tutto il resto */
   --border-strong: #2c3642;
   --pane-area: #0c1014; /* area di lavoro */
   --pane-header: #0f1419; /* intestazione dei pannelli */
@@ -90,6 +91,7 @@
   --color-base: var(--base);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-sel: var(--sel);
   --color-border-strong: var(--border-strong);
   --color-pane-area: var(--pane-area);
   --color-pane-header: var(--pane-header);

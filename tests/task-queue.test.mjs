@@ -22,6 +22,7 @@ import {
   planEnabled,
   positionsOf,
   queueHeadline,
+  queueNowSummary,
   queueNote,
   queueRows,
   queueSlots,
@@ -404,5 +405,39 @@ describe("Piano", () => {
     assert.equal(planEnabled({ project_enabled: false }), false);
     assert.equal(planEnabled({}), false);
     assert.equal(planEnabled({ project_enabled: null }), false);
+  });
+});
+
+describe("coda a colpo d'occhio per la barra Adesso", () => {
+  it("worker occupati sui posti e primo task pronto", () => {
+    const b = board([running("1"), task("2", "queued", { waiting_on: ["1"] }), task("3", "queued")], {
+      max_parallel: 2,
+    });
+    assert.deepEqual(queueNowSummary(b), { counts: "1/2", hint: "prossimo #3" });
+  });
+
+  it("senza nessun task pronto o senza task in coda lo dice", () => {
+    const blocked = board([task("2", "queued", { blocked_by: ["1"] })]);
+    assert.deepEqual(queueNowSummary(blocked), { counts: "0/3", hint: "nessun task pronto" });
+    assert.deepEqual(queueNowSummary(board([running("1")])), { counts: "1/3", hint: "coda vuota" });
+  });
+
+  it("in pausa niente numeri; fuori fascia oraria i numeri restano", () => {
+    assert.deepEqual(queueNowSummary(board([running("1")], { paused: true })), { counts: null, hint: "in pausa" });
+    assert.deepEqual(queueNowSummary(board([running("1")], { schedule_blocked: true })), {
+      counts: "1/3",
+      hint: "fuori fascia oraria",
+    });
+  });
+
+  it("coda non ancora caricata: niente", () => {
+    assert.deepEqual(queueNowSummary(null), { counts: null, hint: null });
+  });
+
+  it("consegna in seriale: un solo posto", () => {
+    const serial = board([running("1")], {
+      delivery: { mode: "local_merge", parallel: false, merge_method: "squash" },
+    });
+    assert.equal(queueNowSummary(serial).counts, "1/1");
   });
 });

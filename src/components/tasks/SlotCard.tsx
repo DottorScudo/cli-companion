@@ -3,6 +3,7 @@ import { Inbox } from "lucide-react";
 import AgentBadge from "./AgentBadge";
 import KindBadge from "./KindBadge";
 import PhaseBars from "./PhaseBars";
+import StatusState from "../StatusState";
 import { formatTaskDuration } from "../../lib/board";
 import type { Task } from "../../lib/board";
 import { agentBadge } from "../../lib/taskAgent";
@@ -53,19 +54,12 @@ function SlotCard({ index, task, paused, agents, now, selected, onSelect }: Prop
       )}
     >
       <span className={HEAD}>
-        <span
-          className={cn("h-2 w-2 flex-shrink-0 rounded-full", waiting ? "bg-status-attention" : "bg-status-running")}
-          aria-hidden="true"
-        />
         Worker {index + 1}
-        {waiting && (
-          <span className="rounded-full border border-status-attention/50 px-2 py-px text-[11px] font-normal normal-case tracking-normal text-status-attention">
-            Aspetta te
-          </span>
-        )}
-        <span className="ml-auto font-mono text-[11.5px] font-normal normal-case tracking-normal">
-          {formatTaskDuration(task, now)}
-        </span>
+        <StatusState
+          tone={waiting ? "wait" : "run"}
+          elapsed={formatTaskDuration(task, now)}
+          className="ml-auto font-normal normal-case tracking-normal"
+        />
       </span>
       <b className="line-clamp-2 break-words text-[13.5px] font-medium leading-snug">{task.title}</b>
       <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">

@@ -1,22 +1,13 @@
 import { useEffect, useState } from "react";
-import {
-  Check,
-  Code2,
-  Ellipsis,
-  GitBranch,
-  Maximize2,
-  MessageSquare,
-  Minimize2,
-  SquareTerminal,
-  X,
-} from "lucide-react";
+import { Code2, Ellipsis, GitBranch, Maximize2, MessageSquare, Minimize2, SquareTerminal, X } from "lucide-react";
 import type { TabStatus } from "../lib/agents";
 import { tabBadge } from "../lib/automation";
-import { elapsedShort, sessionDot, sessionDotLabel } from "../lib/chatSession";
-import type { SessionDot } from "../lib/chatSession";
+import { elapsedPrecise, elapsedShort, sessionDot } from "../lib/chatSession";
 import type { BranchLabel } from "../lib/gitInfo";
+import type { StatusTone } from "../lib/status";
 import { cn } from "../lib/utils";
 import type { PaneView } from "../stores/paneView";
+import StatusState from "./StatusState";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -62,29 +53,6 @@ interface Props {
   onTogglePanel?: () => void;
 }
 
-const DOT_STYLES: Record<SessionDot, string> = {
-  run: "bg-status-running animate-pulse motion-reduce:animate-none",
-  wait: "bg-status-attention shadow-[0_0_0_3px_color-mix(in_srgb,var(--status-attention)_22%,transparent)]",
-  ok: "bg-status-finished",
-  err: "bg-destructive",
-  idle: "border-[1.5px] border-faint bg-transparent",
-};
-
-/** Pallino di stato: colore e segno (pulsa, alone, spunta, croce) per i quattro stati. */
-function StatusDot({ dot }: { dot: SessionDot }) {
-  const label = sessionDotLabel(dot);
-  if (dot === "ok") return <Check role="img" aria-label={label} className="h-3 w-3 flex-none text-status-finished" />;
-  if (dot === "err") return <X role="img" aria-label={label} className="h-3 w-3 flex-none text-destructive" />;
-  return (
-    <span
-      role="img"
-      aria-label={label}
-      title={label}
-      className={cn("h-[7px] w-[7px] flex-none rounded-full", DOT_STYLES[dot])}
-    />
-  );
-}
-
 const VIEWS: { id: PaneView; label: string; icon: typeof MessageSquare }[] = [
   { id: "chat", label: "Chat", icon: MessageSquare },
   { id: "terminal", label: "Terminale", icon: SquareTerminal },
@@ -118,15 +86,33 @@ function ViewSwitch({ current, onChange }: { current: PaneView; onChange: (view:
   );
 }
 
-/** Il tempo trascorso, aggiornato ogni 30 secondi. */
-function useElapsed(startedAt: number | undefined): string | null {
+/** Il tempo trascorso, aggiornato ogni 30 secondi (ogni secondo mentre si mostra nella pillola). */
+function useElapsed(startedAt: number | undefined, everyMs: number): number | null {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (startedAt === undefined) return;
-    const id = setInterval(() => setNow(Date.now()), 30_000);
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), everyMs);
     return () => clearInterval(id);
-  }, [startedAt]);
-  return startedAt === undefined ? null : elapsedShort(now - startedAt);
+  }, [startedAt, everyMs]);
+  return startedAt === undefined ? null : now - startedAt;
+}
+
+/**
+ * Pillola grande dello stato: pallino e parola, con il tempo mentre lavora ("Al lavoro · 1m 12s"). Ha un
+ * orologio suo, così a ogni secondo si ridisegna solo lei e non l'intestazione.
+ */
+function StatePill({ tone, startedAt }: { tone: StatusTone; startedAt: number | undefined }) {
+  const running = tone === "run";
+  const ms = useElapsed(running ? startedAt : undefined, 1000);
+  return (
+    <StatusState
+      tone={tone}
+      variant="pill"
+      elapsed={ms === null ? null : elapsedPrecise(ms)}
+      className="flex-shrink-0"
+    />
+  );
 }
 
 const ICON_BTN =
@@ -160,7 +146,9 @@ export default function PaneHeader({
 }: Props) {
   const dot = sessionDot(status.tone, automation?.status);
   const badge = tabBadge({ automation, intake });
-  const elapsed = useElapsed(startedAt);
+  // Da fermo si mostra da quanto è aperta (ogni 30 secondi); mentre lavora il tempo sta nella pillola.
+  const sinceOpen = useElapsed(dot === "run" ? undefined : startedAt, 30_000);
+  const elapsed = sinceOpen === null ? null : elapsedShort(sinceOpen);
   const title = prefix ? `${prefix} / ${label}` : label;
   return (
     <div
@@ -171,7 +159,7 @@ export default function PaneHeader({
       title={automation ? `${title}\n${automation.tooltip}` : title}
       className="flex h-[38px] flex-shrink-0 cursor-grab select-none items-center gap-2.5 border-b bg-pane-header pl-3 pr-1.5 active:cursor-grabbing"
     >
-      <StatusDot dot={dot} />
+      <StatePill tone={dot} startedAt={startedAt} />
       {prefix && (
         <>
           <span className="max-w-[30%] flex-shrink truncate text-xs text-faint">{prefix}</span>

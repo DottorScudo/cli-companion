@@ -1,43 +1,22 @@
 import { memo, useCallback } from "react";
 import { focusTerminal, goInbox, openWorkspace } from "../../app/actions/view";
 import { useInboxCounts } from "../../hooks/useInbox";
-import { useStore, useStores } from "../../hooks/useStore";
+import { useAllSessions } from "../../hooks/useSessions";
+import { useStore } from "../../hooks/useStore";
 import { displayStatus, queuedTasks, runningTasks } from "../../lib/board";
 import type { BoardView } from "../../lib/board";
+import { homeLead, overviewStats, waitingText } from "../../lib/overview";
+import type { StatusTone } from "../../lib/status";
 import { runningElapsed } from "../../lib/taskPanel";
 import type { Workspace } from "../../lib/tauri";
 import { boardsStore } from "../../stores/boards";
-import { configStore } from "../../stores/config";
-import { layoutStore } from "../../stores/layout";
-import { allSessions, sameSidebarTerminals } from "../../stores/selectors";
 import type { SidebarTerminal } from "../../stores/selectors";
-import { runtimeStore } from "../../stores/tabRuntime";
-import { tabsStore } from "../../stores/tabs";
 import { visibleWorkspaces, workspacesStore } from "../../stores/workspaces";
 import StatusDot, { sessionTone } from "../StatusDot";
-import type { StatusTone } from "../StatusDot";
+import StatusState from "../StatusState";
 import { usePanelNow } from "../tasks/usePanelNow";
 
-const SESSION_STORES = [layoutStore, tabsStore, runtimeStore, workspacesStore, configStore] as const;
-
-const computeSessions = () =>
-  allSessions(
-    layoutStore.getState().layout,
-    tabsStore.getState(),
-    runtimeStore.getState(),
-    visibleWorkspaces(workspacesStore.getState()),
-    configStore.getState().builtinLaunches,
-  );
-
 const SECTION_TITLE = "mb-2.5 text-[11px] font-medium uppercase tracking-[0.07em] text-faint";
-
-const STATE_WORD: Record<StatusTone, string> = {
-  wait: "Aspetta te",
-  run: "Al lavoro",
-  ok: "Fatto",
-  err: "Fallito",
-  idle: "Inattiva",
-};
 
 /** Scheda di un workspace: task in corso (con chi aspetta l'utente) e cosa parte dopo. */
 function WorkspaceCard({
@@ -63,12 +42,14 @@ function WorkspaceCard({
       className="flex flex-col gap-2.5 rounded-[10px] border bg-base p-3.5 text-left transition-colors hover:border-border-strong focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
     >
       <span className="flex items-center gap-2 font-semibold">
-        <StatusDot tone={tone} />
         <span className="min-w-0 truncate">{ws.name}</span>
-        {waiting > 0 && (
-          <span className="ml-auto whitespace-nowrap rounded-full bg-status-attention/15 px-2 py-0.5 text-[11.5px] font-normal text-status-attention">
-            {waiting === 1 ? "1 aspetta te" : `${waiting} aspettano te`}
+        {waiting > 0 ? (
+          <span className="ml-auto inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-status-attention/15 px-2 py-0.5 text-[11.5px] font-normal text-status-attention">
+            <StatusDot tone="wait" />
+            {waitingText(waiting)}
           </span>
+        ) : (
+          <StatusState tone={tone} className="ml-auto font-normal" />
         )}
       </span>
       <span className="flex flex-col gap-1 text-[12.5px] text-text-secondary">
@@ -77,13 +58,10 @@ function WorkspaceCard({
             const waits = displayStatus(t) === "question" || displayStatus(t) === "attention";
             return (
               <span key={t.id} className="flex items-center gap-2">
-                <StatusDot tone={waits ? "wait" : "run"} />
                 <span className="min-w-0 flex-1 truncate">
                   #{t.id} {t.title}
                 </span>
-                <span className={`font-mono text-[11px] ${waits ? "text-status-attention" : "text-faint"}`}>
-                  {waits ? "te" : runningElapsed(t, now)}
-                </span>
+                <StatusState tone={waits ? "wait" : "run"} elapsed={waits ? null : runningElapsed(t, now)} />
               </span>
             );
           })
@@ -114,10 +92,7 @@ function SessionsTable({ sessions, names }: { sessions: SidebarTerminal[]; names
                 onClick={() => focusTerminal(s.key)}
                 className="cursor-pointer text-[12.5px] text-text-secondary hover:bg-surface"
               >
-                <td className="w-[22px] border-t py-2 pl-2.5">
-                  <StatusDot tone={tone} label={s.status.label} />
-                </td>
-                <td className="max-w-[360px] truncate border-t px-2.5 py-2 text-foreground">
+                <td className="max-w-[360px] truncate border-t py-2 pl-2.5 pr-2.5 text-foreground">
                   {/* Il titolo è anche il controllo da tastiera della riga. */}
                   <button
                     type="button"
@@ -132,10 +107,8 @@ function SessionsTable({ sessions, names }: { sessions: SidebarTerminal[]; names
                 </td>
                 <td className="whitespace-nowrap border-t px-2.5 py-2">{names.get(s.workspaceId) ?? ""}</td>
                 <td className="whitespace-nowrap border-t px-2.5 py-2 text-faint">{s.worker ? "worker" : ""}</td>
-                <td
-                  className={`whitespace-nowrap border-t px-2.5 py-2 ${tone === "wait" ? "text-status-attention" : "text-faint"}`}
-                >
-                  {STATE_WORD[tone]}
+                <td className="whitespace-nowrap border-t px-2.5 py-2">
+                  <StatusState tone={tone} />
                 </td>
               </tr>
             );
@@ -147,13 +120,14 @@ function SessionsTable({ sessions, names }: { sessions: SidebarTerminal[]; names
 }
 
 /**
- * Home: i workspace con i task in corso e il prossimo in coda, e le sessioni aperte di tutti i workspace
- * (un clic porta alla sessione). Sostituisce la vista Globale.
+ * Home, la vista con cui si apre l'app: in testa una frase ("3 cose aspettano te. 2 agenti al lavoro in 2
+ * workspace."), poi i workspace con i task in corso e il prossimo in coda, e le sessioni aperte di tutti i
+ * workspace (un clic porta alla sessione). Sostituisce la vista Globale.
  */
 function HomeView() {
   const workspaces = useStore(workspacesStore, visibleWorkspaces);
   const boards = useStore(boardsStore, (s) => s.boards);
-  const sessions = useStores(SESSION_STORES, computeSessions, sameSidebarTerminals);
+  const sessions = useAllSessions();
   const counts = useInboxCounts();
   const now = usePanelNow(true);
   const busyOf = useCallback(
@@ -162,21 +136,24 @@ function HomeView() {
   );
 
   const names = new Map(workspaces.map((w) => [w.id, w.name]));
-  const working = sessions.filter((s) => sessionTone(s.status) === "run").length;
   const workers = sessions.filter((s) => s.worker).length;
+  const lead = homeLead(
+    overviewStats(
+      sessions.map((s) => ({ workspaceId: s.workspaceId, tone: sessionTone(s.status) })),
+      counts.total,
+    ),
+  );
 
   return (
     <div className="mx-auto flex max-w-[960px] flex-col gap-7 px-6 pb-10 pt-7">
       <div className="flex flex-wrap items-end gap-3">
         <div>
-          <h1 className="m-0 text-[22px] font-semibold tracking-tight">Home</h1>
+          <h1 className="m-0 text-[22px] font-semibold tracking-tight [text-wrap:balance]">
+            <span className={lead.waits ? "text-status-attention" : undefined}>{lead.waiting}</span> {lead.working}
+          </h1>
           <p className="mt-1 text-[13px] text-faint">
-            {counts.total > 0 && (
-              <span className="text-status-attention">
-                {counts.total === 1 ? "1 aspetta te" : `${counts.total} aspettano te`} ·{" "}
-              </span>
-            )}
-            {working} al lavoro · {workers === 1 ? "1 worker" : `${workers} worker`}
+            {sessions.length - workers === 1 ? "1 sessione aperta" : `${sessions.length - workers} sessioni aperte`} ·{" "}
+            {workers === 1 ? "1 worker della coda" : `${workers} worker della coda`}
           </p>
         </div>
         <button

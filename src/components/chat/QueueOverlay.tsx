@@ -9,6 +9,7 @@ import { phaseSteps, overlayTitle, waitsForUser, activityLine, currentPhase, PHA
 import type { OverlayModel } from "../../lib/taskQueue";
 import { cn } from "../../lib/utils";
 import { queueStore } from "../../stores/queue";
+import StatusState from "../StatusState";
 import PhaseBars from "../tasks/PhaseBars";
 import { useCommand } from "../tasks/useDetailCommand";
 import { usePanelNow } from "../tasks/usePanelNow";
@@ -50,30 +51,18 @@ function Card({ workspaceId, task, mine, now }: { workspaceId: string; task: Tas
         mine && "border-faint",
       )}
     >
-      <span className="flex items-start gap-2">
-        <span
-          className={cn(
-            "mt-[5px] h-2 w-2 flex-shrink-0 rounded-full",
-            waiting ? "bg-status-attention" : "bg-status-running",
-          )}
-          aria-hidden="true"
-        />
-        <b className="line-clamp-2 break-words text-[12.5px] font-[450] leading-snug">{task.title}</b>
-      </span>
-      <PhaseBars steps={phaseSteps(task)} waiting={waiting} compact className="pl-[15px]" />
+      <b className="line-clamp-2 break-words text-[12.5px] font-[450] leading-snug">{task.title}</b>
+      <StatusState tone={waiting ? "wait" : "run"} elapsed={formatTaskDuration(task, now)} />
+      <PhaseBars steps={phaseSteps(task)} waiting={waiting} compact />
       <small
-        className={cn(
-          "truncate pl-[15px] text-[10.5px]",
-          waiting ? "text-status-attention" : "font-mono text-text-secondary",
-        )}
+        className={cn("truncate text-[10.5px]", waiting ? "text-status-attention" : "font-mono text-text-secondary")}
       >
         {waiting ? "" : "▸ "}
         {activityLine(task)}
       </small>
-      <small className="truncate pl-[15px] text-[11px] text-faint">
-        {waiting && <span className="text-status-attention">Aspetta te · </span>}
+      <small className="truncate text-[11px] text-faint">
         {task.model ? `${task.model} · ` : ""}
-        {phase} · {formatTaskDuration(task, now)}
+        {phase}
       </small>
     </button>
   );

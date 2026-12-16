@@ -7,3 +7,10 @@ export const MENU_ITEM =
   "rounded-md px-2.5 py-[7px] text-[13px] text-text-secondary focus:bg-surface-2 focus:text-foreground";
 
 export const MENU_CONTENT = "w-[220px] rounded-[10px] border-border-strong bg-surface p-1";
+
+/**
+ * Voce aperta nell'albero (Home, In attesa di te, workspace, sessione): barra verticale di 2px a sinistra,
+ * sfondo più chiaro del resto e grassetto. Chi la usa deve essere `relative`.
+ */
+export const SELECTED =
+  "bg-sel font-semibold text-foreground before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:rounded-[1px] before:bg-foreground";

@@ -1,9 +1,12 @@
 import { memo } from "react";
 import { focusTerminal } from "../../app/actions/view";
 import { formatDuration } from "../../lib/board";
+import { statusWord } from "../../lib/status";
 import { cn } from "../../lib/utils";
 import type { SidebarTerminal } from "../../stores/selectors";
-import StatusDot, { sessionTone } from "../StatusDot";
+import StatusState from "../StatusState";
+import { sessionTone } from "../StatusDot";
+import { SELECTED } from "./styles";
 
 interface Props {
   session: SidebarTerminal;
@@ -13,31 +16,27 @@ interface Props {
 }
 
 /**
- * Riga di una sessione nell'albero: pallino di stato, titolo e, a destra, "te" in ambra se aspetta una
- * risposta, altrimenti da quanto è aperta. Il titolo è quello del tab (titolo del terminale o nome
- * dell'avvio), mai il nome interno della sessione.
+ * Riga di una sessione nell'albero: il titolo e, sotto, lo stato con la sua parola ("al lavoro · 1m",
+ * "aspetta te"). Il titolo è quello del tab (titolo del terminale o nome dell'avvio), mai il nome interno
+ * della sessione. La sessione a fuoco ha la barra a sinistra.
  */
 function SessionRow({ session, on, now }: Props) {
-  const waiting = session.status.icon === "alert";
-  const age = session.openedAt !== undefined ? formatDuration(now - session.openedAt) : "";
+  const tone = sessionTone(session.status);
+  // Il tempo si mostra solo mentre lavora: da fermo non dice nulla.
+  const age = tone === "run" && session.openedAt !== undefined ? formatDuration(now - session.openedAt) : null;
   return (
     <button
       type="button"
       onClick={() => focusTerminal(session.key)}
-      title={`${session.label}\n${session.status.label}`}
+      title={`${session.label}\n${statusWord(tone, age, true)}`}
       aria-current={on ? "true" : undefined}
       className={cn(
-        "grid w-full grid-cols-[12px_minmax(0,1fr)_auto] items-center gap-2 rounded-md py-[5px] pl-6 pr-2.5 text-left text-[12.5px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-        on ? "bg-surface-2 text-foreground" : "text-text-secondary hover:bg-surface hover:text-foreground",
+        "relative flex w-full flex-col gap-0.5 rounded-md py-[5px] pl-[26px] pr-2.5 text-left text-[12.5px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+        on ? SELECTED : "text-text-secondary hover:bg-surface hover:text-foreground",
       )}
     >
-      <span className="flex justify-center">
-        <StatusDot tone={sessionTone(session.status)} label={session.status.label} />
-      </span>
-      <span className="truncate">{session.label}</span>
-      <span className={cn("font-mono text-[10.5px]", waiting ? "text-status-attention" : "text-faint")}>
-        {waiting ? "te" : age}
-      </span>
+      <span className="w-full truncate">{session.label}</span>
+      <StatusState tone={tone} elapsed={age} className="w-full font-normal" />
     </button>
   );
 }

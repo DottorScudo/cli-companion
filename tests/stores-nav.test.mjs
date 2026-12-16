@@ -17,10 +17,11 @@ import {
 } from "../src/stores/nav.ts";
 
 describe("nav: viste e sezioni", () => {
-  it("si parte dalle sessioni del workspace mostrato", () => {
-    assert.equal(INITIAL_NAV.view, "workspace");
+  it("si parte sempre dalla Home, con le sessioni come sezione del workspace", () => {
+    assert.equal(INITIAL_NAV.view, "home");
     assert.equal(INITIAL_NAV.section, "sessions");
-    assert.equal(sessionsInView(INITIAL_NAV), true);
+    assert.equal(sessionsInView(INITIAL_NAV), false);
+    assert.equal(sessionsInView(showWorkspace(INITIAL_NAV)), true);
   });
 
   it("Home e In attesa di te cambiano la vista ma ricordano la sezione", () => {
@@ -41,11 +42,13 @@ describe("nav: viste e sezioni", () => {
   });
 
   it("transizioni senza effetto: stesso stato", () => {
-    assert.equal(showWorkspace(INITIAL_NAV, "sessions"), INITIAL_NAV);
-    assert.equal(showWorkspace(INITIAL_NAV), INITIAL_NAV);
+    const workspace = showWorkspace(INITIAL_NAV);
+    assert.equal(showWorkspace(workspace, "sessions"), workspace);
+    assert.equal(showWorkspace(workspace), workspace);
     assert.equal(setCodeTab(INITIAL_NAV, "git"), INITIAL_NAV);
     assert.equal(setInboxFilter(INITIAL_NAV, null), INITIAL_NAV);
-    const home = goHome(INITIAL_NAV);
+    assert.equal(goHome(INITIAL_NAV), INITIAL_NAV);
+    const home = goHome(workspace);
     assert.equal(goHome(home), home);
   });
 });
@@ -73,7 +76,7 @@ describe("nav: albero della sidebar", () => {
 });
 
 describe("nav: salvataggio con la sessione", () => {
-  it("roundtrip con il workspace mostrato", () => {
+  it("roundtrip con il workspace mostrato: la vista riparte sempre dalla Home", () => {
     const s = setCodeTab(expand(showWorkspace(INITIAL_NAV, "code"), "w1"), "files");
     const saved = toSessionNav(s, "w1");
     assert.deepEqual(saved, {
@@ -84,13 +87,21 @@ describe("nav: salvataggio con la sessione", () => {
       expanded: ["w1"],
     });
     const back = parseNav(JSON.parse(JSON.stringify(saved)), ["w1", "w2"]);
-    assert.deepEqual(back, { nav: s, workspaceId: "w1" });
+    assert.deepEqual(back, { nav: { ...s, view: "home" }, workspaceId: "w1" });
   });
 
-  it("il filtro di In attesa di te non si salva", () => {
-    const back = parseNav(toSessionNav(goInbox(INITIAL_NAV, "w1"), null), ["w1"]);
-    assert.equal(back.nav.view, "inbox");
+  it("il filtro di In attesa di te non si salva, e nemmeno la vista: all'avvio c'è la Home", () => {
+    const saved = toSessionNav(goInbox(INITIAL_NAV, "w1"), null);
+    assert.equal(saved.view, "inbox");
+    const back = parseNav(saved, ["w1"]);
+    assert.equal(back.nav.view, "home");
     assert.equal(back.nav.inboxFilter, null);
+  });
+
+  it("anche con un workspace salvato aperto sulle sessioni si riparte dalla Home, ricordando la sezione", () => {
+    const saved = toSessionNav(showWorkspace(INITIAL_NAV, "tasks"), "w1");
+    const back = parseNav(saved, ["w1"]);
+    assert.deepEqual([back.nav.view, back.nav.section, back.workspaceId], ["home", "tasks", "w1"]);
   });
 
   it("sessione senza navigazione (fino alla 0.31, anche con la vista Globale): sessioni dell'ultimo workspace", () => {
@@ -114,7 +125,7 @@ describe("nav: archivio", () => {
     const store = createNavStore();
     let calls = 0;
     store.subscribe(() => calls++);
-    store.showWorkspace("sessions");
+    store.goHome();
     store.setInboxFilter(null);
     assert.equal(calls, 0);
     store.goInbox("w1");

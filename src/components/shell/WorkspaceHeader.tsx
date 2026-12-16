@@ -37,7 +37,7 @@ function SectionTab({
       className={cn(
         "relative flex items-center gap-[7px] px-3 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
         on
-          ? "text-foreground after:absolute after:inset-x-2.5 after:-bottom-px after:h-0.5 after:rounded-sm after:bg-foreground"
+          ? "font-semibold text-foreground after:absolute after:inset-x-2.5 after:-bottom-px after:h-[3px] after:rounded-t-sm after:bg-foreground"
           : "text-faint hover:text-foreground",
       )}
     >
