@@ -53,7 +53,7 @@ mod server;
 mod wire;
 
 pub(crate) use client::PERMISSION_REPLY_TIMEOUT;
-pub use client::{app_port, rpc_call, run_notify};
+pub use client::{app_port, rpc_call, run_chat_relay, run_notify};
 pub use server::*;
 pub(crate) use wire::EVENT_CHAT;
 pub use wire::{is_valid_tab_id, NotifyPayload, RpcRequest, RpcResponse, PORT_ENV, SESSION_ENV, TOKEN_ENV};
