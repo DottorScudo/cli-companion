@@ -12,6 +12,8 @@
 //!   logica in funzioni pure (ordine e tetti, classificazione, parsing di
 //!   `git status`, insieme degli ignorati, percorso per Esplora risorse).
 //! - `viewable`: l'allowlist dei tipi di file che si possono aprire con l'app predefinita.
+//!
+//! Confine, percorsi, radice e script WSL sono riesportati per `crate::favicon`.
 
 mod commands;
 mod content;
@@ -32,3 +34,13 @@ mod viewable;
 mod wsl;
 
 pub use commands::*;
+
+// Il confine con il disco e le verifiche dei percorsi servono anche alla ricerca della
+// favicon del workspace (`crate::favicon`), che legge dentro la radice con le stesse regole.
+pub(crate) use fs::{FileSystem, RawBody};
+pub(crate) use local::LocalFileSystem;
+pub(crate) use path::{rel_path, segments_within};
+pub(crate) use root::Root;
+#[cfg(test)]
+pub(crate) use testing::{FakeFileSystem, TempDir};
+pub(crate) use wsl::run_script;

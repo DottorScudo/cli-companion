@@ -26,7 +26,8 @@ progetto, [CONTRIBUTING.md](../CONTRIBUTING.md).
   `threads/<workspace_id>.json`, `threads/general.json`) passano da `store/`
   (busta `{schema_version, data}`, migrazioni, backup datati, avvisi). Fanno eccezione `session.json` e
   `scrollback/<tab_id>.txt` (blob del frontend, `session.rs`) e gli archivi dei task conclusi
-   (`boards/archive/<workspace_id>.jsonl`, una riga per task), scritti con `write_atomic` / in coda al file.
+   (`boards/archive/<workspace_id>.jsonl`, una riga per task), scritti con `write_atomic` / in coda al file, e la
+   cache delle favicon dei progetti (`favicons/<workspace_id>.json`, `favicon/cache.rs`), scritta con `write_atomic`.
 - Log: **tauri-plugin-log** (file nella cartella dei log dell'app, vedi `store/` più sotto)
 - Board dei task: **React Flow** (`@xyflow/react`) + **dagre** (`@dagrejs/dagre`) per il layout a grafo
 - Contratto Rust ↔ TypeScript: **ts-rs** (vedi "Tipi TypeScript generati")
@@ -112,6 +113,7 @@ test esclusi) sono queste:
 | `mcp` | `automation` (`Role`, `Gates`, `lock`, nomi dei metodi), `agents`, `workspaces`, `project` (nomi delle operazioni e limiti, nello schema di `propose_project_changes`), `ipc` (client RPC) | `tauri` |
 | `hub` | `store`, `secrets` (API key del provider nel portachiavi), `bots` (validazione delle immagini dei segretari), `board` (`valid_id` e `BoardView` per gli eventi della board), `validate` (+ `workspaces` nei comandi e negli eventi della board, per sapere se il canale di un workspace esiste, anche nei canali di un segretario; le viste correnti delle board all'accensione e per il tool `board_status` dei segretari arrivano da una sorgente `BoardSource` registrata da `lib.rs`, e le azioni dei segretari sulla board, task di pianificazione, decisione di una proposta e risposta a una domanda di un worker, da `BoardActions` registrate allo stesso modo); crate esterni `async-openai` e `reqwest` solo nel client del modello (`hub/engine/openai.rs`) | `automation`, `agents`, `ipc`, `pty`, `mcp` |
 | `project` | `store`, `validate` (errori tipizzati, `valid_workspace_id`), `board` (`valid_id`, `ID_MAX` e `id_from_title`: la regola degli id dei task; `TaskStatus` dei task collegati), `workspaces` (`Workspace` per l'interruttore, `WorkspaceStore` nei comandi per sapere se il workspace esiste, `now_millis`, `de_double_option`); i task collegati agli obiettivi arrivano da una sorgente `TaskSource` registrata da `lib.rs` (`automation::goal_tasks`) | `automation`, `agents`, `ipc`, `pty`, `mcp`, `hub`; dipendono da `project` solo `lib.rs`, `workspaces/commands.rs` (`project::forget_workspace` alla rimozione di un workspace), `automation` (tool MCP e obiettivo dei task, `automation/project.rs`) e `mcp` (schema dei tool) |
+| `favicon` | `files` (`FileSystem`, `LocalFileSystem`, `Root`, `rel_path`, `segments_within`, `run_script`: legge dentro la radice con le stesse regole della tab File), `workspaces` (`Workspace`, `WorkspaceStore`), `store` (`data_dir`, `write_atomic`), `validate`, `platform`, `ttl_cache`, `automation` (solo `OutputCap`) | `board`, `ipc`, `pty`, `hub`, `project`; dipendono da `favicon` solo `lib.rs` e i comandi di `workspaces` (`favicon::invalidate` alla rimozione e al cambio di cartella) |
 | `connectors` | `hub` (solo la sua API pubblica: `ingress`, `send`, `attachments`, i tipi del modello, `HubNotice`, `HubLifecycle`, `thread_exists`, `Channel`), `store`, `secrets` (i segreti di ogni istanza nel portachiavi), `workspaces` (solo `WorkspaceStore`, nei comandi delle regole, per sapere se il canale esiste); crate esterni `reqwest` (solo il client del contesto, `connectors/runtime/http.rs`) e `tokio` (`time`, `sync`, `macros`) | `automation`, `agents`, `board`, `ipc`, `pty`, `mcp`; `hub` non dipende da `connectors` (gli arrivano solo il `NoticeSink` e il `HubLifecycle` registrati da `lib.rs`) |
 
 Le regole che questa tabella racchiude, e come sono garantite:
@@ -144,7 +146,9 @@ Cicli che esistono davvero (e perché): `workspaces/commands.rs` e `pty/mod.rs` 
 perché cambiare consegna, fasce o archiviazione di un workspace, o aprire una shell, riguarda anche
 lo scheduler e i segreti di sessione; `automation::TauriHost` chiede a `pty` il workspace di un tab.
 Restano confinati ai comandi Tauri e all'host reale; la logica pura non li attraversa. Dello stesso tipo è
-`workspaces/commands.rs` → `hub::forget_workspace` (la rimozione di un workspace cancella i suoi thread) e
+`workspaces/commands.rs` → `hub::forget_workspace` (la rimozione di un workspace cancella i suoi thread),
+`workspaces/commands.rs` e `workspaces/location.rs` → `favicon::invalidate` (rimozione e cambio di cartella cancellano
+la favicon salvata; `workspaces` non dipende da `files`, la ricerca sta in `favicon/`) e
 `automation::TauriHost::board_published` → `hub::board_published` (le viste pubblicate diventano eventi nei
 thread); `board` non dipende da `hub` e la logica di `automation` lo raggiunge solo dal trait `Host`.
 Nel verso opposto non c'è un ciclo: all'accensione l'HUB deve fissare la base degli eventi con la vista corrente
@@ -169,6 +173,7 @@ domanda (`hub/direct_answer.rs`, senza passare dal modello) e il tool `relay_ans
 | `store/` | persistenza JSON comune: busta versionata, migrazioni, backup, avvisi (`StoreWarning`), `write_atomic` |
 | `workspaces/` | il `Workspace` (target, avvii, impostazioni dei worker, consegna, repository, archiviazione), il suo store in memoria e `workspaces.json`, i comandi Tauri, le patch di impostazioni proposte dagli agenti |
 | `files/` | esplora risorse di sola lettura (tab File) sul checkout di un repository o sul worktree di un task: un repository e' la root (`.`) o uno configurato o rilevato del workspace, mai `.git`/`.worktrees`, e la sua cartella reale deve stare dentro quella del workspace (`root.rs`); `files_list`, `files_read`, `files_git_status`, `files_open` (Esplora risorse, senza allargare le capability). Percorsi validati (`path.rs`: niente `..`, assoluti, backslash, caratteri di controllo; `.git` e `.worktrees` irraggiungibili) e poi risolti con i symlink e verificati dentro la radice (`root.rs`). Il disco passa dal trait `FileSystem` (`fs.rs`): `std::fs` su Windows, script `sh` costanti con i percorsi come argomenti in una distro WSL (`wsl.rs`); elenco ordinato e tagliato a 10.000 voci, ignorati secondo `git ls-files` o, fuori da un repository, cartelle nascoste e `node_modules` (`list.rs`, `ignored.rs`), lettura fino a 1 MiB classificata testo/binario (`content.rs`), `git status --porcelain=v1 -z` (`status.rs`), si aprono con l'app predefinita solo i tipi visualizzabili di un'allowlist (testo, immagini, PDF, documenti senza macro, audio e video: `viewable.rs`), ogni altro file si puo' solo mostrare nella cartella (`open.rs`) |
+| `favicon/` | favicon del progetto per la sidebar e le tab: candidati fissi dentro il progetto con priorità documentata (`candidates.rs`), icone dichiarate da `index.html`/`public/index.html` con `href` solo relativo (`html.rs`), formato dai primi byte e tetto di 256 KB (`image.rs`), scelta pura (`search.rs`), lettura con `FileSystem` e `Root::locate` su Windows (`local.rs`) o con un solo `wsl.exe` (`wsl.rs`), copia in `favicons/<workspace_id>.json` (`cache.rs`), ricerche recenti e generazioni della cache (`state.rs`); comandi `workspace_favicon`, `refresh_workspace_favicon` |
 | `agents/` | contratti (`contracts/`), registro, rilevamento, pacchetti/plugin, preset, regole dei worker; `claude_code/` è l'unica integrazione |
 | `headroom/` | proxy Headroom di compressione del contesto: impostazioni globali (`headroom.json`), controllo `/health` con cache breve, `process` (il proxy avviato dall'app con `auto_start`: un solo figlio condiviso (lock mai tenuto durante l'attesa di `/health`, fino a 120 s per i worker; i terminali interattivi non attendono), log in `logs/headroom-proxy.log`, fermato all'uscita o alla disattivazione, mai un proxy altrui), `launch_env` (la decisione che, su Windows, aggiunge ai lanci le variabili del contratto `ProxyRouting` dell'agente, senza conoscerne nessuna; l'impostazione `openai_upstream` diventa `--openai-api-url` del proxy) e comandi Tauri |
 | `board/` | la coda dei task di un workspace: modello, ciclo di vita, scheduler, vista, formato su disco, recupero, archivio (pura) |
@@ -209,7 +214,8 @@ domanda (`hub/direct_answer.rs`, senza passare dal modello) e il tool `relay_ans
    e infine `ipc::start_listener` (apre il socket in modo sincrono: la porta è nota prima del primo terminale).
 3. Il frontend (`App.tsx`) avvia gli hook di fondo: `useInitialData` legge workspace, profili degli agenti, avvii
    integrati e impostazioni; `useBoardsSync` carica le board e ascolta `board-update`; `useGitSync` tiene in `gitStore` lo stato Git dei
-   workspace visibili (ogni 15 s, al focus e dopo un `board-update`; le PR aperte ogni 2 minuti); `useSessionPersistence`
+   workspace visibili (ogni 15 s, al focus e dopo un `board-update`; le PR aperte ogni 2 minuti); `useFaviconSync`
+   tiene in `faviconsStore` le favicon dei progetti visibili (vedi "Favicon dei progetti"); `useSessionPersistence`
    ripristina i tab quando workspace e profili sono pronti; `useAppEvents` registra i listener degli eventi.
 4. Quando sessione ripristinata e listener sono pronti, `useFrontendReady` chiama `frontend_ready`. Solo allora
    il timer di `automation::auto` fa il primo giro (con un tetto di 30 s se il frontend non risponde): rivaluta
@@ -316,6 +322,36 @@ ChatSession::send  ◀──── ChatHub ◀──── chat_send / chat_inte
 7. **Dopo.** I task conclusi oltre i 200 più recenti escono dalla board nell'archivio `.jsonl`; a ogni avvio e ogni 5
    minuti il riallineamento delle worktree ripulisce ciò che la pulizia normale ha perso. Gli stati e le transizioni sono
    in [BOARD.MD](BOARD.MD), "Ciclo di vita".
+
+### Favicon dei progetti
+
+1. **Quando.** `hooks/useFaviconSync.ts` (montato da `App.tsx`) chiama `app/favicons.ts`: all'avvio e quando un
+   progetto entra fra i visibili (anche appena aggiunto: `add_workspace` non cerca nulla e non rallenta), alla
+   selezione di un progetto (`viewWorkspaceId`), dopo il cambio di cartella (`changeWorkspaceLocation`) e, solo per i
+   progetti ancora senza favicon, ogni 5 minuti (`faviconChecksDue` in `lib/favicons.ts`). Gli archiviati non si
+   cercano. Le chiamate per lo stesso workspace non si sovrappongono (`createCoalescedRunner`).
+2. **Copia salvata, poi ricerca.** La prima volta si legge la copia salvata (`workspace_favicon`, risponde subito),
+   poi `refresh_workspace_favicon` cerca nel progetto, dentro `crate::blocking`. Un workspace cercato da meno di 15 s
+   (`FaviconState`, `TtlCache`) o archiviato risponde con la copia salvata.
+3. **Dove si cerca.** Solo dentro il progetto, mai in rete: per la radice e poi per ogni repository configurato, le
+   icone dichiarate da `index.html` e `public/index.html` (`href` relativo, senza schema, `//`, `/` iniziale, `..` o
+   `%`, risolto rispetto alla cartella della pagina), poi `favicon.svg|png|ico` in `public/`, `static/`, `app/`,
+   `src/app/`, `src/`, `assets/` e nella base, poi `src-tauri/icons/32x32.png` e `icon.png`. Vince il primo file che
+   è un'immagine PNG, ICO, JPEG, GIF, WebP o SVG riconosciuta dai primi byte e di al massimo 256 KB.
+4. **Come si legge.** Su Windows ogni candidato passa da `rel_path` e `Root::locate` (un symlink che esce dalla radice
+   o entra in `.git` non si legge). Su WSL un solo `wsl.exe` per ricerca: uno script `sh` costante riceve radice e
+   candidati come argomenti, restituisce i file esistenti dentro la radice e si ferma alla prima icona; gli `href`
+   delle pagine li estrae per anticipare la lettura, ma scelta e verifiche (percorso reale dentro la radice, `href`
+   accettato, formato) le rifà il Rust.
+5. **Cache.** La favicon trovata va in `favicons/<workspace_id>.json` (origine, tipo, impronta SHA-256 che fa da
+   marcatore di cambiamento, byte in base64), mai in `workspaces.json`; si riscrive solo se cambia impronta o origine,
+   si cancella se il file non c'è più. Se il progetto non si raggiunge (disco scollegato, distro che non parte) resta
+   quella salvata. `remove_workspace` e `set_workspace_location` chiamano `favicon::invalidate`: cancella la copia e
+   alza la generazione, così una ricerca partita prima non la riscrive.
+6. **Visualizzazione.** `stores/favicons.ts` tiene l'URL `data:` (solo tipi immagine noti, `faviconSrc`) per
+   workspace visibile; `components/WorkspaceFavicon.tsx` lo mostra 16px soltanto con un `<img>` (un SVG non entra mai
+   nel DOM come markup) prima del nome nella riga della sidebar (accanto al chip `WIN`/`WSL`; senza favicon un
+   segnaposto con l'iniziale) e nella tab del progetto (senza favicon la tab resta com'era; "Globale" non cambia).
 
 ### Persistenza e migrazioni
 
@@ -1512,7 +1548,7 @@ src/
   alla chiusura del tab (anche se la shell esce da sola).
 - **Finestra senza decorazioni** (`decorations: false`, `shadow: true`; il resize dai
   bordi lo gestisce tao): `components/TitleBar.tsx` (44px) ha logo, tab dei gruppi
-  (`★ Globale (N)` per primo, poi i workspace; tab attivo fuso col contenuto sotto, tinta
+  (`★ Globale (N)` per primo, poi i workspace, con la favicon del progetto se c'è; tab attivo fuso col contenuto sotto, tinta
   arancio se serve una risposta; scroll orizzontale in overflow; le tab dei workspace si
   riordinano trascinandole, con barra di rilascio `bg-primary` e tab trascinata attenuata) e i pulsanti
   minimizza / massimizza-ripristina / chiudi (46px, chiudi rosso). Le zone libere sono
@@ -1521,7 +1557,7 @@ src/
   `hooks/useSessionPersistence.ts` (`flushBeforeExit`: salva sessione e scrollback), mai `destroy()` diretto. Capability: `core:window:allow-{minimize,
   toggle-maximize,close,start-dragging,is-maximized}`.
 - `components/sidebar/Sidebar.tsx` (260px; `AppSidebar.tsx` la monta): intestazione "WORKSPACE" + "+" (aggiungi workspace);
-  riga = chip ambiente (`WIN`/`WSL`), nome, percorso mono. Le righe non attive sono
+  riga = chip ambiente (`WIN`/`WSL`), favicon del progetto (o l'iniziale del nome), nome, percorso mono. Le righe non attive sono
   compatte (al passaggio del mouse: "+" nuovo terminale, cartella, menu "⋯"); il
   workspace selezionato e' una card con l'elenco dei suoi terminali (stato, etichetta,
   pin; il click usa `focusTab`) e il pulsante diviso "+ Terminale" (avvio predefinito) con

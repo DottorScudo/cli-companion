@@ -5,6 +5,7 @@ pub mod board;
 mod bots;
 mod chat;
 mod connectors;
+mod favicon;
 mod files;
 mod git;
 mod headroom;
@@ -75,6 +76,7 @@ pub fn run() {
         .manage(hub::HubLifecycleListeners::default())
         .manage(hub::HubBoardActions::default())
         .manage(hub::SecretaryEngine::default())
+        .manage(favicon::FaviconState::default())
         .manage(project::ProjectState::default())
         .manage(project::ProjectTasks::default())
         .manage(connectors::runtime::manager::ConnectorsRuntime::default())
@@ -231,6 +233,8 @@ pub fn run() {
             files::files_read,
             files::files_git_status,
             files::files_open,
+            favicon::workspace_favicon,
+            favicon::refresh_workspace_favicon,
             git::git_status_summary,
             git::git_log,
             git::git_branches,

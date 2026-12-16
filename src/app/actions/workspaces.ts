@@ -7,6 +7,7 @@ import type { ChosenLocation } from "../../lib/workspaceLocation";
 import { hasGroup, layoutStore, viewWorkspaceId } from "../../stores/layout";
 import { tabsStore } from "../../stores/tabs";
 import { workspacesStore } from "../../stores/workspaces";
+import { refreshFavicon } from "../favicons";
 import { closeTab } from "./tabs";
 import { selectWorkspace } from "./view";
 
@@ -26,9 +27,13 @@ export async function renameWorkspace(id: string, name: string): Promise<void> {
   workspaceUpdated(await api.renameWorkspace(id, name));
 }
 
-/** Collega il workspace a un'altra cartella: i tab aperti restano dove sono, i nuovi partono da lì. */
+/**
+ * Collega il workspace a un'altra cartella: i tab aperti restano dove sono, i nuovi partono da lì.
+ * La favicon della cartella precedente non vale più: si ricerca subito.
+ */
 export async function changeWorkspaceLocation(id: string, location: ChosenLocation): Promise<void> {
   workspaceUpdated(await api.setWorkspaceLocation(id, location));
+  refreshFavicon(id);
 }
 
 /** Chiude i tab di un workspace, con la stessa via della chiusura da parte dell'utente. */

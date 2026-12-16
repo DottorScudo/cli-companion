@@ -17,6 +17,7 @@ import type { FilesGitStatus } from "../bindings/FilesGitStatus.ts";
 import type { FilesListing } from "../bindings/FilesListing.ts";
 import type { FilesOpenAction } from "../bindings/FilesOpenAction.ts";
 import type { FilesRoot } from "../bindings/FilesRoot.ts";
+import type { WorkspaceFavicon } from "../bindings/WorkspaceFavicon.ts";
 import type { GitBranchList } from "../bindings/GitBranchList.ts";
 import type { GitCommit } from "../bindings/GitCommit.ts";
 import type { GitCommitDetail } from "../bindings/GitCommitDetail.ts";
@@ -161,6 +162,7 @@ export type {
   UsageLimitsReply,
   Workspace,
   WorkspaceDefaults,
+  WorkspaceFavicon,
 };
 export type { DeliveryMode } from "../bindings/DeliveryMode.ts";
 export type { E2eConfig } from "../bindings/E2eConfig.ts";
@@ -232,6 +234,13 @@ export const api = {
 
   setWorkspaceArchived: (workspaceId: string, archived: boolean) =>
     invoke<Workspace>("set_workspace_archived", { workspaceId, archived }),
+
+  /** Favicon salvata del workspace, senza cercarla. */
+  workspaceFavicon: (workspaceId: string) => invoke<WorkspaceFavicon | null>("workspace_favicon", { workspaceId }),
+
+  /** Cerca la favicon nel progetto e restituisce quella che vale da ora (`null` = nessuna). */
+  refreshWorkspaceFavicon: (workspaceId: string) =>
+    invoke<WorkspaceFavicon | null>("refresh_workspace_favicon", { workspaceId }),
 
   addLaunch: (workspaceId: string, name: string, command: string, isDefault: boolean) =>
     invoke<Workspace>("add_launch", { workspaceId, name, command, isDefault }),

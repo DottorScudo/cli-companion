@@ -33,11 +33,11 @@ function GitChips({ workspaceId, compact }: Props) {
 
   if (!line) return null;
   if (line.kind === "not-a-repo") {
-    return <p className="pl-9 text-[10.5px] text-faint">{NOT_A_REPO_TEXT}</p>;
+    return <p className="pl-15 text-[10.5px] text-faint">{NOT_A_REPO_TEXT}</p>;
   }
   if (line.chips.length === 0) return null;
   return (
-    <ul className="m-0 flex list-none flex-wrap items-center gap-[5px] p-0 pl-9">
+    <ul className="m-0 flex list-none flex-wrap items-center gap-[5px] p-0 pl-15">
       {line.chips.map((chip) => (
         <li
           key={chip.kind}

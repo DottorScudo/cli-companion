@@ -7,6 +7,7 @@ import { Star } from "lucide-react";
 import Logo from "./Logo";
 import HubTitlePath from "./HubTitlePath";
 import StatusIcon from "./StatusIcon";
+import WorkspaceFavicon from "./WorkspaceFavicon";
 import { titleTabDragProps } from "../lib/titleTabDragProps";
 import type { TitleTabDragHandlers } from "../lib/titleTabDragProps";
 import type { TitleTab } from "../stores/selectors";
@@ -89,7 +90,10 @@ function Tab({
       {global ? (
         <Star className="h-3.5 w-3.5" aria-hidden="true" />
       ) : (
-        active && <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
+        <>
+          {active && <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />}
+          <WorkspaceFavicon workspaceId={tab.id} name={tab.name} />
+        </>
       )}
       <span className={cn("whitespace-nowrap", active && "font-medium")}>{global ? "Globale" : tab.name}</span>
       <span className={cn("font-mono text-[11px]", active ? "text-muted-foreground" : "text-faint")}>{tab.count}</span>
