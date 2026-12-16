@@ -21,6 +21,7 @@ import {
   updateWindow,
   windowDescription,
   windowError,
+  withQueueMode,
 } from "../src/lib/schedule.ts";
 
 const at = (d, h, m = 0) => new Date(2026, 5, d, h, m).getTime();
@@ -113,6 +114,30 @@ describe("schedule: modalità della coda", () => {
     assert.equal(scheduleError(sched({ global_max_parallel: 0 }), bounds), null);
     // Senza estremi (stato non ancora arrivato) non si giudica.
     assert.equal(scheduleError(global(0)), null);
+  });
+  it("lasciando la coda globale un limite non valido torna a quello salvato", () => {
+    const saved = 3;
+    for (const bad of [0, 20, 2.5, Number.NaN]) {
+      const draft = sched({ queue_mode: "global", global_max_parallel: bad });
+      assert.match(scheduleError(draft, bounds), /tra 1 e 16/, String(bad));
+      const next = withQueueMode(draft, "per_project", saved, bounds);
+      assert.equal(next.queue_mode, "per_project");
+      assert.equal(next.global_max_parallel, saved, String(bad));
+      assert.equal(scheduleError(next, bounds), null);
+      assert.equal(globalLimitError(normalizeSchedule(next).global_max_parallel, bounds), null, String(bad));
+      assert.doesNotMatch(JSON.stringify(normalizeSchedule(next)), /null/, String(bad));
+    }
+  });
+  it("cambiare modalità tiene un limite valido; passando alla globale lo tiene sempre", () => {
+    const valid = sched({ queue_mode: "global", global_max_parallel: 7 });
+    assert.equal(withQueueMode(valid, "per_project", 3, bounds).global_max_parallel, 7);
+    const toGlobal = withQueueMode(sched({ global_max_parallel: 5 }), "global", 3, bounds);
+    assert.equal(toGlobal.queue_mode, "global");
+    assert.equal(toGlobal.global_max_parallel, 5);
+    // Il limite non valido resta visibile in Globale: l'errore blocca il salvataggio.
+    const invalidGlobal = withQueueMode(sched({ global_max_parallel: 0 }), "global", 3, bounds);
+    assert.equal(invalidGlobal.global_max_parallel, 0);
+    assert.match(scheduleError(invalidGlobal, bounds), /tra 1 e 16/);
   });
   it("normalizeSchedule tiene modalità e limite; cambiarli rende la bozza diversa", () => {
     const g = sched({ queue_mode: "global", global_max_parallel: 3 });

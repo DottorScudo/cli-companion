@@ -18,6 +18,7 @@ import {
   updateWindow,
   windowDescription,
   windowError,
+  withQueueMode,
 } from "../lib/schedule";
 import type { Schedule, ScheduleState } from "../lib/schedule";
 
@@ -198,7 +199,7 @@ export default function ScheduleSettings() {
               name="queue-mode"
               value={m.mode}
               checked={draft.queue_mode === m.mode}
-              onChange={() => setDraft({ ...draft, queue_mode: m.mode })}
+              onChange={() => setDraft(withQueueMode(draft, m.mode, state.schedule.global_max_parallel, bounds))}
               className="mt-0.5 h-3.5 w-3.5 accent-primary"
             />
             <span className="flex flex-col gap-0.5">

@@ -109,6 +109,16 @@ export function globalLimitError(limit: number, bounds: Bounds): string | null {
 }
 
 /**
+ * Bozza con la modalità della coda cambiata. Lasciando la coda globale, un limite non valido (campo vuoto, NaN
+ * o fuori dagli estremi) torna a `saved`, l'ultimo limite salvato: il campo si disattiva e l'utente non potrebbe
+ * più correggerlo, mentre il backend lo rifiuta in qualunque modalità.
+ */
+export function withQueueMode(s: Schedule, mode: QueueMode, saved: number, bounds: Bounds): Schedule {
+  const keepLimit = mode === "global" || globalLimitError(s.global_max_parallel, bounds) === null;
+  return { ...s, queue_mode: mode, global_max_parallel: keepLimit ? s.global_max_parallel : saved };
+}
+
+/**
  * Errore dell'intera configurazione (primo problema trovato) o null. `bounds`: estremi del limite globale
  * (dal backend); il limite conta solo con la coda globale.
  */
