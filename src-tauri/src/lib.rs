@@ -151,6 +151,10 @@ pub fn run() {
             git::git_commit_detail,
             git::git_file_diff,
             git::git_pull_requests,
+            // fase 5: consegna dal pannello della sessione
+            git::git_commit,
+            git::git_push,
+            git::git_pr_create,
             wsl::list_wsl_distros,
             wsl::check_wsl_path,
             pty::pty_spawn,

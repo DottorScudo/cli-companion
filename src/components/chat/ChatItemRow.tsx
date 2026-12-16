@@ -24,6 +24,7 @@ interface Props {
   block: ChatBlock;
   features: ChatFeatures | null;
   onShowChanges?: () => void;
+  onOpenFile?: (path: string) => void;
   onOpenTerminal?: () => void;
 }
 
@@ -55,7 +56,7 @@ function Reasoning({ item }: { item: Extract<ChatItem, { kind: "reasoning" }> })
   );
 }
 
-function Row({ tabId, block, features, onShowChanges, onOpenTerminal }: Props) {
+function Row({ tabId, block, features, onShowChanges, onOpenFile, onOpenTerminal }: Props) {
   switch (block.kind) {
     case "user":
       return <ChatUserMessage item={block.item} />;
@@ -72,7 +73,13 @@ function Row({ tabId, block, features, onShowChanges, onOpenTerminal }: Props) {
       return <ChatActivity tools={block.tools} summary={block.summary} running={block.running} failed={block.failed} />;
     case "files":
       return (
-        <ChatFilesCard files={block.files} added={block.added} removed={block.removed} onShowChanges={onShowChanges} />
+        <ChatFilesCard
+          files={block.files}
+          added={block.added}
+          removed={block.removed}
+          onShowChanges={onShowChanges}
+          onOpenFile={onOpenFile}
+        />
       );
     case "todo":
       return <ChatTodoList item={block.item} />;
@@ -128,6 +135,7 @@ export default memo(
     prev.tabId === next.tabId &&
     prev.features === next.features &&
     prev.onShowChanges === next.onShowChanges &&
+    prev.onOpenFile === next.onOpenFile &&
     prev.onOpenTerminal === next.onOpenTerminal &&
     sameBlock(prev.block, next.block),
 );

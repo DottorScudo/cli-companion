@@ -36,3 +36,4 @@ mod write;
 mod wsl;
 
 pub use commands::*;
+pub(crate) use dto::FilesRoot;

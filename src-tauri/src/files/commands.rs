@@ -24,6 +24,16 @@ fn root(app: &AppHandle, ws: &Workspace, fs: &dyn FileSystem, root: &FilesRoot) 
     Root::resolve(ws, fs, root, detected_repos, worktree_of)
 }
 
+/// Il runner git (e `gh`) sulla radice sfogliata, per i comandi di consegna del pannello della sessione
+/// (commit, push, pull request): stessa radice dell'editor, il checkout di un repository o il worktree di un task.
+pub(crate) fn root_runner(app: &AppHandle, workspace_id: &str, target: &FilesRoot) -> Result<RepoRunner, String> {
+    let ws = workspace(app, workspace_id)?;
+    let fs = for_workspace(&ws)?;
+    let dir = root(app, &ws, fs.as_ref(), target)?.dir;
+    drop(fs);
+    Ok(RepoRunner::at(ws, dir))
+}
+
 /// Il contenuto di una cartella: cartelle prima, poi file. Le voci ignorate da git (o,
 /// fuori da un repository, le cartelle nascoste e `node_modules`) si omettono, salvo
 /// `show_ignored`. `.git` e `.worktrees` non compaiono mai.

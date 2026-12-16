@@ -1,4 +1,4 @@
-import { memo, useCallback } from "react";
+import { memo, useCallback, useState } from "react";
 import { focusTerminal, openManager, setCodeTab } from "../../app/actions/view";
 import { useStore } from "../../hooks/useStore";
 import type { Workspace } from "../../lib/tauri";
@@ -17,11 +17,14 @@ const TABS = [
 const keepWidth = (): void => undefined;
 
 /**
- * Sezione Codice del workspace: la storia Git (commit, branch, pull request) e i File, i componenti di
- * sempre in pagina, larghi. Modifiche e Cronologia separate e l'editor arrivano nella fase 5.
+ * Sezione Codice del workspace: la storia Git (commit, branch, pull request) e i File con l'editor, in
+ * pagina e larghi. Dopo la prima visita i File restano montati (nascosti) passando a Git: le modifiche non
+ * salvate nell'editor non si perdono.
  */
 function CodeSection({ workspace }: { workspace: Workspace }) {
   const tab = useStore(navStore, (s) => s.codeTab);
+  const [filesShown, setFilesShown] = useState(tab === "files");
+  if (tab === "files" && !filesShown) setFilesShown(true);
   const openTask = useCallback(
     (taskId?: string) => openManager(workspace.id, taskId ? { taskId } : undefined),
     [workspace.id],
@@ -39,7 +42,7 @@ function CodeSection({ workspace }: { workspace: Workspace }) {
         />
       </div>
       <div className="flex min-h-0 flex-1 flex-col">
-        {tab === "git" ? (
+        {tab === "git" && (
           <GitTab
             key={workspace.id}
             workspace={workspace}
@@ -48,8 +51,11 @@ function CodeSection({ workspace }: { workspace: Workspace }) {
             onOpenManager={openTask}
             onFocusTab={focusTerminal}
           />
-        ) : (
-          <FileTab key={workspace.id} workspace={workspace} wide setWidth={keepWidth} />
+        )}
+        {filesShown && (
+          <div hidden={tab !== "files"} className="flex min-h-0 flex-1 flex-col">
+            <FileTab key={workspace.id} workspace={workspace} wide setWidth={keepWidth} />
+          </div>
         )}
       </div>
     </div>

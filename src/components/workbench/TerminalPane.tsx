@@ -24,13 +24,15 @@ import { paneDragStore } from "../../stores/paneDrag";
 import { paneViewOf, paneViewStore } from "../../stores/paneView";
 import { allLaunches } from "../../lib/launch";
 import { sessionTitle } from "../../lib/chatSession";
+import { panelWidthPercent, showChanges, showFile } from "../../lib/reviewPanel";
+import type { ReviewPanelState } from "../../lib/reviewPanel";
 import { runtimeStore } from "../../stores/tabRuntime";
 import { findTab, tabsStore } from "../../stores/tabs";
 import { usageStore } from "../../stores/usage";
 import { workspaceById, workspacesStore } from "../../stores/workspaces";
 import TerminalView from "../TerminalView";
-import SessionChangesDialog from "../chat/SessionChangesDialog";
 import { useChatSummary } from "../chat/useChatSummary";
+import ReviewPanel from "../review/ReviewPanel";
 
 interface Props {
   tabId: string;
@@ -75,8 +77,20 @@ function TerminalPane({ tabId }: Props) {
   const ended = agent?.ended === true;
 
   const summary = useChatSummary(tabId);
-  const [changesOpen, setChangesOpen] = useState(false);
-  const showChanges = useCallback(() => setChangesOpen(true), []);
+  // Pannello destro (Modifiche e File): `null` = chiuso.
+  const [panel, setPanel] = useState<ReviewPanelState | null>(null);
+  const hasChanges = summary.files.length > 0;
+  const openChanges = useCallback(() => setPanel((prev) => showChanges(prev, hasChanges)), [hasChanges]);
+  const openFile = useCallback((path: string) => setPanel((prev) => showFile(prev, path)), []);
+  const togglePanel = useCallback(
+    () => setPanel((prev) => (prev === null ? showChanges(null, hasChanges) : null)),
+    [hasChanges],
+  );
+  const closePanel = useCallback(() => setPanel(null), []);
+  const changePanel = useCallback(
+    (update: (prev: ReviewPanelState) => ReviewPanelState) => setPanel((prev) => (prev === null ? prev : update(prev))),
+    [],
+  );
 
   const status = useMemo(() => tabStatus(agent, busy), [agent, busy]);
   const automationInfo = useMemo(
@@ -96,9 +110,10 @@ function TerminalPane({ tabId }: Props) {
   const chatAgentId = chatAvailable(profiles, agentId) ? agentId : null;
   const agentName = profiles.find((p) => p.agent_id === agentId)?.agent_name ?? null;
   const changes = chatAgentId !== null ? summary.files.length : 0;
+  const panelOpen = panel !== null;
   const sessionMeta = useMemo(
-    () => ({ agentName, startedAt: sessionStart(tabId), changes, onShowChanges: showChanges }),
-    [agentName, tabId, changes, showChanges],
+    () => ({ agentName, startedAt: sessionStart(tabId), changes, panelOpen, onTogglePanel: togglePanel }),
+    [agentName, tabId, changes, panelOpen, togglePanel],
   );
   const working = agent?.phase === "running" && agent.ended !== true;
   const chatInfo = useMemo(
@@ -109,17 +124,24 @@ function TerminalPane({ tabId }: Props) {
       working,
       workerTitle: automation?.title ?? null,
       workerPermission: automation ? (workspace?.worker_permission ?? null) : null,
-      onShowChanges: showChanges,
+      onShowChanges: openChanges,
+      onOpenFile: openFile,
     }),
-    [agentName, workspace?.name, tab?.workspaceId, working, automation, workspace?.worker_permission, showChanges],
+    [
+      agentName,
+      workspace?.name,
+      tab?.workspaceId,
+      working,
+      automation,
+      workspace?.worker_permission,
+      openChanges,
+      openFile,
+    ],
   );
-
-  // Tab chiuso nel frattempo: la griglia lo toglie al prossimo render.
-  if (!tab) return null;
 
   // Titolo automatico: task del worker, primo messaggio della chat, avvio + titolo del terminale.
   const launchName =
-    tab.launchId && workspace ? allLaunches(workspace, builtins).find((l) => l.id === tab.launchId)?.name : undefined;
+    tab?.launchId && workspace ? allLaunches(workspace, builtins).find((l) => l.id === tab.launchId)?.name : undefined;
   const label = sessionTitle({
     workerTitle: automation?.title,
     chatTitle: chatAgentId !== null ? summary.title : null,
@@ -127,6 +149,28 @@ function TerminalPane({ tabId }: Props) {
     terminalTitle: rt?.title,
     workspaceName: workspace?.name,
   });
+  const cwd = tab?.cwd ?? null;
+  const files = summary.files;
+  const sidePanel = useMemo(
+    () =>
+      panel !== null && workspace ? (
+        <ReviewPanel
+          workspace={workspace}
+          cwd={cwd}
+          title={label}
+          branch={branch}
+          files={files}
+          state={panel}
+          onChange={changePanel}
+          onClose={closePanel}
+        />
+      ) : null,
+    [panel, workspace, cwd, label, branch, files, changePanel, closePanel],
+  );
+
+  // Tab chiuso nel frattempo: la griglia lo toglie al prossimo render.
+  if (!tab) return null;
+
   const imagePasteSeq = workspace ? resolveInputOverride(profiles, agentId, workspace.kind, "image-paste") : null;
   const awaitingAnswer = awaitsTerminalAnswer(agent);
 
@@ -169,8 +213,9 @@ function TerminalPane({ tabId }: Props) {
         onInput={handleInput}
         sessionMeta={sessionMeta}
         chatInfo={chatAgentId !== null ? chatInfo : undefined}
+        sidePanel={sidePanel}
+        sidePanelWidth={panelWidthPercent(panel?.wide ?? false)}
       />
-      {changesOpen && <SessionChangesDialog open onOpenChange={setChangesOpen} title={label} files={summary.files} />}
     </>
   );
 }

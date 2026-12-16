@@ -13,6 +13,15 @@ export const LOCAL_ENV_BADGE = IS_LINUX ? "LNX" : "WIN";
 /** Nome del file manager del sistema, per le voci "Apri in …". */
 export const FILE_MANAGER_LABEL = IS_LINUX ? "File manager" : "Esplora risorse";
 
+/** Il terminale che apre "Apri in": Windows Terminal su Windows, quello di sistema su Linux. */
+export const TERMINAL_LABEL = IS_LINUX ? "Terminale" : "Terminale di Windows";
+
+/** L'editor che apre "Apri in" (`open_in_editor`). */
+export const EDITOR_LABEL = "Visual Studio Code";
+
+/** Azione che mostra un file nella sua cartella, nel file manager del sistema. */
+export const REVEAL_LABEL = `Mostra in ${FILE_MANAGER_LABEL}`;
+
 /** Voce che apre una cartella nel file manager del sistema. */
 export const OPEN_IN_FILE_MANAGER = IS_LINUX ? "Apri nel file manager" : "Apri in Esplora risorse";
 

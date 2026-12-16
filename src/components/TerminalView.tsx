@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef } from "react";
+import type { ReactNode } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SerializeAddon } from "@xterm/addon-serialize";
@@ -92,9 +93,19 @@ interface Props {
   onPaneViewChange?: (tabId: string, view: PaneView) => void;
   // fase 4a: chat
   /** Agente, inizio e modifiche della sessione, per l'intestazione. */
-  sessionMeta?: { agentName: string | null; startedAt: number; changes: number; onShowChanges?: () => void };
+  sessionMeta?: {
+    agentName: string | null;
+    startedAt: number;
+    changes: number;
+    panelOpen: boolean;
+    onTogglePanel?: () => void;
+  };
   /** Cio' che la chat sa della sessione (agente, workspace, worker, modifiche). */
   chatInfo?: ChatPaneInfo;
+  /** Pannello destro della sessione (Modifiche e File), accanto alla chat o al terminale; assente = chiuso. */
+  sidePanel?: ReactNode;
+  /** Larghezza del pannello destro, in percentuale del pannello. */
+  sidePanelWidth?: number;
 }
 
 function TerminalView({
@@ -135,6 +146,8 @@ function TerminalView({
   onPaneViewChange,
   sessionMeta,
   chatInfo,
+  sidePanel,
+  sidePanelWidth = 40,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const onExitRef = useRef(onExit);
@@ -539,9 +552,11 @@ function TerminalView({
           dropTarget && "border-dashed border-primary",
         )}
         data-focused={focused}
-        onMouseDown={() => {
+        onMouseDown={(e) => {
           onActivate(tabId);
-          if (!chatShown) termRef.current?.focus();
+          // Un clic nel pannello destro (editor, campi) tiene il fuoco dove e': non va al terminale.
+          const inSidePanel = e.target instanceof Element && e.target.closest("[data-side-panel]") !== null;
+          if (!chatShown && !inSidePanel) termRef.current?.focus();
         }}
       >
         <PaneHeader
@@ -557,7 +572,8 @@ function TerminalView({
           agentName={sessionMeta?.agentName}
           startedAt={sessionMeta?.startedAt}
           changes={sessionMeta?.changes}
-          onShowChanges={sessionMeta?.onShowChanges}
+          panelOpen={sessionMeta?.panelOpen}
+          onTogglePanel={sessionMeta?.onTogglePanel}
           maximized={maximized}
           onToggleMaximize={() => onToggleMaximize(tabId)}
           onClose={() => onClose(tabId)}
@@ -568,23 +584,35 @@ function TerminalView({
           }}
           onDragEnd={onPaneDragEnd}
         />
-        {/* L'host di xterm non deve avere padding: FitAddon misura il
-            contenitore e una riga/colonna in più finirebbe fuori vista. */}
-        <div className="relative min-h-0 flex-1">
-          <div ref={hostInertRef} className="h-full py-1 pl-2">
-            <div ref={containerRef} className="h-full w-full" />
-          </div>
-          {chatShown && (
-            <div className="absolute inset-0 bg-base">
-              <ChatView
-                tabId={tabId}
-                agentId={chatAgentId}
-                focused={focused}
-                active={active}
-                awaitingAnswer={awaitingAnswer}
-                info={chatInfo}
-              />
+        <div className="flex min-h-0 flex-1">
+          {/* L'host di xterm non deve avere padding: FitAddon misura il
+              contenitore e una riga/colonna in più finirebbe fuori vista. */}
+          <div className="relative min-h-0 min-w-0 flex-1">
+            <div ref={hostInertRef} className="h-full py-1 pl-2">
+              <div ref={containerRef} className="h-full w-full" />
             </div>
+            {chatShown && (
+              <div className="absolute inset-0 bg-base">
+                <ChatView
+                  tabId={tabId}
+                  agentId={chatAgentId}
+                  focused={focused}
+                  active={active}
+                  awaitingAnswer={awaitingAnswer}
+                  info={chatInfo}
+                />
+              </div>
+            )}
+          </div>
+          {sidePanel && (
+            <aside
+              aria-label="Pannello della sessione"
+              data-side-panel
+              style={{ width: `${sidePanelWidth}%` }}
+              className="flex min-h-0 min-w-[280px] max-w-[75%] flex-shrink-0 flex-col border-l bg-background"
+            >
+              {sidePanel}
+            </aside>
           )}
         </div>
         {dropTarget && (

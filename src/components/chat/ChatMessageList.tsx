@@ -15,6 +15,7 @@ interface Props {
   /** In fondo alla lista (es. "Al lavoro · 1m 12s"). */
   footer?: ReactNode;
   onShowChanges?: () => void;
+  onOpenFile?: (path: string) => void;
   onOpenTerminal?: () => void;
 }
 
@@ -23,7 +24,15 @@ interface Props {
  * disegna solo quelli vicini alla parte visibile, con le altezze misurate.
  * Segue il fondo all'arrivo di nuovi messaggi solo se l'utente era gia' in fondo.
  */
-export default function ChatMessageList({ tabId, blocks, features, footer, onShowChanges, onOpenTerminal }: Props) {
+export default function ChatMessageList({
+  tabId,
+  blocks,
+  features,
+  footer,
+  onShowChanges,
+  onOpenFile,
+  onOpenTerminal,
+}: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(true);
   const heightsRef = useRef(new Map<string, number>());
@@ -128,6 +137,7 @@ export default function ChatMessageList({ tabId, blocks, features, footer, onSho
               block={block}
               features={features}
               onShowChanges={onShowChanges}
+              onOpenFile={onOpenFile}
               onOpenTerminal={onOpenTerminal}
             />
           </div>

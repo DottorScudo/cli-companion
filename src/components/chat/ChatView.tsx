@@ -33,6 +33,8 @@ export interface ChatPaneInfo {
   workerPermission: PermissionMode | null;
   /** Apre la vista delle modifiche della sessione. */
   onShowChanges?: () => void;
+  /** Apre un file modificato (il percorso della scheda "file modificati") nel pannello della sessione. */
+  onOpenFile?: (path: string) => void;
 }
 
 interface Props {
@@ -124,6 +126,7 @@ export default function ChatView({ tabId, agentId, focused, active, awaitingAnsw
   const blocks = useMemo(() => chatBlocks(chat.order, chat.byId), [chat.order, chat.byId]);
   const openTerminal = useCallback(() => choosePaneView(tabId, "terminal"), [tabId]);
   const onShowChanges = info?.onShowChanges;
+  const onOpenFile = info?.onOpenFile;
 
   const onDragEnter = (e: DragEvent) => {
     if (!hasFiles(e)) return;
@@ -245,6 +248,7 @@ export default function ChatView({ tabId, agentId, focused, active, awaitingAnsw
               features={features}
               footer={since !== null ? <ChatWorking since={since} /> : undefined}
               onShowChanges={onShowChanges}
+              onOpenFile={onOpenFile}
               onOpenTerminal={openTerminal}
             />
             {(chat.closed || awaitingTerminal) && (

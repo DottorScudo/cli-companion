@@ -12,6 +12,8 @@ interface Props {
   removed: number;
   /** Apre la vista delle modifiche; assente = il bottone non c'e'. */
   onShowChanges?: () => void;
+  /** Apre un file della scheda nel pannello della sessione; assente = i nomi non sono pulsanti. */
+  onOpenFile?: (path: string) => void;
   /** Annulla le modifiche del turno, se l'agente lo consente; assente = nascosto. */
   onUndo?: () => void;
 }
@@ -22,7 +24,7 @@ function splitPath(path: string): [string, string] {
 }
 
 /** Scheda dei file modificati in un turno, con le righe aggiunte e tolte. */
-export default function ChatFilesCard({ files, added, removed, onShowChanges, onUndo }: Props) {
+export default function ChatFilesCard({ files, added, removed, onShowChanges, onOpenFile, onUndo }: Props) {
   const [all, setAll] = useState(false);
   const shown = all ? files : files.slice(0, SHOWN);
   const hidden = files.length - SHOWN;
@@ -62,10 +64,22 @@ export default function ChatFilesCard({ files, added, removed, onShowChanges, on
               title={f.path}
               className="flex justify-between gap-3 border-t px-[13px] py-2 font-mono text-xs"
             >
-              <span className="min-w-0 truncate text-faint">
-                {dir}
-                <b className="font-normal text-foreground">{name}</b>
-              </span>
+              {onOpenFile ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenFile(f.path)}
+                  title={`Apri ${f.path}`}
+                  className="min-w-0 truncate rounded-sm bg-transparent p-0 text-left font-mono text-xs text-faint hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  {dir}
+                  <b className="font-normal text-foreground">{name}</b>
+                </button>
+              ) : (
+                <span className="min-w-0 truncate text-faint">
+                  {dir}
+                  <b className="font-normal text-foreground">{name}</b>
+                </span>
+              )}
               <span className="whitespace-nowrap">
                 <span className="text-status-finished">+{f.added}</span>{" "}
                 <span className="text-destructive">−{f.removed}</span>

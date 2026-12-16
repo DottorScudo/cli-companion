@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { ChevronDown, Copy, Folder } from "lucide-react";
+import { ChevronDown, Code2, Copy, Folder, SquareTerminal } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,15 +8,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import { openWorkspaceFolder } from "../../app/actions/workspaces";
+import { openInEditor, openInTerminal, openWorkspaceFolder } from "../../app/actions/workspaces";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
-import { FILE_MANAGER_LABEL, workspaceFolderPath } from "../../lib/platform";
+import { EDITOR_LABEL, FILE_MANAGER_LABEL, TERMINAL_LABEL, workspaceFolderPath } from "../../lib/platform";
 import type { Workspace } from "../../lib/tauri";
 import { MENU_CONTENT, MENU_ITEM } from "../sidebar/styles";
 
 /**
- * "Apri in": la cartella del workspace nel file manager del sistema, o il suo percorso negli appunti.
- * VS Code e il terminale arrivano nella fase 5 (servono comandi nuovi nel backend).
+ * "Apri in": la cartella del workspace nel file manager del sistema, in VS Code o in un terminale,
+ * oppure il suo percorso negli appunti. Le etichette seguono il sistema (Esplora risorse o File manager,
+ * Terminale di Windows o Terminale).
  */
 function OpenInButton({ ws }: { ws: Workspace }) {
   const path = workspaceFolderPath(ws);
@@ -44,6 +45,14 @@ function OpenInButton({ ws }: { ws: Workspace }) {
         <DropdownMenuItem onSelect={() => openWorkspaceFolder(ws.id)} className={MENU_ITEM}>
           <Folder className="!size-3.5" aria-hidden="true" />
           {FILE_MANAGER_LABEL}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => openInEditor(ws.id)} className={MENU_ITEM}>
+          <Code2 className="!size-3.5" aria-hidden="true" />
+          {EDITOR_LABEL}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => openInTerminal(ws.id)} className={MENU_ITEM}>
+          <SquareTerminal className="!size-3.5" aria-hidden="true" />
+          {TERMINAL_LABEL}
         </DropdownMenuItem>
         <DropdownMenuSeparator className="mx-1.5 bg-border" />
         <DropdownMenuItem onSelect={() => copy(path)} className={MENU_ITEM}>

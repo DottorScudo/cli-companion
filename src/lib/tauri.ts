@@ -490,6 +490,13 @@ export const api = {
   openInEditor: (workspaceId: string, path: string | null = null) =>
     invoke<void>("open_in_editor", { workspaceId, path }),
   openInTerminal: (workspaceId: string) => invoke<void>("open_in_terminal", { workspaceId }),
+  // Consegna dal pannello della sessione (backend: src-tauri/src/git/publish.rs), sulla radice dell'editor.
+  // `paths`: relativi alla radice, con "/". Risposte: hash corto del commit, nome del branch, indirizzo della pull request.
+  gitCommit: (workspaceId: string, root: FilesRoot, paths: string[], message: string) =>
+    invoke<string>("git_commit", { workspaceId, root, paths, message }),
+  gitPush: (workspaceId: string, root: FilesRoot) => invoke<string>("git_push", { workspaceId, root }),
+  gitPrCreate: (workspaceId: string, root: FilesRoot, title: string, body: string) =>
+    invoke<string>("git_pr_create", { workspaceId, root, title, body }),
   // Shell del workspace dopo la creazione (null o vuota = predefinita); vale per i terminali aperti da ora.
   setWorkspaceShell: (id: string, shell: string | null) => invoke<Workspace>("set_workspace_shell", { id, shell }),
 };

@@ -54,9 +54,12 @@ interface Props {
   agentName?: string | null;
   /** Inizio della sessione (ms), per il tempo trascorso. */
   startedAt?: number;
-  /** File modificati nella sessione; 0 o assente = niente "Modifiche". */
+  /** File modificati nella sessione: 0 o assente = il pulsante dice "File". */
   changes?: number;
-  onShowChanges?: () => void;
+  /** Il pannello destro (Modifiche e File) e' aperto. */
+  panelOpen?: boolean;
+  /** Apre o chiude il pannello destro; assente = il pulsante non c'e'. */
+  onTogglePanel?: () => void;
 }
 
 const DOT_STYLES: Record<SessionDot, string> = {
@@ -152,7 +155,8 @@ export default function PaneHeader({
   agentName,
   startedAt,
   changes = 0,
-  onShowChanges,
+  panelOpen = false,
+  onTogglePanel,
 }: Props) {
   const dot = sessionDot(status.tone, automation?.status);
   const badge = tabBadge({ automation, intake });
@@ -213,17 +217,21 @@ export default function PaneHeader({
       )}
       <span className="flex-1" />
       {view && <ViewSwitch current={view.current} onChange={view.onChange} />}
-      {changes > 0 && onShowChanges && (
+      {onTogglePanel && (
         <button
           type="button"
-          onClick={onShowChanges}
+          onClick={onTogglePanel}
           onDoubleClick={(e) => e.stopPropagation()}
-          title="Modifiche della sessione"
-          className="inline-flex h-6 flex-shrink-0 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-2 text-xs hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          aria-pressed={panelOpen}
+          title="Modifiche e file del progetto"
+          className={cn(
+            "inline-flex h-6 flex-shrink-0 items-center gap-1.5 rounded-md border border-border-strong px-2 text-xs hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+            panelOpen ? "bg-surface-2" : "bg-surface",
+          )}
         >
           <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
-          <span className="max-md:sr-only">Modifiche</span>
-          <span className="font-mono">{changes}</span>
+          <span className={changes > 0 ? "max-md:sr-only" : undefined}>{changes > 0 ? "Modifiche" : "File"}</span>
+          {changes > 0 && <span className="font-mono">{changes}</span>}
         </button>
       )}
       <DropdownMenu>
