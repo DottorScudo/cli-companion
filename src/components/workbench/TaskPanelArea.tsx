@@ -91,6 +91,8 @@ function TaskPanelArea() {
           workspaces={visible}
           boards={boards.boards}
           onOpenWorkspace={selectWorkspace}
+          onOpenTask={(ref) => openManager(ref.workspaceId, { taskId: ref.taskId })}
+          onBoard={storeBoard}
           onFocusTab={focusTerminal}
           botOf={botOf}
           botImageOf={botImageOf}

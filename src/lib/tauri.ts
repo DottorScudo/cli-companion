@@ -633,6 +633,18 @@ export const api = {
   taskAction: (workspaceId: string, taskId: string, action: TaskAction) =>
     invoke<BoardView>("task_action", { workspaceId, taskId, action }),
 
+  /**
+   * Riordina un task Da fare nella coda globale: prima di `before` (un task in coda di qualunque workspace),
+   * o in fondo se assente. Ritorna la board di `workspaceId`.
+   */
+  queueMove: (workspaceId: string, taskId: string, before: { workspaceId: string; taskId: string } | null) =>
+    invoke<BoardView>("queue_move", {
+      workspaceId,
+      taskId,
+      beforeWorkspaceId: before?.workspaceId ?? null,
+      beforeTaskId: before?.taskId ?? null,
+    }),
+
   /** Riordina un task Da fare: prima di `beforeId`, o in fondo se assente. */
   taskMove: (workspaceId: string, taskId: string, beforeId?: string | null) =>
     invoke<BoardView>("task_move", { workspaceId, taskId, beforeId: beforeId ?? null }),
@@ -652,7 +664,7 @@ export const api = {
   // Avvisi di persistenza (backend: src-tauri/src/store/warnings.rs); evento "store-warning".
   storeWarnings: () => invoke<StoreWarning[]>("store_warnings"),
 
-  // Fasce orarie globali (solo come gate dello scheduler, docs/BOARD.MD).
+  // Fasce orarie globali (gate dello scheduler) e modalità della coda (docs/BOARD.MD).
   scheduleGet: () => invoke<ScheduleState>("schedule_get"),
 
   scheduleSet: (schedule: Schedule) => invoke<ScheduleState>("schedule_set", { schedule }),

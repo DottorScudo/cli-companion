@@ -26,6 +26,9 @@ pub struct ReviewFixes {
     pub tasks: Vec<String>,
     /// Task gia' in coda che ora aspettano la nuova revisione (o le correzioni), in ordine di coda.
     pub waiting: Vec<String>,
+    /// Il primo task `queued` della board, davanti al quale le correzioni sono
+    /// entrate (`None` = in fondo): anche nella coda globale vanno subito prima.
+    pub before: Option<String>,
 }
 
 /// Parametri di `propose_tasks` del revisore: `{ tasks, blocks? }`. A differenza
@@ -119,7 +122,9 @@ impl Board {
         let gate = gate_of(&resolved);
         let mut targets = self.waiting_dependents_of_review(review_id);
         targets.extend(blocks.iter().cloned());
-        let at = self.tasks.iter().position(|t| t.status() == TaskStatus::Queued).unwrap_or(self.tasks.len());
+        let first_queued = self.tasks.iter().position(|t| t.status() == TaskStatus::Queued);
+        let before = first_queued.map(|i| self.tasks[i].id.clone());
+        let at = first_queued.unwrap_or(self.tasks.len());
 
         let mut all = self.tasks.clone();
         let mut waiting = Vec::new();
@@ -144,7 +149,7 @@ impl Board {
         })?;
         self.tasks = all;
         self.updated_at = now;
-        Ok(ReviewFixes { tasks, waiting })
+        Ok(ReviewFixes { tasks, waiting, before })
     }
 }
 

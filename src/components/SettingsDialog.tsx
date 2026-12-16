@@ -43,7 +43,7 @@ const GENERAL_TABS: { id: SettingsTab; label: string }[] = [
   { id: "bots", label: "Bot" },
   { id: "hub", label: "Agents HUB" },
   { id: "connectors", label: "Connettori" },
-  { id: "schedule", label: "Fasce orarie" },
+  { id: "schedule", label: "Fasce orarie e coda" },
   { id: "integrations", label: "Integrazioni" },
   { id: "updates", label: "Aggiornamenti" },
   { id: "archived", label: "Workspace archiviati" },
@@ -139,8 +139,8 @@ export default function SettingsDialog() {
       case "schedule":
         return (
           <SettingsPage
-            title="Fasce orarie"
-            description="Quando le code dei task dei workspace possono far partire nuovi task."
+            title="Fasce orarie e coda"
+            description="Quando le code dei task dei workspace possono far partire nuovi task, e se i progetti hanno una coda ciascuno o una coda sola."
           >
             <ScheduleSettings />
           </SettingsPage>

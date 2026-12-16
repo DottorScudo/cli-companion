@@ -33,6 +33,7 @@ pub(super) struct TaskRecord {
     no_git: bool,
     origin: Option<String>,
     goal: Option<String>,
+    rank: Option<i64>,
     status: TaskStatus,
     fail_reason: Option<FailReason>,
     worker_status: Option<WorkerStatus>,
@@ -102,6 +103,7 @@ impl From<TaskRecord> for Task {
             no_git: r.no_git,
             origin: r.origin,
             goal: r.goal,
+            rank: r.rank,
             state,
             attempts: r.attempts,
             last_report: r.last_report,
@@ -148,6 +150,10 @@ struct TaskRecordRef<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(as = "Option<String>", optional)]
     goal: &'a Option<String>,
+    /// Posto nella coda globale (piu' basso = prima); assente se non ancora assegnato.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    rank: Option<i64>,
     status: TaskStatus,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -222,6 +228,7 @@ impl Serialize for Task {
             no_git: self.no_git,
             origin: &self.origin,
             goal: &self.goal,
+            rank: self.rank,
             status: self.status(),
             fail_reason: self.fail_reason(),
             worker_status: self.worker_status(),

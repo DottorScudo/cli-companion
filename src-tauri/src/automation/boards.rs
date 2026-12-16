@@ -1,8 +1,9 @@
 //! Board dentro l'automazione: la parte del `Registry` che tiene le board
 //! (stato puro + `Effect`) e lo scheduler che le fa avanzare. Il resto sta nei
 //! sottomoduli: `lifecycle` (avvio dei task, guardiano, pulizia), `commands`
-//! (comandi Tauri della UI), `session` (tool MCP delle sessioni) e
-//! `task_actions` (azioni dell'utente su un task). Git e
+//! (comandi Tauri della UI), `session` (tool MCP delle sessioni),
+//! `task_actions` (azioni dell'utente su un task), `ranks` (rango nella coda
+//! globale) e `global` (passata dello scheduler con la coda globale). Git e
 //! worktree sono in `worktrees`; tipi, validazione e scheduler puri in
 //! `crate::board`. Il contratto e' `docs/BOARD.MD`.
 
@@ -13,13 +14,15 @@ use serde_json::json;
 
 mod agents;
 mod commands;
+mod global;
 mod lifecycle;
+mod ranks;
 mod session;
 mod task_actions;
 
 pub(super) use agents::ReadinessLookup;
 pub(super) use commands::{
-    board_set, proposal_decide, proposal_decide_selected, task_action, task_create, task_move, task_update,
+    board_set, proposal_decide, proposal_decide_selected, queue_move, task_action, task_create, task_move, task_update,
     task_update_check, workspace_of,
 };
 #[cfg(test)]
@@ -131,6 +134,9 @@ impl Registry {
     ) -> Result<board::ReviewFixes, String> {
         let (specs, blocks) = proposal;
         let out = self.edit(ws, |b| b.queue_review_fixes(review_id, specs, &blocks, ctx, now))?;
+        // Anche nella coda globale subito prima del primo task in coda del progetto.
+        let before = out.before.as_deref().map(|id| board::TaskRef::new(ws, id));
+        self.rank_before(ws, &out.tasks, before.as_ref());
         self.notify_fixes(ws, review_id, tab, &out);
         Ok(out)
     }
@@ -277,6 +283,10 @@ impl Registry {
     /// fasce calcolato adesso e non al giro del timer (fino a 30 s fa);
     /// `readiness`: prontezza nota degli agenti (non bloccante), per il gate degli
     /// agenti.
+    ///
+    /// I task in attesa nuovi o rimessi in fondo ricevono il rango; poi, con la
+    /// coda per progetto, ogni board cambiata sceglie da se', con quella
+    /// globale una passata unica su tutte (`flush_global`).
     pub fn flush_boards(
         &mut self,
         now: i64,
@@ -284,8 +294,14 @@ impl Registry {
         lookup: &dyn Fn(&str) -> Option<Workspace>,
         readiness: &ReadinessLookup,
     ) {
-        for ws_id in std::mem::take(&mut self.dirty) {
-            self.flush_one(&ws_id, now, minute, lookup, readiness);
+        self.rank_dirty();
+        match self.auto.sched.global_limit() {
+            Some(limit) => self.flush_global(limit, now, minute, lookup, readiness),
+            None => {
+                for ws_id in std::mem::take(&mut self.dirty) {
+                    self.flush_one(&ws_id, now, minute, lookup, readiness);
+                }
+            }
         }
         self.update_awake();
     }
@@ -305,20 +321,31 @@ impl Registry {
         // Archiviato: congelato. Fuori fascia (se il workspace le usa): nessun avvio.
         let ctx = SchedCtx { delivery: ws.delivery, gate_open: !ws.archived && !self.schedule_blocked(&ws, minute) };
         let gate = self.refresh_gate(&ws, readiness);
-        let Some(b) = self.boards.get_mut(ws_id) else {
+        let Some(b) = self.boards.get(ws_id) else {
             return;
         };
         for id in board::schedule(b, &ctx, &gate) {
-            // Subito `running`: un'altra esecuzione non lo sceglie due volte.
-            if b.start_task(&id, now).is_err() {
-                continue;
-            }
-            if let Some(task) = b.task(&id).cloned() {
-                let job = StartJob { ws: ws.clone(), attempt: task.attempts(), task };
-                self.effects.push(Effect::StartTask(Box::new(job)));
-            }
+            self.start_chosen(&ws, &id, now);
         }
         self.publish_board(ws_id, Some(&ws), now, minute);
+    }
+
+    /// Avvia il task `id` scelto dallo scheduler: subito `running` (un'altra
+    /// esecuzione non lo sceglie due volte) e l'effetto che lo prepara.
+    /// `false` se non e' partito.
+    fn start_chosen(&mut self, ws: &Workspace, id: &str, now: i64) -> bool {
+        let Some(b) = self.boards.get_mut(&ws.id) else {
+            return false;
+        };
+        if b.start_task(id, now).is_err() {
+            return false;
+        }
+        let Some(task) = b.task(id).cloned() else {
+            return false;
+        };
+        let job = StartJob { ws: ws.clone(), attempt: task.attempts(), task };
+        self.effects.push(Effect::StartTask(Box::new(job)));
+        true
     }
 
     /// Ogni pubblicazione e' una modifica della vista: nuova revisione.

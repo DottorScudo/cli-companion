@@ -97,7 +97,8 @@ pub fn flush_on_exit(app: &AppHandle) {
 }
 
 /// Carica le board salvate (all'avvio dell'app): migra i file di uno schema
-/// vecchio e fa fallire come interrotti i task `running`. Un file corrotto o
+/// vecchio, fa fallire come interrotti i task `running` e da' un rango ai task
+/// in attesa che non l'hanno. Un file corrotto o
 /// di una versione piu' recente viene messo da parte come backup datato (avviso
 /// `store-warning`); uno illeggibile resta dov'e' e non viene riscritto.
 pub fn load_boards(app: &tauri::App) {
@@ -112,6 +113,9 @@ pub fn load_boards(app: &tauri::App) {
     for board in board_files::load_all(&dir, now_millis()) {
         st.load_board(board);
     }
+    // I task di un file senza ranghi entrano nella coda globale nell'ordine della sidebar.
+    let order: Vec<String> = TauriHost(app.handle().clone()).workspaces().into_iter().map(|w| w.id).collect();
+    st.rank_unranked(&order);
 }
 
 /// Le viste correnti delle board di tutti i workspace, senza pubblicarle.

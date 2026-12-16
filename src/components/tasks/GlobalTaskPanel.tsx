@@ -10,13 +10,18 @@ import {
   XCircle,
 } from "lucide-react";
 import { useStore } from "../../hooks/useStore";
+import { useScheduleState } from "../../hooks/useScheduleState";
 import type { BoardView } from "../../lib/board";
+import { globalQueue } from "../../lib/globalQueue";
+import type { TaskRef } from "../../lib/globalQueue";
+import { isGlobalQueue } from "../../lib/schedule";
 import type { Workspace } from "../../lib/tauri";
 import type { BotImage } from "../../lib/bots";
 import { agentBadge, taskAgents } from "../../lib/taskAgent";
 import { activityGroups, activityTotals, groupSummary, proposalsText } from "../../lib/taskPanel";
 import { configStore } from "../../stores/config";
 import EnvChip from "../EnvChip";
+import GlobalQueueSection from "./GlobalQueueSection";
 import PanelHeaderButton from "./PanelHeaderButton";
 import PanelRail from "./PanelRail";
 import type { PanelRailItem } from "./PanelRail";
@@ -26,7 +31,8 @@ import { usePanelNow } from "./usePanelNow";
 /**
  * Props del pannello Task della vista Globale: raggruppa per workspace (solo
  * quelli con task attivi o proposte). Accetta/Scarta e Task Intake non ci sono:
- * si fanno dentro il workspace (`onOpenWorkspace`).
+ * si fanno dentro il workspace (`onOpenWorkspace`). Con la coda globale mostra
+ * anche la lista unica dei task in coda, riordinabile.
  */
 export interface GlobalTaskPanelProps {
   /** Workspace visibili (non archiviati), nell'ordine della sidebar. */
@@ -35,6 +41,10 @@ export interface GlobalTaskPanelProps {
   boards: Record<string, BoardView>;
   /** Passa alla vista del workspace (selezione come dalla sidebar). */
   onOpenWorkspace: (workspaceId: string) => void;
+  /** Apre un task nel Tasks Manager del suo workspace. */
+  onOpenTask: (ref: TaskRef) => void;
+  /** Board aggiornata da un comando della coda globale (va allo store). */
+  onBoard: (board: BoardView) => void;
   /** Mette a fuoco un tab nella griglia (es. il worker di un task in corso). */
   onFocusTab: (tabId: string) => void;
   /** Nome del bot di un tab (se la funzione e' attiva). */
@@ -45,11 +55,13 @@ export interface GlobalTaskPanelProps {
   onToggleCollapsed: () => void;
 }
 
-/** Pannello Task della vista Globale: un gruppo per workspace con attività. */
+/** Pannello Task della vista Globale: un gruppo per workspace con attività e, con la coda globale, la coda. */
 export default function GlobalTaskPanel({
   workspaces,
   boards,
   onOpenWorkspace,
+  onOpenTask,
+  onBoard,
   onFocusTab,
   botOf,
   botImageOf,
@@ -61,6 +73,9 @@ export default function GlobalTaskPanel({
   const integrations = useStore(configStore, (s) => s.integrations);
   const bots = useStore(configStore, (s) => s.botSettings.agents);
   const now = usePanelNow(!collapsed && totals.running > 0);
+  const schedule = useScheduleState()?.schedule;
+  const globalMode = isGlobalQueue(schedule);
+  const queue = useMemo(() => (globalMode ? globalQueue(workspaces, boards) : []), [globalMode, workspaces, boards]);
 
   if (collapsed) {
     const items: PanelRailItem[] = [
@@ -165,7 +180,7 @@ export default function GlobalTaskPanel({
                 />
               ))}
 
-              {g.next && (
+              {!globalMode && g.next && (
                 <p className="truncate px-1.5 text-xs text-muted-foreground" title={g.next.title}>
                   Prossimo: {g.next.title}
                 </p>
@@ -184,6 +199,16 @@ export default function GlobalTaskPanel({
             </section>
           );
         })}
+
+        {globalMode && schedule && (
+          <GlobalQueueSection
+            entries={queue}
+            running={totals.running}
+            limit={schedule.global_max_parallel}
+            onBoard={onBoard}
+            onOpenTask={onOpenTask}
+          />
+        )}
 
         <p className="rounded-lg border border-dashed border-border-strong p-3 text-xs leading-normal text-muted-foreground">
           {groups.length === 0 ? "Nessun workspace ha task attivi. " : "I workspace senza task attivi non compaiono. "}

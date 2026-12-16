@@ -324,7 +324,8 @@ completo in [docs/BOARD.MD](docs/BOARD.MD)):
   suite E2E, aggiunge alle specifiche dei task con flussi visibili degli scenari in linguaggio
   naturale: i worker li trasformano in test e il reviewer esegue la suite. Gli E2E restano
   opzionali: senza suite non cambia nulla.
-- **App**: lo scheduler deterministico avvia i task "Da fare" in ordine, rispettando
+- **App**: lo scheduler deterministico avvia i task "Da fare" in ordine (della coda del progetto o di quella
+  globale), rispettando
   dipendenze, slot, fasce orarie e modalità di consegna; prepara e pulisce i worktree e
   raccoglie l'esito.
 - **Worker**: un tab marcato **AUTO** che legge il task (`get_task`), lavora e **consegna da
@@ -340,6 +341,13 @@ rilasci con "Rilascia" e allora va in fondo alla coda; ci entra con "Metti in st
 proposta o "Riprova in stand-by" su un fallito), **In corso** (`running`, con "Richiede attenzione" se il
 worker aspetta te), **Fatto** (`done`, già consegnato) e **Fallito** (`failed`, "Riprova" lo rimette
 in fondo alla coda riusando worktree e branch). Al riavvio dell'app i task in corso risultano falliti.
+
+**Coda per progetto o globale.** Di default ogni progetto esegue la sua coda. In **Impostazioni → Generale → Fasce
+orarie e coda → Modalità coda** puoi scegliere **Globale**: i task in coda di tutti i progetti formano un'unica coda,
+eseguita nell'ordine che scegli trascinandoli nel pannello Task della vista Globale (con "in cima" e, per ogni task,
+il progetto e cosa sta aspettando), con un limite di task in corso per tutta l'app (da 1 a 16, di default 1). Un
+progetto in pausa, fuori fascia, con il repository occupato o l'agente non pronto non ferma gli altri; i task già in
+corso non si interrompono quando cambi modalità o limite. Dettagli in [docs/BOARD.MD](docs/BOARD.MD), "Coda globale".
 
 ### Consegna
 
@@ -410,7 +418,7 @@ worker non vengono salvati nella sessione.
 
 ### Fasce orarie
 
-In **Impostazioni → Generale → Fasce orarie** definisci una o più fasce (ora locale; 20:00–13:00
+In **Impostazioni → Generale → Fasce orarie e coda** definisci una o più fasce (ora locale; 20:00–13:00
 attraversa la mezzanotte). Sono solo un gate: i workspace con **Rispetta le fasce orarie** non
 avviano task fuori fascia (quelli in corso finiscono). Con "Impedisci lo standby" il PC resta
 sveglio finché c'è almeno un task in corso. Vedi [docs/BOARD.MD](docs/BOARD.MD).

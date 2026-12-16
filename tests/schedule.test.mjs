@@ -1,8 +1,12 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  EMPTY_SCHEDULE,
   MAX_WINDOWS,
+  QUEUE_MODES,
   addWindow,
+  globalLimitError,
+  isGlobalQueue,
   crossesMidnight,
   formatChange,
   formatClock,
@@ -24,6 +28,8 @@ const sched = (extra = {}) => ({
   enabled: true,
   windows: [{ start: "20:00", end: "13:00" }],
   keep_awake: true,
+  queue_mode: "per_project",
+  global_max_parallel: 1,
   ...extra,
 });
 
@@ -75,6 +81,45 @@ describe("schedule: fasce", () => {
     assert.deepEqual(n.windows, [{ start: "09:00", end: "13:00" }]);
     assert.equal(sameSchedule(sched({ windows: [{ start: "9:00", end: "13:00" }] }), n), true);
     assert.equal(sameSchedule(sched(), sched({ keep_awake: false })), false);
+  });
+});
+
+describe("schedule: modalità della coda", () => {
+  const bounds = { min: 1, max: 16 };
+  it("il predefinito è per progetto con limite 1", () => {
+    assert.equal(EMPTY_SCHEDULE.queue_mode, "per_project");
+    assert.equal(EMPTY_SCHEDULE.global_max_parallel, 1);
+    assert.equal(isGlobalQueue(EMPTY_SCHEDULE), false);
+    assert.equal(isGlobalQueue(null), false);
+    assert.equal(isGlobalQueue({ queue_mode: "global" }), true);
+    assert.deepEqual(
+      QUEUE_MODES.map((m) => [m.mode, m.label]),
+      [
+        ["per_project", "Per progetto"],
+        ["global", "Globale"],
+      ],
+    );
+  });
+  it("il limite globale si valida solo con la coda globale", () => {
+    assert.equal(globalLimitError(1, bounds), null);
+    assert.equal(globalLimitError(16, bounds), null);
+    for (const bad of [0, 17, 2.5, Number.NaN]) {
+      assert.match(globalLimitError(bad, bounds), /tra 1 e 16/, String(bad));
+    }
+    const global = (n) => sched({ queue_mode: "global", global_max_parallel: n });
+    assert.equal(scheduleError(global(4), bounds), null);
+    assert.match(scheduleError(global(0), bounds), /tra 1 e 16/);
+    // Per progetto il limite non conta (il campo resta disattivato).
+    assert.equal(scheduleError(sched({ global_max_parallel: 0 }), bounds), null);
+    // Senza estremi (stato non ancora arrivato) non si giudica.
+    assert.equal(scheduleError(global(0)), null);
+  });
+  it("normalizeSchedule tiene modalità e limite; cambiarli rende la bozza diversa", () => {
+    const g = sched({ queue_mode: "global", global_max_parallel: 3 });
+    assert.equal(normalizeSchedule(g).queue_mode, "global");
+    assert.equal(normalizeSchedule(g).global_max_parallel, 3);
+    assert.equal(sameSchedule(sched(), g), false);
+    assert.equal(sameSchedule(g, sched({ queue_mode: "global", global_max_parallel: 2 })), false);
   });
 });
 

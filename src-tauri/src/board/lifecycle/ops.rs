@@ -70,9 +70,12 @@ impl Board {
         Ok(())
     }
 
+    /// In fondo all'array e senza rango: `automation` gli da' quello in fondo
+    /// alla coda globale (`rank_unranked`).
     fn move_to_back(&mut self, id: &str) {
         if let Some(pos) = self.tasks.iter().position(|x| x.id == id) {
-            let t = self.tasks.remove(pos);
+            let mut t = self.tasks.remove(pos);
+            t.rank = None;
             self.tasks.push(t);
         }
     }

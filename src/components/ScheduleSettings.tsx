@@ -6,7 +6,9 @@ import { api } from "../lib/tauri";
 import { useTauriEvent } from "../hooks/useTauriEvent";
 import {
   MAX_WINDOWS,
+  QUEUE_MODES,
   addWindow,
+  isGlobalQueue,
   crossesMidnight,
   normalizeSchedule,
   removeWindow,
@@ -19,7 +21,7 @@ import {
 } from "../lib/schedule";
 import type { Schedule, ScheduleState } from "../lib/schedule";
 
-/** Impostazioni globali dell'esecuzione automatica (fasce orarie, standby). */
+/** Impostazioni globali dell'esecuzione automatica (fasce orarie, standby, modalità della coda). */
 export default function ScheduleSettings() {
   const [state, setState] = useState<ScheduleState | null>(null);
   const [draft, setDraft] = useState<Schedule | null>(null);
@@ -66,7 +68,9 @@ export default function ScheduleSettings() {
     );
   }
 
-  const problem = scheduleError(draft);
+  const bounds = state.global_max_parallel_limits;
+  const problem = scheduleError(draft, bounds);
+  const globalQueue = isGlobalQueue(draft);
   const dirty = !sameSchedule(draft, state.schedule);
 
   const save = async () => {
@@ -184,6 +188,44 @@ export default function ScheduleSettings() {
           Il computer non va in standby finché c’è almeno un task in corso in un workspace.
         </p>
       </div>
+
+      <fieldset className="flex flex-col gap-2 rounded-lg border p-2.5">
+        <legend className="px-1 text-xs font-semibold">Modalità coda</legend>
+        {QUEUE_MODES.map((m) => (
+          <label key={m.mode} className="flex items-start gap-2 text-[13px]">
+            <input
+              type="radio"
+              name="queue-mode"
+              value={m.mode}
+              checked={draft.queue_mode === m.mode}
+              onChange={() => setDraft({ ...draft, queue_mode: m.mode })}
+              className="mt-0.5 h-3.5 w-3.5 accent-primary"
+            />
+            <span className="flex flex-col gap-0.5">
+              <span>{m.label}</span>
+              <span className="text-[11px] text-muted-foreground">{m.description}</span>
+            </span>
+          </label>
+        ))}
+        <label className="flex items-center gap-2 pl-5 text-[13px]">
+          <span className={globalQueue ? undefined : "text-muted-foreground"}>Task in corso al massimo</span>
+          <Input
+            type="number"
+            min={bounds.min}
+            max={bounds.max}
+            step={1}
+            value={draft.global_max_parallel}
+            disabled={!globalQueue}
+            onChange={(e) => setDraft({ ...draft, global_max_parallel: e.target.valueAsNumber })}
+            className="h-8 w-20 font-mono text-[12px]"
+          />
+        </label>
+        <p className="pl-5 text-[11px] text-muted-foreground">
+          {globalQueue
+            ? `In tutti i progetti insieme (da ${bounds.min} a ${bounds.max}); vale anche il limite di ogni progetto. Cambiarlo non ferma i task in corso.`
+            : "Il limite globale vale solo con la coda globale."}
+        </p>
+      </fieldset>
 
       <p className="rounded-md bg-surface-2 px-2.5 py-1.5 text-xs" aria-live="polite">
         {scheduleStatusText(state)}
