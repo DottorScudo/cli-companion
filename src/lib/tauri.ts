@@ -290,12 +290,16 @@ export const api = {
   chatClose: (tabId: string) => invoke<void>("chat_close", { tabId }),
 
   // fase 4a: chat
-  /** Modello, ragionamento e modalita' del composer: cosa offre l'agente e cosa cambia a sessione aperta. */
-  chatControls: (agentId: string) => invoke<ChatControls>("chat_controls", { agentId }),
+  /**
+   * Modello, ragionamento e modalita' del composer: cosa offre l'agente (letto dall'agente
+   * nell'ambiente di `tabId`, in memoria per un'ora) e cosa cambia a sessione aperta.
+   */
+  chatControls: (agentId: string, tabId?: string) => invoke<ChatControls>("chat_controls", { agentId, tabId }),
 
   chatSetModel: (tabId: string, model: string) => invoke<void>("chat_set_model", { tabId, model }),
 
-  chatSetEffort: (tabId: string, effort: Effort) => invoke<void>("chat_set_effort", { tabId, effort }),
+  /** Uno dei livelli dell'agente: il backend rifiuta quelli che non sa applicare a sessione aperta. */
+  chatSetEffort: (tabId: string, effort: string) => invoke<void>("chat_set_effort", { tabId, effort }),
 
   chatSetMode: (tabId: string, mode: PermissionMode) => invoke<void>("chat_set_mode", { tabId, mode }),
 

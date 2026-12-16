@@ -3,7 +3,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { pastedImageName } from "../../lib/chatAttachments";
 import { report } from "../../lib/errors";
 import { api } from "../../lib/tauri";
-import type { Attachment, AttachmentPreview, ChatControls, Effort, PermissionDecision } from "../../lib/tauri";
+import type { Attachment, AttachmentPreview, ChatControls, PermissionDecision } from "../../lib/tauri";
 import type { PermissionMode } from "../../bindings/PermissionMode";
 import { runtimeStore } from "../../stores/tabRuntime";
 import { paneViewStore } from "../../stores/paneView";
@@ -58,17 +58,13 @@ export function announceChatView(tabId: string, visible: boolean): void {
 
 // fase 4a: chat — controlli del composer e allegati.
 
-const controlsCache = new Map<string, Promise<ChatControls>>();
-
-/** I controlli del composer dell'agente (una richiesta per agente; un errore si riprova alla volta dopo). */
-export function loadChatControls(agentId: string): Promise<ChatControls> {
-  let pending = controlsCache.get(agentId);
-  if (!pending) {
-    pending = api.chatControls(agentId);
-    pending.catch(() => controlsCache.delete(agentId));
-    controlsCache.set(agentId, pending);
-  }
-  return pending;
+/**
+ * I controlli del composer dell'agente nell'ambiente del tab. Nessuna copia qui: modelli e
+ * livelli li legge l'agente e il backend li tiene un'ora, cosi' aprire una chat dopo l'ora li
+ * rilegge.
+ */
+export function loadChatControls(agentId: string, tabId: string): Promise<ChatControls> {
+  return api.chatControls(agentId, tabId);
 }
 
 export async function setChatModel(tabId: string, model: string): Promise<boolean> {
@@ -81,7 +77,7 @@ export async function setChatModel(tabId: string, model: string): Promise<boolea
   }
 }
 
-export async function setChatEffort(tabId: string, effort: Effort): Promise<boolean> {
+export async function setChatEffort(tabId: string, effort: string): Promise<boolean> {
   try {
     await api.chatSetEffort(tabId, effort);
     return true;

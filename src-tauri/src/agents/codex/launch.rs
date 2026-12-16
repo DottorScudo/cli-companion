@@ -1,11 +1,16 @@
+use super::models::{read_models, union_of_efforts};
 use super::Codex;
 use crate::agents::*;
-use crate::platform::TargetKind;
+use crate::platform::{Target, TargetKind};
 
 impl ModelCatalog for Codex {
     // Il catalogo dipende dall'account e dal provider configurato.
     fn suggested(&self) -> &'static [SuggestedModel] {
         &[]
+    }
+    /// Quelli della cache di Codex; senza, il modello lo decide Codex.
+    fn available(&self, target: &Target) -> Vec<ModelOption> {
+        read_models(target)
     }
     fn default_model(&self) -> Option<&'static str> {
         None
@@ -18,6 +23,15 @@ impl ModelCatalog for Codex {
 impl EffortLevels for Codex {
     fn levels(&self) -> &'static [Effort] {
         &[Effort::Low, Effort::Medium, Effort::High, Effort::XHigh]
+    }
+    /// Quelli dei modelli della cache (ognuno ha i suoi); senza, i livelli noti.
+    fn choices(&self, target: &Target) -> Vec<EffortOption> {
+        let union = union_of_efforts(&read_models(target));
+        if union.is_empty() {
+            self.levels().iter().map(|level| EffortOption::plain(level.as_str())).collect()
+        } else {
+            union
+        }
     }
     fn command_args(&self, effort: Effort) -> Option<String> {
         self.levels().contains(&effort).then(|| format!("-c model_reasoning_effort={}", effort.as_str()))

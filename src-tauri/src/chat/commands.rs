@@ -1,7 +1,7 @@
 //! Comandi Tauri della chat. Validano l'input, risolvono l'agente tramite il
 //! contratto `ChatBridge` e passano il lavoro (che puo' bloccare) all'hub.
 
-use super::controls::{controls_of, ChatControls};
+use super::controls::{controls_for, controls_of, ChatControls};
 use super::hub::{ChatHub, ChatOutput};
 use super::model::{ChatEvent, ChatFeatures, PermissionDecision};
 use super::outgoing::{OutgoingAttachment, OutgoingMessage};
@@ -11,7 +11,7 @@ use crate::agents::{registry, ChatContext, Effort, PermissionMode, PermissionVer
 use crate::attachments::listing::{describe_with_path, AttachmentPaths};
 use crate::attachments::storage::Claimed;
 use crate::ipc::NotifyPayload;
-use crate::platform::TargetKind;
+use crate::platform::{Target, TargetKind};
 use crate::workspaces::WorkspaceStore;
 use std::sync::Arc;
 use tauri::ipc::Channel;
@@ -127,11 +127,29 @@ fn log_attachments(tab_id: &str, message: &OutgoingMessage) {
     log::info!("chat: {} allegati nel messaggio del tab {tab_id}: {}", list.len(), list.join(", "));
 }
 
+/// L'ambiente in cui gira l'agente del tab (Windows se il tab non si trova: i
+/// controlli restano quelli dell'agente sul computer).
+fn target_of_tab(app: &AppHandle, tab_id: &str) -> Target {
+    crate::pty::workspace_of_tab(app, tab_id)
+        .and_then(|workspace_id| app.state::<WorkspaceStore>().find(&workspace_id))
+        .and_then(|workspace| workspace.target().ok())
+        .unwrap_or(Target::Windows)
+}
+
 /// fase 4a: chat. I controlli del composer (modello, ragionamento, modalita')
-/// per l'agente `agent_id`: cosa offre e cosa cambia a sessione aperta.
+/// per l'agente `agent_id`: cosa offre (letto dall'agente nell'ambiente del tab
+/// `tab_id`, in memoria per un'ora) e cosa cambia a sessione aperta.
 #[tauri::command]
-pub fn chat_controls(agent_id: String) -> Result<ChatControls, String> {
-    Ok(controls_of(registry::find(&agent_id)?))
+pub async fn chat_controls(app: AppHandle, agent_id: String, tab_id: Option<String>) -> Result<ChatControls, String> {
+    if let Some(tab_id) = &tab_id {
+        validate_tab(tab_id)?;
+    }
+    crate::blocking(move || {
+        let integration = registry::find(&agent_id)?;
+        let target = tab_id.as_deref().map_or(Target::Windows, |tab_id| target_of_tab(&app, tab_id));
+        Ok(controls_for(integration, &target))
+    })
+    .await
 }
 
 /// fase 4a: chat. Cambia il modello della sessione aperta del tab.
@@ -163,7 +181,7 @@ pub async fn chat_set_effort(app: AppHandle, tab_id: String, effort: Effort) -> 
         let hub = app.state::<ChatHub>();
         let agent_id = hub.agent_of(&tab_id).ok_or("Nessuna chat aperta per questo tab")?;
         let controls = controls_of(registry::find(&agent_id)?);
-        if !controls.effort_levels.contains(&effort) {
+        if !controls.effort_levels.iter().any(|level| level.id == effort.as_str()) {
             return Err(format!("Livello di ragionamento non supportato: {}", effort.as_str()));
         }
         if controls.effort.live {

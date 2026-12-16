@@ -529,7 +529,17 @@ rischiose e bug difficili).
 fn suggested(&self) -> &'static [SuggestedModel];  // { id, label, tier }, in ordine di preferenza
 fn default_model(&self) -> Option<&'static str>;   // None = decide l'agente
 fn is_valid(&self, model: &str) -> bool;           // la regola dell'integrazione per un nome
+fn available(&self, target: &Target) -> Vec<ModelOption>; // i modelli che l'agente offre adesso (default: suggested)
 ```
+
+`available` è l'elenco che il composer della chat mostra: lo legge l'agente stesso (un suo
+comando, come `pi --list-models` o `opencode models`, o il suo file di cache, come
+`models_cache.json` di Codex) nell'ambiente del tab, quindi senza nomi di versione nel codice.
+Il core (`agents/choices.rs`) lo tiene in memoria un'ora per agente e ambiente, scarta i nomi
+che `is_valid` rifiuta e, se l'elenco è vuoto, lascia il «predefinito dell'agente». Un
+`ModelOption` può avere i suoi livelli di ragionamento (`efforts`, con `default_effort`); se sono
+vuoti valgono quelli dell'agente. `suggested` resta per la scelta per fascia (worker, bot) e può
+essere vuoto.
 
 `is_valid` deve rifiutare tutto ciò che non è sicuro come singolo argomento di una
 riga di comando (spazi, `$`, virgolette, backtick, `;`, `|`, `&`, a capo, vuoto).
@@ -607,7 +617,13 @@ chiedono un `Effort`, mai un flag.
 ```rust
 fn levels(&self) -> &'static [Effort];                    // dal più basso, mai vuoto
 fn command_args(&self, effort: Effort) -> Option<String>; // argomenti da aggiungere alla riga di comando
+fn choices(&self, target: &Target) -> Vec<EffortOption>;  // i livelli che l'agente offre adesso (default: levels)
 ```
+
+`choices` è il vocabolario dell'agente mostrato nel composer, anche più ampio di `Effort`
+(`off`, `minimal`, `ultra`...): Pi li dichiara una volta nel suo modulo, Claude Code li legge da
+`claude --help`, Codex dai livelli di ogni modello nella sua cache. Il cambio a sessione aperta
+resta limitato all'enum `Effort`.
 
 - `command_args` è chiamato solo con un livello di `levels`. Il testo del livello viene da
   `Effort::as_str`, mai da una stringa libera: nella riga di comando non finiscono valori

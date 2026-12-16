@@ -26,7 +26,7 @@ const HOOKS: [(&str, &str); 4] = [
     ("SessionEnd", "session-end"),
 ];
 
-fn home(target: &Target) -> Result<PathBuf, String> {
+pub(super) fn home(target: &Target) -> Result<PathBuf, String> {
     match target {
         Target::Windows => std::env::var_os("CODEX_HOME")
             .filter(|p| !p.is_empty())

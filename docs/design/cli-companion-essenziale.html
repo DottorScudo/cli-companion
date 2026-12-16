@@ -12,6 +12,7 @@
   --side:#0f1419;      /* sidebar e barra del titolo */
   --raise:#161c23;     /* hover, selezione, campi */
   --raise-2:#1d242d;
+  --sel:#242f3b;       /* voce aperta nella sidebar: più chiara di tutto il resto */
   --line:#1f2731;
   --line-2:#2c3642;
   --text:#e8edf2;
@@ -58,9 +59,11 @@ svg.i.sm{width:14px;height:14px}
 /* ── Sidebar ───────────────────────── */
 .side{width:264px;flex:none;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 .side-top{padding:10px 8px 4px;display:flex;flex-direction:column;gap:1px}
-.nav-i{display:flex;align-items:center;gap:9px;height:30px;padding:0 9px;border-radius:6px;color:var(--text-2);width:100%;text-align:left}
+.nav-i{position:relative;display:flex;align-items:center;gap:9px;height:30px;padding:0 9px;border-radius:6px;color:var(--text-2);width:100%;text-align:left}
 .nav-i:hover{background:var(--raise);color:var(--text)}
-.nav-i.on{background:var(--raise-2);color:var(--text)}
+/* Dove sono: la voce aperta ha sempre barra a sinistra, sfondo più chiaro e testo in grassetto. Il resto resta tenue. */
+.nav-i.on,.ws-line.on,.srow-s.on{background:var(--sel);color:var(--text);font-weight:600}
+.nav-i.on::before,.ws-line.on::before,.srow-s.on::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;border-radius:1px;background:var(--text)}
 .count{margin-left:auto;font:500 11px var(--font-mono);min-width:18px;height:18px;border-radius:9px;display:grid;place-items:center;padding:0 5px}
 .count.wait{background:color-mix(in srgb,var(--wait) 18%,transparent);color:var(--wait)}
 .side-h{display:flex;align-items:center;justify-content:space-between;padding:16px 12px 6px 17px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);font-weight:500}
@@ -73,9 +76,10 @@ svg.i.sm{width:14px;height:14px}
 .ws-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ws-row .env{font:10.5px var(--font-mono);color:var(--text-3)}
 .ws-sess{display:flex;flex-direction:column;gap:1px;margin:1px 0 6px}
-.ws-line{display:flex;align-items:center;border-radius:6px}
+.ws-line{position:relative;display:flex;align-items:center;border-radius:6px}
 .ws-line:hover{background:var(--raise)}
-.ws-line.on{background:var(--raise-2)}
+.ws-line.on:hover{background:var(--sel)}
+.ws-line.on .ws-row,.ws-line.on .ws-car{color:var(--text)}
 .ws-line .ws-row,.ws-line .ws-row:hover,.ws-line .ws-row.on{background:none;padding-left:2px;flex:1;min-width:0;width:auto}
 .ws-car{width:22px;height:32px;display:grid;place-items:center;color:var(--text-3);flex:none;border-radius:6px 0 0 6px}
 .ws-car:hover{color:var(--text)}
@@ -88,13 +92,14 @@ svg.i.sm{width:14px;height:14px}
 .side-sub .m{font:10.5px var(--font-mono);letter-spacing:0;text-transform:none}
 .side-sub button{margin-left:auto;width:20px;height:20px;display:grid;place-items:center;border-radius:4px;color:var(--text-3)}
 .side-sub button:hover{background:var(--raise);color:var(--text)}
-.srow-s{display:grid;grid-template-columns:12px minmax(0,1fr) auto;align-items:center;gap:8px;padding:5px 9px 5px 24px;border-radius:6px;width:100%;text-align:left;color:var(--text-2);font-size:12.5px}
-.srow-s .dot{justify-self:center}
+/* Riga di sessione: titolo e, sotto, la parola di stato ("al lavoro · 1m"). */
+.srow-s{position:relative;display:grid;grid-template-columns:12px minmax(0,1fr);align-items:center;gap:1px 8px;padding:5px 9px 5px 24px;border-radius:6px;width:100%;text-align:left;color:var(--text-2);font-size:12.5px}
+.srow-s .dot{justify-self:center;align-self:start;margin-top:6px;grid-row:1/3}
+.srow-s .stw{grid-column:2;font-weight:400}
 .srow-s.nx{color:var(--text-3)}
 .srow-s:hover{background:var(--raise);color:var(--text)}
-.srow-s.on{background:var(--raise-2);color:var(--text)}
+.srow-s.on:hover{background:var(--sel)}
 .srow-s .tt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.srow-s .m{font:10.5px var(--font-mono);color:var(--text-3)}
 .side-foot{border-top:1px solid var(--line);padding:10px 8px 8px;display:flex;flex-direction:column;gap:8px}
 .usage{padding:2px 9px;display:flex;flex-direction:column;gap:7px}
 .meter{display:grid;grid-template-columns:1fr auto;gap:3px 8px;font-size:11.5px;color:var(--text-2)}
@@ -113,7 +118,11 @@ svg.i.sm{width:14px;height:14px}
 .dot.idle{background:transparent;border:1.5px solid var(--text-3)}
 @keyframes pulse{50%{opacity:.4}}
 @media (prefers-reduced-motion:reduce){.dot.run{animation:none}}
+/* Parola di stato: sempre accanto al pallino, mai il solo colore. */
+.stw{font-size:11px;white-space:nowrap}
+.stw.run{color:var(--run)}.stw.wait{color:var(--wait)}.stw.idle{color:var(--text-3)}.stw.ok{color:var(--ok)}.stw.err{color:var(--err)}
 .pill{display:inline-flex;align-items:center;gap:6px;height:20px;padding:0 8px;border-radius:10px;font-size:11.5px;background:var(--raise);color:var(--text-2);white-space:nowrap}
+.pill.big{height:26px;padding:0 11px;border-radius:13px;font-size:13px;font-weight:500;gap:8px}
 .pill.run{color:var(--run);background:color-mix(in srgb,var(--run) 12%,transparent)}
 .pill.wait{color:var(--wait);background:color-mix(in srgb,var(--wait) 13%,transparent)}
 .pill.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent)}
@@ -159,12 +168,29 @@ select.field{appearance:none;background-image:linear-gradient(45deg,transparent 
 .sect{display:flex;gap:2px;margin-left:8px;align-self:stretch}
 .sect button{position:relative;display:flex;align-items:center;gap:7px;padding:0 12px;color:var(--text-3);font-size:13px}
 .sect button:hover{color:var(--text)}
-.sect button.on{color:var(--text)}
-.sect button.on::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:2px;background:var(--text);border-radius:2px}
+.sect button.on{color:var(--text);font-weight:600}
+.sect button.on::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:3px;background:var(--text);border-radius:2px 2px 0 0}
 .sect .n{font:11px var(--font-mono);color:var(--text-3)}
 .sect .n.wait{color:var(--wait)}
 .ws-actions{margin-left:auto;display:flex;align-items:center;gap:6px}
 .content{flex:1;min-height:0;display:flex;flex-direction:column}
+
+/* Riga in cima: a sinistra dove sono (percorso cliccabile), a destra cosa sta succedendo adesso. */
+.topline{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:2px 16px;min-height:34px;padding:4px 12px 4px 16px;background:var(--side);border-bottom:1px solid var(--line);font-size:12px}
+.crumbs{flex:1 1 220px;min-width:0;display:flex;align-items:center;gap:2px;white-space:nowrap}
+.crumbs .cr{padding:2px 5px;border-radius:4px;color:var(--text-3);flex:none}
+.crumbs button.cr:hover{background:var(--raise);color:var(--text)}
+.crumbs .cur{color:var(--text);font-weight:500;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.crumbs .sep{color:var(--line-2);flex:none}
+.nowbar{display:flex;align-items:center;flex-wrap:wrap;gap:0 2px;margin-left:auto}
+.nowbar .nl{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);font-weight:500;margin-right:6px}
+.nw{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:6px;color:var(--text-2);white-space:nowrap}
+.nw:hover{background:var(--raise);color:var(--text)}
+.nw b{color:var(--text);font-weight:600}
+.nw.wait b{color:var(--wait)}
+.nw.z,.nw.z b{color:var(--text-3)}
+.nw .sub{color:var(--text-3)}
+.lead-w{color:var(--wait)}
 
 /* Sessioni */
 .sess-h{flex:none;display:flex;align-items:center;gap:10px;min-height:42px;padding:6px 12px 6px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
@@ -508,6 +534,13 @@ select.field{appearance:none;background-image:linear-gradient(45deg,transparent 
 .pop{position:fixed;z-index:60;background:var(--side);border:1px solid var(--line-2);border-radius:9px;box-shadow:0 16px 40px #000a;padding:5px;width:290px}
 .pop .pal-i small{color:var(--text-3);margin-left:auto;font-size:11px}
 .pop hr{border:0;border-top:1px solid var(--line);margin:5px 0}
+.leg-i{display:flex;align-items:flex-start;gap:11px;padding:6px 10px}
+.leg-i .dot{margin-top:5px}
+.leg-i b{display:block;font-weight:500;color:var(--text)}
+.leg-i small{display:block;color:var(--text-3);font-size:11.5px}
+.leg-n{padding:4px 10px 6px;color:var(--text-3);font-size:11.5px}
+.foot-row{display:flex;align-items:center;gap:2px}
+.foot-row .nav-i{flex:1;min-width:0;width:auto}
 
 /* Impostazioni */
 .sheet{width:min(940px,100%);height:min(660px,86vh);background:var(--side);border:1px solid var(--line-2);border-radius:12px;box-shadow:0 24px 60px #000a;display:flex;overflow:hidden}
@@ -569,6 +602,9 @@ select.field{appearance:none;background-image:linear-gradient(45deg,transparent 
   .winctl{display:none}
   .side{position:fixed;top:40px;bottom:0;left:0;z-index:40;transform:translateX(-100%);transition:transform .2s;box-shadow:12px 0 40px #0008}
   .side.open{transform:none}
+  .topline{padding:4px 12px}
+  .nowbar{margin-left:0;width:100%}
+  .nowbar .nl{display:none}
   .ws-head{height:auto;padding:10px 12px;gap:8px}
   .sect{order:3;width:100%;margin:0;height:34px}
   .ws-actions .lbl-full{display:none}
@@ -638,6 +674,7 @@ const P = {
   shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
   chat:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
   task:'<rect x="3" y="5" width="6" height="6" rx="1"/><path d="m3 17 2 2 4-4M13 6h8M13 12h8M13 18h8"/>',
+  help:'<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>',
 };
 const ic = (n, cls='') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
 
@@ -1004,7 +1041,7 @@ const termOf = s => (PLATFORM === 'linux' && TERM_LINUX[s.term]) || TERM[s.term]
 
 // ── Stato ─────────────────────────
 const S = {
-  view:'ws', ws:'cli', section:'sessions', sess:{ cli:'s1', shop:'s4', lampo:null },
+  view:'home', ws:'cli', section:'sessions', sess:{ cli:'s1', shop:'s4', lampo:null },
   layout:'single', review:false, qOpen:true, ptab:'changes', pfile:null, pwide:false, codePath:'src/components/StatusBar.tsx', edits:{}, expanded:{ cli:true, shop:true }, sview:{}, draft:{}, att:{}, open:{}, dragging:false, focusCmp:false, scrollChat:true, newCount:0,
   taskView:'queue', task:null, dsec:{ ver:true },
   ntOpts:false, nt:null, // bozza del dialogo Nuovo task
@@ -1021,11 +1058,21 @@ const S = {
 const wsOf = id => WS.find(w => w.id === id);
 const inboxFor = id => INBOX.filter(i => i.ws === id);
 const tasksOf = id => TASKS[id] || [];
-const wsDot = id => inboxFor(id).length ? 'wait' : (SESS[id].some(s => s.st==='run') ? 'run' : '');
+// Pallino del workspace: riassume le sessioni. Ambra se qualcosa aspetta, azzurro se qualcosa lavora.
+const wsDot = id => (inboxFor(id).length || SESS[id].some(s => s.st==='wait')) ? 'wait' : (SESS[id].some(s => s.st==='run') ? 'run' : '');
+const wsDotHint = d => ({ wait:'Qualcosa aspetta te', run:'Qualcosa è al lavoro' })[d] || 'Niente in corso';
+// Una parola per ogni stato, sempre accanto al pallino: [minuscola, con iniziale maiuscola].
+const STW = { run:['al lavoro','Al lavoro'], wait:['aspetta te','Aspetta te'], idle:['ferma','Ferma'], ok:['finita','Finita'], err:['fallita','Fallita'] };
+const elapsedOf = s => { const m = (CHAT[s.id] || []).find(x => x.working); return m ? m.working : (s.el || ''); };
+// Cosa sta succedendo, in numeri: si ricalcolano a ogni render dai dati.
+function nowStats(){
+  const all = Object.values(SESS).flat();
+  return { wait:INBOX.length, run:all.filter(s => s.st==='run').length, runWs:Object.keys(SESS).filter(id => SESS[id].some(s => s.st==='run')).length };
+}
 
 // ── Shell ─────────────────────────
 function render(){
-  document.getElementById('app').innerHTML = titleBar() + `<div class="body">${sidebar()}<main class="main">${mainView()}</main></div>` + modal() + popup() + (S.toast ? `<div class="toast" role="status">${ic('check','sm')}${S.toast}</div>` : '');
+  document.getElementById('app').innerHTML = titleBar() + `<div class="body">${sidebar()}<main class="main">${topline()}${mainView()}</main></div>` + modal() + popup() + (S.toast ? `<div class="toast" role="status">${ic('check','sm')}${S.toast}</div>` : '');
   if (S.modal === 'palette') { const el = document.getElementById('pal-in'); el && el.focus(); el && el.setSelectionRange(el.value.length, el.value.length); }
   else if (S.focusCmp) { const el = document.getElementById('cmp-in'); if (el){ el.focus(); el.setSelectionRange(el.value.length, el.value.length); } S.focusCmp = false; }
   if (S.scrollChat) { const sc = document.getElementById('chat-scroll'); if (sc) sc.scrollTop = sc.scrollHeight; S.scrollChat = false; }
@@ -1054,7 +1101,10 @@ function sidebar(){
         <div class="meter"><span>Claude Code · 5 ore</span><span class="v num">45% · 14:20</span><div class="bar"><i style="width:45%"></i></div></div>
         <div class="meter"><span>Codex · settimana</span><span class="v num">82% · lun</span><div class="bar"><i class="hi" style="width:82%"></i></div></div>
       </div>` : ''}
-      <button class="nav-i" data-a="settings" data-v="app">${ic('gear')}Impostazioni<span class="upd">v0.32 pronta</span></button>
+      <div class="foot-row">
+        <button class="nav-i" data-a="settings" data-v="app">${ic('gear')}Impostazioni<span class="upd">v0.32 pronta</span></button>
+        <button class="icon-btn" data-a="pop" data-v="legend" aria-label="Legenda degli stati" title="Cosa significano i pallini">${ic('help')}</button>
+      </div>
     </div>
   </aside>`;
 }
@@ -1063,16 +1113,49 @@ function sidebar(){
 function wsTree(w){
   const c = inboxFor(w.id).length, open = !!S.expanded[w.id], cur = S.view==='ws' && S.ws===w.id;
   const sess = SESS[w.id].filter(s => !s.worker);
-  const head = `<div class="ws-line ${cur&&S.section!=='sessions'?'on':''}">
+  const wd = wsDot(w.id);
+  const head = `<div class="ws-line ${cur?'on':''}">
       <button class="ws-car ${open?'open':''}" data-a="wsx" data-v="${w.id}" aria-label="${open?'Chiudi':'Apri'} ${w.name}" aria-expanded="${open}">${ic('right','sm')}</button>
-      <button class="ws-row" data-a="ws" data-v="${w.id}" title="${pathOf(w)}"><span class="nm">${w.name}</span>
+      <button class="ws-row" data-a="ws" data-v="${w.id}" title="${pathOf(w)}" ${cur?'aria-current="page"':''}><span class="dot ${wd||'idle'}" title="${wsDotHint(wd)}"></span><span class="nm">${w.name}</span>
         ${c?`<span class="count wait">${c}</span>`:(isWsl(w)?'<span class="env">WSL</span>':'')}</button>
       <button class="ws-open" data-a="openfolder" data-v="${w.id}" title="Apri in ${pl('fileManager')}" aria-label="Apri ${w.name} in ${pl('fileManager')}">${ic('folder','sm')}</button></div>`;
   if (!open) return head;
-  const sessRows = sess.map(s => `<button class="srow-s ${cur&&S.section==='sessions'&&S.sess[w.id]===s.id?'on':''}" data-a="jump" data-v="${w.id}:${s.id}" title="${s.agent} · ${s.branch}"><span class="dot ${s.st}"></span><span class="tt">${stitle(s)}</span><span class="m">${s.st==='wait'?'<span style="color:var(--wait)">te</span>':s.el}</span></button>`).join('');
+  const sessRows = sess.map(s => `<button class="srow-s ${cur&&S.section==='sessions'&&S.sess[w.id]===s.id?'on':''}" data-a="jump" data-v="${w.id}:${s.id}" title="${s.agent} · ${s.branch}"><span class="dot ${s.st}"></span><span class="tt">${stitle(s)}</span><span class="stw ${s.st}">${STW[s.st][0]}${s.el?` · ${s.el}`:''}</span></button>`).join('');
   return head + `<div class="ws-sess">
       <div class="side-sub"><span>Sessioni</span><button data-a="newsess" title="Nuova sessione" aria-label="Nuova sessione in ${w.name}">${ic('plus','sm')}</button></div>
-      ${sessRows || '<span class="srow-s nx"><span></span><span class="tt">Nessuna sessione</span><span></span></span>'}</div>`;
+      ${sessRows || '<span class="srow-s nx"><span></span><span class="tt">Nessuna sessione</span></span>'}</div>`;
+}
+
+// ── Dove sono e cosa sta succedendo ─────────────────────────
+// Percorso: ogni pezzo tranne l'ultimo risale di un livello.
+function crumbs(){
+  const cur = t => ({ t, cur:true });
+  if (S.view === 'home') return [cur('Home')];
+  if (S.view === 'inbox') return [cur('In attesa di te')];
+  const w = wsOf(S.ws), ws = { t:w.name, a:'crumb-ws', v:w.id };
+  if (S.section === 'tasks'){
+    const view = { queue:'Coda', board:'Bacheca', plan:'Piano' }[S.taskView];
+    const t = S.taskView === 'queue' && S.task ? tasksOf(w.id).find(x => x.id === S.task) : null;
+    return t ? [ws, { t:'Task', a:'crumb-tasks' }, { t:view, a:'crumb-view' }, cur(`#${t.id} ${t.t}`)] : [ws, { t:'Task', a:'crumb-tasks' }, cur(view)];
+  }
+  if (S.section === 'code') return [ws, { t:'Codice', a:'crumb-code' }, cur({ changes:'Modifiche', history:'Cronologia', files:'File' }[S.codeTab])];
+  const all = SESS[w.id], s = all.find(x => x.id === S.sess[w.id]) || all[0];
+  if (!s) return [ws, cur('Sessioni')];
+  if (S.layout === 'grid') return [ws, cur('Sessioni · tutte')];
+  return [ws, { t:'Sessioni', a:'crumb-grid' }, cur(sessLabel(s))];
+}
+function topline(){
+  const c = crumbs(), n = nowStats(), w = wsOf(S.ws), t = tasksOf(w.id);
+  const busy = t.filter(x => x.st==='run' || x.st==='wait').length, next = t.filter(x => x.st==='queue');
+  const first = next.find(x => !x.dep || t.find(y => y.id === x.dep)?.st === 'ok');
+  const q = S.paused[w.id] ? 'in pausa' : `<b class="num">${busy}/${S.workers[w.id]}</b> <span class="sub">· ${first ? `prossimo #${first.id}` : next.length ? 'nessun task pronto' : 'coda vuota'}</span>`;
+  return `<div class="topline">
+    <nav class="crumbs" aria-label="Dove ti trovi">${c.map((p,i) => (i ? '<span class="sep">›</span>' : '') + (p.cur ? `<span class="cr cur" aria-current="page" title="${esc(p.t).replace(/"/g,'&quot;')}">${esc(p.t)}</span>` : `<button class="cr" data-a="${p.a}" data-v="${p.v||''}">${esc(p.t)}</button>`)).join('')}</nav>
+    <div class="nowbar" role="group" aria-label="Adesso"><span class="nl">Adesso</span>
+      <button class="nw ${n.run?'':'z'}" data-a="go" data-v="home" title="Agenti al lavoro in tutti i workspace"><span class="dot ${n.run?'run':'idle'}"></span><b class="num">${n.run}</b> al lavoro</button>
+      <button class="nw wait ${n.wait?'':'z'}" data-a="go" data-v="inbox" title="Apri In attesa di te"><span class="dot ${n.wait?'wait':'idle'}"></span><b class="num">${n.wait}</b> ${n.wait===1?'aspetta te':'aspettano te'}</button>
+      <button class="nw" data-a="gotasks" data-v="${w.id}" title="Task › Coda di ${w.name}">${ic('task','sm')}Coda ${w.name} ${q}</button>
+    </div></div>`;
 }
 
 function mainView(){
@@ -1108,12 +1191,13 @@ function sessionsView(w){
   const layoutSeg = `<div class="seg" role="group" aria-label="Disposizione"><button class="${S.layout==='single'?'on':''}" data-a="layout" data-v="single" title="Una sessione alla volta">${ic('single','sm')}</button><button class="${S.layout==='grid'?'on':''}" data-a="layout" data-v="grid" title="Affianca tutte le sessioni">${ic('grid','sm')}</button></div>`;
   if (S.layout === 'grid') return `<div class="sess-h"><span class="tt">Tutte le sessioni di ${w.name}</span><span class="meta">${all.length}</span><span class="r">${layoutSeg}</span></div>
     <div class="grid">${all.map(s => `<div class="pane ${s.id===cur.id?'on':''}">
-      <div class="pane-h"><span class="dot ${s.st}"></span>${sessLabel(s)}<span class="acts"><button class="icon-btn" style="width:22px;height:22px" data-a="sess-max" data-v="${s.id}" aria-label="Ingrandisci">${ic('max','sm')}</button></span></div>
+      <div class="pane-h"><span class="dot ${s.st}"></span>${sessLabel(s)}<span class="stw ${s.st}">${STW[s.st][0]}</span><span class="acts"><button class="icon-btn" style="width:22px;height:22px" data-a="sess-max" data-v="${s.id}" aria-label="Ingrandisci">${ic('max','sm')}</button></span></div>
       <pre class="term">${termOf(s)}</pre></div>`).join('')}</div>`;
   const isChat = cur.agent !== 'Shell' && (S.sview[cur.id] || 'chat') === 'chat';
   const viewSeg = cur.agent === 'Shell' ? '' : `<div class="seg" role="group" aria-label="Vista della sessione"><button class="${isChat?'on':''}" data-a="sview" data-v="chat">${ic('chat','sm')}Chat</button><button class="${!isChat?'on':''}" data-a="sview" data-v="term">${ic('term','sm')}Terminale</button></div>`;
-  const head = `<div class="sess-h"><span class="dot ${cur.st}"></span><span class="tt">${sessLabel(cur)}</span>
-      <span class="meta">${cur.agent}</span><span class="chip">${ic('branch','sm')}${cur.branch}</span>${cur.el?`<span class="meta">${cur.el}</span>`:''}
+  const el = cur.st === 'run' ? elapsedOf(cur) : '';
+  const head = `<div class="sess-h"><span class="pill big ${cur.st==='idle'?'':cur.st}"><span class="dot ${cur.st}"></span>${STW[cur.st][1]}${el?` · ${el}`:''}</span><span class="tt">${sessLabel(cur)}</span>
+      <span class="meta">${cur.agent}</span><span class="chip">${ic('branch','sm')}${cur.branch}</span>
       <span class="r">${viewSeg}<button class="btn sm ${S.review?'primary':''}" data-a="review" title="Modifiche e file del progetto">${ic('code','sm')}${cur.changes?`Modifiche <span class="mono">${cur.changes}</span>`:'File'}</button>${layoutSeg}</span></div>`;
   const main = isChat ? chatView(cur, w) : `<div class="term-area"><pre class="term">${termOf(cur)}</pre></div>`;
   return head + `<div class="sess-body">${main}${S.review?reviewPanel(cur):''}</div>`;
@@ -1178,7 +1262,7 @@ function queueOverlay(w){
       <span class="tl"><span class="dot ${wait?'wait':'run'}"></span><b>#${x.id} ${x.t}</b></span>
       <span class="bars">${n.list.map((p,k)=>`<i class="${k<n.idx?'d':k===n.idx?'c':''}" title="${p}"></i>`).join('')}</span>
       <small class="now">${wait?'':'▸ '}${n.line}</small>
-      <small>${wait?'<span style="color:var(--wait)">Aspetta te</span> · ':''}${x.model.split(' · ')[0]} · ${n.phase} · ${wait?'ferma da 8 min':x.time}</small></button>`; }).join('')
+      <small><span class="stw ${wait?'wait':'run'}">${wait?'Aspetta te':'Al lavoro'}</span> · ${x.model.split(' · ')[0]} · ${n.phase} · ${wait?'ferma da 8 min':x.time}</small></button>`; }).join('')
     + Array.from({ length: Math.max(0, cap - busy.length) }, () => `<div class="qcard free">${paused?'Coda in pausa':'Worker libero: prende il prossimo task'}</div>`).join('');
   const nextRows = next.slice(0, 4).map((x,k) => { const blk = x.dep && !isDone(x.dep);
     return `<button class="qnext ${blk?'blk':''}" data-a="opentask" data-v="${w.id}:${x.id}"><span class="pos">${k+1}</span><span class="tt">#${x.id} ${x.t}</span><span class="m">${blk?`dopo #${x.dep}`:''}</span></button>`; }).join('');
@@ -1212,7 +1296,7 @@ function reviewPanel(s){
   </aside>`;
 }
 
-const ST = { run:['run','In corso'], wait:['wait','Aspetta te'], queue:['idle','In coda'], ok:['ok','Fatto'], err:['err','Fallito'] };
+const ST = { run:['run','Al lavoro'], wait:['wait','Aspetta te'], queue:['idle','In coda'], ok:['ok','Finito'], err:['err','Fallito'] };
 
 function tasksView(w){
   const tasks = tasksOf(w.id), paused = S.paused[w.id];
@@ -1256,7 +1340,7 @@ function slotCard(t, i, w){
   if (!t) return `<div class="slot free"><span class="slot-h">Worker ${i+1}</span><span>${S.paused[w.id]?'Coda in pausa':'Libero'}</span><small>${S.paused[w.id]?'Riprendi la coda per avviare il prossimo task.':'Prende il prossimo task pronto.'}</small></div>`;
   const n = nowOf(t), wait = t.st === 'wait';
   return `<button class="slot ${wait?'wait':''}" data-a="task" data-v="${t.id}">
-    <span class="slot-h"><span class="dot ${wait?'wait':'run'}"></span>Worker ${i+1}${wait?'<span class="pill wait">Aspetta te</span>':''}<span class="t num">${t.time}</span></span>
+    <span class="slot-h"><span class="dot ${wait?'wait':'run'}"></span>Worker ${i+1}<span class="pill ${wait?'wait':'run'}">${wait?'Aspetta te':'Al lavoro'}</span><span class="t num">${t.time}</span></span>
     <b>#${t.id} ${t.t}</b>
     <span class="meta">${kindBadge(t)}${t.model.split(' · ')[0]}<span>·</span><span class="mono" style="font-size:11px">${t.branch||''}</span></span>
     <span class="phases">${n.list.map((p,k)=>`<span class="${k<n.idx?'done':k===n.idx?'cur':''}">${p}</span>`).join('')}</span>
@@ -1327,7 +1411,7 @@ function verifyBlock(t){
 function boardView(tasks){
   const cols = [['Da fare','queue'],['In corso','run'],['Fatti','ok'],['Falliti','err']];
   return `<div class="board">${cols.map(([l,st]) => { const list = tasks.filter(t => t.st===st || (st==='run'&&t.st==='wait'));
-    return `<div class="col"><h4>${l} <span class="c">${list.length}</span></h4>${list.map(t => `<button class="card" data-a="task-from-board" data-v="${t.id}"><b>${t.t}</b><small><span class="dot ${ST[t.st][0]}"></span><span class="mono">#${t.id}</span> · ${t.model.split(' · ')[0]}${t.time?` · ${t.time}`:''}${kindBadge(t)}</small></button>`).join('')}</div>`; }).join('')}</div>`;
+    return `<div class="col"><h4>${l} <span class="c">${list.length}</span></h4>${list.map(t => `<button class="card" data-a="task-from-board" data-v="${t.id}"><b>${t.t}</b><small><span class="dot ${ST[t.st][0]}"></span><span class="stw ${ST[t.st][0]}">${ST[t.st][1].toLowerCase()}</span> · <span class="mono">#${t.id}</span> · ${t.model.split(' · ')[0]}${t.time?` · ${t.time}`:''}${kindBadge(t)}</small></button>`).join('')}</div>`; }).join('')}</div>`;
 }
 
 function planView(w){
@@ -1387,15 +1471,18 @@ function codeView(w){
 function homeView(){
   const allSess = WS.flatMap(w => SESS[w.id].map(s => ({...s, ws:w})));
   const active = allSess.filter(s => s.st !== 'idle');
-  const head = `<div class="page-h"><div><h1>Home</h1><p><span style="color:var(--wait)">${INBOX.length} aspettano te</span> · ${active.filter(s=>s.st==='run').length} al lavoro · ${allSess.filter(s=>s.worker).length} worker</p></div>
+  const n = nowStats();
+  const lead = (n.wait ? `<span class="lead-w">${n.wait===1?'1 cosa aspetta te.':`${n.wait} cose aspettano te.`}</span>` : 'Niente aspetta te.')
+    + ' ' + (n.run ? `${n.run} ${n.run===1?'agente al lavoro':'agenti al lavoro'} in ${n.runWs} workspace.` : 'Nessun agente al lavoro.');
+  const head = `<div class="page-h"><div><h1 style="text-wrap:balance">${lead}</h1><p>${allSess.filter(s=>!s.worker).length} sessioni aperte · ${allSess.filter(s=>s.worker).length} worker della coda</p></div>
     <button class="r btn" data-a="go" data-v="inbox">Apri In attesa di te</button></div>`;
   return `<div class="page"><div class="page-in">${head}
     <section><h2 class="sec-h">Workspace</h2><div class="wsgrid">${WS.map(w => { const s = SESS[w.id], t = tasksOf(w.id), c = inboxFor(w.id).length, run = t.filter(x=>x.st==='run').length, q = t.filter(x=>x.st==='queue');
       const busy = t.filter(x=>x.st==='run'||x.st==='wait');
       return `<button class="wscard" data-a="gotasks" data-v="${w.id}"><span class="t"><span class="dot ${wsDot(w.id)||'idle'}"></span>${w.name}${c?`<span class="pill wait">${c} aspettano te</span>`:''}</span>
-        <span class="l">${busy.length?busy.map(x=>`<span><span class="dot ${x.st==='wait'?'wait':'run'}"></span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">#${x.id} ${x.t}</span><span class="mono" style="font-size:11px;color:var(--text-3)">${x.st==='wait'?'te':x.time}</span></span>`).join(''):`<span style="color:var(--text-3)">${S.paused[w.id]?'Coda in pausa':'Nessun worker al lavoro'}</span>`}</span>
+        <span class="l">${busy.length?busy.map(x=>`<span><span class="dot ${x.st==='wait'?'wait':'run'}"></span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">#${x.id} ${x.t}</span><span class="stw ${x.st==='wait'?'wait':'run'}">${x.st==='wait'?'aspetta te':`al lavoro · ${x.time}`}</span></span>`).join(''):`<span style="color:var(--text-3)">${S.paused[w.id]?'Coda in pausa':'Nessun worker al lavoro'}</span>`}</span>
         <span class="nx">${q.length?`Poi: #${q[0].id} ${q[0].t}${q.length>1?` · altri ${q.length-1}`:''}`:'Niente in coda'}</span></button>`; }).join('')}</div></section>
-    <section><h2 class="sec-h">Sessioni attive</h2><div style="overflow-x:auto"><table class="tbl"><tbody>${active.map(s => `<tr data-a="jump" data-v="${s.ws.id}:${s.id}"><td><span class="dot ${s.st}"></span></td><td class="w">${sessLabel(s)}</td><td>${s.agent}</td><td>${s.ws.name}</td><td class="mono" style="font-size:11.5px">${s.branch}</td><td style="color:${s.st==='wait'?'var(--wait)':'var(--text-3)'}">${s.st==='wait'?'Aspetta te':'Al lavoro'}</td></tr>`).join('')}</tbody></table></div></section>
+    <section><h2 class="sec-h">Sessioni attive</h2><div style="overflow-x:auto"><table class="tbl"><tbody>${active.map(s => `<tr data-a="jump" data-v="${s.ws.id}:${s.id}"><td><span class="dot ${s.st}"></span></td><td class="w">${sessLabel(s)}</td><td>${s.agent}</td><td>${s.ws.name}</td><td class="mono" style="font-size:11.5px">${s.branch}</td><td><span class="stw ${s.st}" style="font-size:12px">${STW[s.st][0]}</span></td></tr>`).join('')}</tbody></table></div></section>
   </div></div>`;
 }
 
@@ -1616,7 +1703,7 @@ function popup(){
   if (!S.pop) return '';
   const { x, y } = S.popAt;
   // I menu del composer si aprono verso l'alto.
-  const up = ['attach','mode','model'].includes(S.pop);
+  const up = ['attach','mode','model','legend'].includes(S.pop);
   const pos = `style="${up?`bottom:${innerHeight - y + 12}px`:`top:${y}px`};left:${Math.max(8, Math.min(x, innerWidth - 300))}px"`;
   if (S.pop === 'launch') return `<div class="pop" ${pos} role="menu">
     <button class="pal-i" data-a="newsess" data-v="Claude Code">Claude Code<small>predefinito</small></button>
@@ -1628,6 +1715,9 @@ function popup(){
     <button class="pal-i" data-a="newsess" data-v="Setup">Setup<small>configura il workspace</small></button>
     <hr><button class="pal-i" data-a="newsess" data-v="Dev server">Dev server<small class="mono">npm run dev</small></button>
     <button class="pal-i" data-a="settings-page" data-v="wsessions" style="color:var(--text-3)">Gestisci avvii…</button></div>`;
+  if (S.pop === 'legend') return `<div class="pop" ${pos} role="dialog" aria-label="Legenda degli stati"><div class="pal-g">Cosa significano i pallini</div>
+    ${[['run','Al lavoro','l\'agente sta lavorando, non serve fare nulla'],['wait','Aspetta te','serve una tua risposta o un permesso'],['idle','Ferma','aperta ma senza attività'],['ok','Finita','consegnata'],['err','Fallita','serve il tuo intervento']].map(([c,w,d]) => `<div class="leg-i"><span class="dot ${c}"></span><span><b>${w}</b><small>${d}</small></span></div>`).join('')}
+    <hr><div class="leg-n">Il pallino accanto al workspace riassume le sue sessioni: ambra se qualcosa aspetta te, azzurro se qualcosa lavora.</div></div>`;
   const cs = curSess();
   if (S.pop === 'attach') return `<div class="pop" ${pos} role="menu">
     <button class="pal-i" data-a="pickfile">${ic('file','sm')}Carica file o immagini<small>o trascinali qui</small></button>
@@ -1692,6 +1782,12 @@ const A = {
   go: v => { S.view = v; S.sideOpen = false; S.modal = null; },
   ws: v => { S.view = 'ws'; S.ws = v; S.expanded[v] = true; S.task = null; S.sideOpen = false; S.modal = null; },
   sect: v => { S.section = v; S.task = null; },
+  // Percorso: ogni pezzo risale di un livello.
+  'crumb-ws': v => { A.ws(v); S.section = 'sessions'; S.layout = 'single'; },
+  'crumb-grid': () => { S.layout = 'grid'; },
+  'crumb-tasks': () => { S.section = 'tasks'; S.taskView = 'queue'; S.task = null; },
+  'crumb-view': () => { S.task = null; },
+  'crumb-code': () => { S.codeTab = 'changes'; S.codeDetail = false; },
   'sess-max': v => { S.sess[S.ws] = v; S.layout = 'single'; },
   review: () => { S.review = !S.review; },
   ptab: v => { S.ptab = v; },
@@ -1773,8 +1869,8 @@ const A = {
   commit: v => { S.commit = +v; S.codeDetail = true; },
   codeback: () => { S.codeDetail = false; },
   pop: (v, el) => { if (S.pop === v){ S.pop = null; return; } const r = el.getBoundingClientRect(); S.pop = v;
-    const upward = ['attach','mode','model'].includes(v);
-    S.popAt = { x: v==='launch' || v==='model' ? r.right - 290 : r.left, y: upward ? r.top : r.bottom + 6 }; },
+    const upward = ['attach','mode','model','legend'].includes(v);
+    S.popAt = { x: v==='launch' || v==='model' || v==='legend' ? r.right - 290 : r.left, y: upward ? r.top : r.bottom + 6 }; },
 };
 
 document.addEventListener('click', e => {

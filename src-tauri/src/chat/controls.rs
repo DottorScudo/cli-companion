@@ -3,7 +3,10 @@
 //! contratti dell'integrazione (`ModelCatalog`, `EffortLevels`, `ChatBridge`):
 //! cio' che l'agente non sa fare si mostra disattivato con il motivo.
 
-use crate::agents::{AgentIntegration, Effort, LiveControls, PermissionMode, SuggestedModel};
+use crate::agents::{
+    choices_of, AgentChoices, AgentIntegration, EffortOption, LiveControls, ModelOption, PermissionMode,
+};
+use crate::platform::Target;
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -21,10 +24,13 @@ pub struct ChatControl {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct ChatControls {
-    /// Modelli consigliati; vuoti se l'agente non li dichiara.
-    pub models: Vec<SuggestedModel>,
-    /// Livelli di ragionamento; vuoti se l'agente non li dichiara.
-    pub effort_levels: Vec<Effort>,
+    /// Modelli che l'agente offre adesso, ognuno con i suoi livelli di
+    /// ragionamento; vuoti se l'agente non li dichiara o non li sa elencare
+    /// (vale il suo modello predefinito).
+    pub models: Vec<ModelOption>,
+    /// Livelli di ragionamento dell'agente, per quando non e' scelto un modello
+    /// dell'elenco; vuoti se l'agente non li dichiara.
+    pub effort_levels: Vec<EffortOption>,
     pub model: ChatControl,
     pub effort: ChatControl,
     pub mode: ChatControl,
@@ -42,13 +48,36 @@ fn control(live: Option<&'static str>, declared: bool, missing: String, fixed: S
     }
 }
 
-/// I controlli di `integration`. Senza chat nessun controllo si cambia.
+/// I controlli di `integration` con quello che l'agente dichiara di fisso
+/// (consigliati e livelli): senza ambiente in cui chiedere all'agente.
 pub fn controls_of(integration: &dyn AgentIntegration) -> ChatControls {
+    let caps = integration.capabilities();
+    let choices = AgentChoices {
+        models: caps.models.map(|m| m.suggested().iter().map(ModelOption::from).collect()).unwrap_or_default(),
+        efforts: caps
+            .effort
+            .map(|e| e.levels().iter().map(|level| EffortOption::plain(level.as_str())).collect())
+            .unwrap_or_default(),
+    };
+    controls_with(integration, choices)
+}
+
+/// I controlli di `integration` con i modelli e i livelli che l'agente offre
+/// adesso in `target` (letti dall'agente stesso, in memoria per un'ora).
+/// Bloccante la prima volta: fuori dal main thread.
+pub fn controls_for(integration: &dyn AgentIntegration, target: &Target) -> ChatControls {
+    controls_with(integration, choices_of(integration, target))
+}
+
+fn controls_with(integration: &dyn AgentIntegration, choices: AgentChoices) -> ChatControls {
     let caps = integration.capabilities();
     let name = integration.display_name();
     let live = caps.chat_bridge.map_or(LiveControls::FIXED, |bridge| bridge.live_controls());
-    let models: Vec<SuggestedModel> = caps.models.map(|m| m.suggested().to_vec()).unwrap_or_default();
-    let effort_levels: Vec<Effort> = caps.effort.map(|e| e.levels().to_vec()).unwrap_or_default();
+    let AgentChoices { mut models, efforts: effort_levels } = choices;
+    // Un modello senza livelli propri supporta quelli dell'agente.
+    for model in models.iter_mut().filter(|m| m.efforts.is_empty()) {
+        model.efforts = effort_levels.clone();
+    }
     ChatControls {
         model: control(
             live.model,
@@ -75,7 +104,7 @@ pub fn controls_of(integration: &dyn AgentIntegration) -> ChatControls {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agents::testing::{FakeIntegration, FAKE_EFFORT_LEVELS};
+    use crate::agents::testing::{FakeIntegration, FAKE_EFFORT_LEVELS, FAKE_MODEL_LARGE, FAKE_MODEL_SMALL};
 
     #[test]
     fn an_agent_without_contracts_explains_every_disabled_control() {
@@ -93,10 +122,27 @@ mod tests {
     fn declared_catalogs_without_live_changes_are_fixed_at_launch() {
         let full = FakeIntegration::full("full");
         let c = controls_of(&full);
-        assert_eq!(c.effort_levels, FAKE_EFFORT_LEVELS);
+        let levels: Vec<_> = c.effort_levels.iter().map(|l| l.id.as_str()).collect();
+        assert_eq!(levels, FAKE_EFFORT_LEVELS.map(|l| l.as_str()));
         assert!(!c.models.is_empty());
         assert!(c.model.reason.unwrap().contains("sceglie il modello all'avvio"));
         assert!(c.effort.reason.unwrap().contains("sceglie il ragionamento all'avvio"));
+    }
+
+    #[test]
+    fn every_model_lists_its_own_levels_or_the_ones_of_the_agent() {
+        let own = EffortOption::plain("ultra");
+        let choices = AgentChoices {
+            models: vec![
+                ModelOption { efforts: vec![own.clone()], ..ModelOption::plain(FAKE_MODEL_SMALL, "Small") },
+                ModelOption::plain(FAKE_MODEL_LARGE, "Large"),
+            ],
+            efforts: vec![EffortOption::plain("low"), EffortOption::plain("high")],
+        };
+        let c = controls_with(&FakeIntegration::full("full"), choices);
+        assert_eq!(c.models[0].efforts, [own]);
+        assert_eq!(c.models[1].efforts, c.effort_levels);
+        assert_eq!(c.effort_levels.len(), 2);
     }
 
     #[test]

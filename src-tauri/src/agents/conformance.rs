@@ -175,13 +175,26 @@ fn request<'a>(prompt: &'a str, model: Option<&'a str>, permissions_file: Option
     }
 }
 
-/// Modello accettato dalla forma generica, per le integrazioni senza catalogo.
+/// Modello accettato dalla forma generica, per le integrazioni senza catalogo
+/// (o senza consigliati: l'elenco lo legge l'agente).
 const SAFE_MODEL: &str = "model-1.0";
+/// Lo stesso con un provider, per gli agenti che vogliono `provider/modello`.
+const SAFE_PROVIDER_MODEL: &str = "provider/model-1.0";
 
 fn automation(i: &dyn AgentIntegration, automation: &dyn WorkerAutomation) -> Vec<String> {
     let mut v = Vec::new();
-    // Un modello valido per l'agente: il primo consigliato dal suo catalogo.
-    let valid_model = i.capabilities().models.and_then(|c| c.suggested().first().map(|m| m.id)).unwrap_or(SAFE_MODEL);
+    // Un modello valido per l'agente: il primo consigliato dal suo catalogo, o
+    // uno di forma sicura che la sua regola accetta.
+    let valid_model = i
+        .capabilities()
+        .models
+        .and_then(|c| {
+            c.suggested()
+                .first()
+                .map(|m| m.id)
+                .or_else(|| [SAFE_MODEL, SAFE_PROVIDER_MODEL].into_iter().find(|m| c.is_valid(m)))
+        })
+        .unwrap_or(SAFE_MODEL);
     let prompt = crate::automation::BOOTSTRAP_PROMPT;
     for kind in [TargetKind::Windows, TargetKind::Wsl] {
         for mode in PermissionMode::ALL {

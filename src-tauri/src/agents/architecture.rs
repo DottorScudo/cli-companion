@@ -47,7 +47,7 @@ const INTEGRATIONS: &[Integration] = &[
         id: "opencode",
         commands: &["opencode", "opencode.exe", "opencode.cmd"],
         hook_values: &[],
-        models: &["big-pickle", "gpt-5.5", "gpt-5.4-mini"],
+        models: &[],
     },
     Integration { folder: "pi_agent", id: "pi-agent", commands: &["pi", "pi.cmd"], hook_values: &[], models: &[] },
     Integration {

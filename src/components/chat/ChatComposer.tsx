@@ -3,8 +3,17 @@ import type { ClipboardEvent, KeyboardEvent } from "react";
 import { ArrowUp, AtSign, Check, ChevronDown, FileUp, ImagePlus, Plus, ShieldCheck, Slash, Square } from "lucide-react";
 import { interruptChat, sendChatMessage, setChatEffort, setChatMode, setChatModel } from "../../app/actions/chat";
 import { formatSize, sendPayload } from "../../lib/chatAttachments";
-import { MODE_OPTIONS, composerState, controlState, effortLabel, modeOption, modelLabel } from "../../lib/chatComposer";
-import type { ChatControls, ChatFeatures, Effort } from "../../lib/tauri";
+import {
+  MODE_OPTIONS,
+  composerState,
+  controlState,
+  effortChoices,
+  effortLabel,
+  modeOption,
+  modelLabel,
+  supportedEffort,
+} from "../../lib/chatComposer";
+import type { ChatControls, ChatFeatures } from "../../lib/tauri";
 import type { PermissionMode } from "../../bindings/PermissionMode";
 import { cn } from "../../lib/utils";
 import {
@@ -142,10 +151,17 @@ export default function ChatComposer({
     ? [modelCtl.title, effortCtl.title].filter((t, i, a) => a.indexOf(t) === i).join("\n")
     : "Modello e ragionamento";
 
+  // Solo i livelli del modello scelto; il predefinito del modello si vede anche se non e' stato scelto.
+  const efforts = effortChoices(controls, value.model);
+  const shownEffort = supportedEffort(efforts, value.effort) ?? efforts.defaultLevel;
+
   const chooseModel = async (model: string) => {
-    if (await setChatModel(tabId, model)) update((d) => ({ ...d, model }));
+    if (!(await setChatModel(tabId, model))) return;
+    // Il livello scelto resta solo se il nuovo modello lo supporta.
+    const kept = supportedEffort(effortChoices(controls, model), value.effort);
+    update((d) => ({ ...d, model, effort: kept }));
   };
-  const chooseEffort = async (effort: Effort) => {
+  const chooseEffort = async (effort: string) => {
     if (await setChatEffort(tabId, effort)) update((d) => ({ ...d, effort }));
   };
   const chooseMode = async (next: PermissionMode) => {
@@ -260,11 +276,11 @@ export default function ChatComposer({
           <DropdownMenuTrigger asChild>
             <button type="button" className={PILL} disabled={modelMenuDisabled} title={modelTitle}>
               <span className="truncate">{modelLabel(controls?.models ?? [], value.model)}</span>
-              {value.effort && <span className="text-faint max-sm:hidden">{effortLabel(value.effort)}</span>}
+              {shownEffort && <span className="text-faint max-sm:hidden">{effortLabel(shownEffort)}</span>}
               <ChevronDown className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="end" className="w-72">
+          <DropdownMenuContent side="top" align="end" className="max-h-[60vh] w-72 overflow-y-auto">
             <DropdownMenuLabel className="text-[11px] font-medium uppercase tracking-[0.07em] text-faint">
               {agentName}
             </DropdownMenuLabel>
@@ -273,35 +289,49 @@ export default function ChatComposer({
                 key={m.id}
                 className={MENU_ITEM}
                 disabled={modelCtl.disabled}
-                title={modelCtl.disabled ? modelCtl.title : undefined}
+                title={modelCtl.disabled ? modelCtl.title : (m.description ?? undefined)}
                 onSelect={() => void chooseModel(m.id)}
               >
                 {m.label}
                 {value.model === m.id && <Check className="ml-auto h-3.5 w-3.5" aria-label="attuale" />}
               </DropdownMenuItem>
             ))}
+            {controls && controls.models.length === 0 && (
+              <p className="px-2 pb-1 text-[11px] text-faint">Modello predefinito di {agentName}</p>
+            )}
             {modelCtl.disabled && <p className="px-2 pb-1 text-[11px] text-faint">{modelCtl.title}</p>}
-            {(controls?.effort_levels.length ?? 0) > 0 && (
+            {efforts.levels.length > 0 && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuLabel className="text-[11px] font-medium uppercase tracking-[0.07em] text-faint">
                   Ragionamento
                 </DropdownMenuLabel>
-                <div role="group" aria-label="Ragionamento" className="flex gap-0.5 px-1.5 pb-1.5">
-                  {controls?.effort_levels.map((level) => (
+                <div role="group" aria-label="Ragionamento" className="flex flex-wrap gap-0.5 px-1.5 pb-1.5">
+                  {efforts.levels.map((level) => (
                     <button
-                      key={level}
+                      key={level.id}
                       type="button"
                       disabled={effortCtl.disabled}
-                      title={effortCtl.disabled ? effortCtl.title : effortLabel(level)}
-                      aria-pressed={value.effort === level}
-                      onClick={() => void chooseEffort(level)}
+                      title={
+                        effortCtl.disabled
+                          ? effortCtl.title
+                          : [
+                              effortLabel(level.id),
+                              level.id === efforts.defaultLevel ? "predefinito del modello" : null,
+                              level.description,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")
+                      }
+                      aria-pressed={shownEffort === level.id}
+                      onClick={() => void chooseEffort(level.id)}
                       className={cn(
-                        "h-6 flex-1 rounded-[5px] px-1 text-[11.5px] text-faint hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50 disabled:hover:text-faint",
-                        value.effort === level && "bg-surface-2 text-foreground",
+                        "h-6 min-w-[3.5rem] flex-1 rounded-[5px] px-1 text-[11.5px] text-faint hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50 disabled:hover:text-faint",
+                        shownEffort === level.id && "bg-surface-2 text-foreground",
+                        level.id === efforts.defaultLevel && "underline decoration-dotted underline-offset-4",
                       )}
                     >
-                      {effortLabel(level)}
+                      {effortLabel(level.id)}
                     </button>
                   ))}
                 </div>

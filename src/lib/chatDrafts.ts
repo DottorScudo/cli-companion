@@ -3,7 +3,6 @@
 // ancora inviati, il modello e il ragionamento scelti nella sessione. In
 // memoria, per tab; si dimentica con il tab. Puro.
 
-import type { Effort } from "../bindings/Effort.ts";
 import type { ComposerAttachment } from "./chatAttachments.ts";
 
 export interface ComposerDraft {
@@ -11,7 +10,8 @@ export interface ComposerDraft {
   attachments: ComposerAttachment[];
   /** Modello scelto dalla chat in questa sessione; null = quello con cui e' partita. */
   model: string | null;
-  effort: Effort | null;
+  /** Livello di ragionamento scelto (nel vocabolario dell'agente); null = quello con cui e' partita. */
+  effort: string | null;
 }
 
 export const EMPTY_DRAFT: ComposerDraft = { text: "", attachments: [], model: null, effort: null };

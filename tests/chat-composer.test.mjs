@@ -7,10 +7,12 @@ import {
   composerPlaceholder,
   composerState,
   controlState,
+  effortChoices,
   effortLabel,
   modeOption,
   modelLabel,
   sessionMode,
+  supportedEffort,
 } from "../src/lib/chatComposer.ts";
 import { EMPTY_DRAFT, createChatDrafts } from "../src/lib/chatDrafts.ts";
 
@@ -119,6 +121,33 @@ describe("controlli del composer", () => {
       "Molto alto",
       "Massimo",
     ]);
+    // Un livello che l'agente aggiunge si mostra con il suo nome.
+    assert.deepEqual(["off", "ultra"].map(effortLabel), ["Spento", "ultra"]);
+  });
+
+  it("per ogni modello solo i livelli che supporta, con il predefinito", () => {
+    const level = (id) => ({ id, description: null });
+    const controls = {
+      effort_levels: ["low", "high", "ultra"].map(level),
+      models: [
+        { id: "a", label: "A", description: null, efforts: ["low", "ultra"].map(level), default_effort: "ultra" },
+        { id: "b", label: "B", description: null, efforts: [], default_effort: "nope" },
+      ],
+    };
+    const ids = (c) => c.levels.map((l) => l.id);
+    const own = effortChoices(controls, "a");
+    assert.deepEqual([ids(own), own.defaultLevel], [["low", "ultra"], "ultra"]);
+    // Senza livelli propri valgono quelli dell'agente; un predefinito fuori elenco si ignora.
+    const shared = effortChoices(controls, "b");
+    assert.deepEqual([ids(shared), shared.defaultLevel], [["low", "high", "ultra"], null]);
+    // Nessun modello scelto, un modello fuori elenco o i controlli ancora da leggere.
+    assert.deepEqual(ids(effortChoices(controls, null)), ["low", "high", "ultra"]);
+    assert.deepEqual(ids(effortChoices(controls, "altro")), ["low", "high", "ultra"]);
+    assert.deepEqual(effortChoices(null, "a"), { levels: [], defaultLevel: null });
+    // Cambiando modello il livello scelto resta solo se il nuovo modello lo supporta.
+    assert.equal(supportedEffort(own, "ultra"), "ultra");
+    assert.equal(supportedEffort(own, "high"), null);
+    assert.equal(supportedEffort(own, null), null);
   });
 
   it("segnaposto per una sessione e per un worker", () => {

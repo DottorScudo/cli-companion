@@ -1,5 +1,6 @@
 //! Codex CLI. Un profilo separato per MCP e hook, un processo per tab.
 mod launch;
+mod models;
 mod package;
 mod usage_limits;
 

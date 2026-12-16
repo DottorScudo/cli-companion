@@ -1,11 +1,17 @@
 //! Contratto `ModelCatalog` di Claude Code: gli alias dei modelli che consiglia.
+//! Nessun comando elenca i modelli: gli alias puntano sempre all'ultima versione
+//! della famiglia, quindi non c'e' nessun numero di versione da tenere aggiornato.
 
 use super::ClaudeCode;
-use crate::agents::{ModelCatalog, ModelTier, SuggestedModel};
+use crate::agents::{ModelCatalog, ModelOption, ModelTier, SuggestedModel};
+use crate::platform::Target;
 
 const SONNET: &str = "sonnet";
 const OPUS: &str = "opus";
 const HAIKU: &str = "haiku";
+
+/// Gli alias offerti nel composer, con l'etichetta che dice che seguono l'ultima versione.
+const ALIASES: [(&str, &str); 3] = [(OPUS, "Opus (ultima)"), (SONNET, "Sonnet (ultima)"), (HAIKU, "Haiku (ultima)")];
 
 /// In ordine di preferenza dentro ogni fascia.
 const SUGGESTED: &[SuggestedModel] = &[
@@ -17,6 +23,10 @@ const SUGGESTED: &[SuggestedModel] = &[
 impl ModelCatalog for ClaudeCode {
     fn suggested(&self) -> &'static [SuggestedModel] {
         SUGGESTED
+    }
+
+    fn available(&self, _target: &Target) -> Vec<ModelOption> {
+        ALIASES.iter().map(|(id, label)| ModelOption::plain(id, label)).collect()
     }
 
     /// Senza modello esplicito sceglie Claude Code: l'app non passa `--model`.
@@ -41,6 +51,14 @@ mod tests {
         let ids: Vec<_> = ClaudeCode.suggested().iter().map(|m| m.id).collect();
         assert_eq!(ids, [SONNET, OPUS, HAIKU]);
         assert_eq!(ClaudeCode.suggested()[1].tier, ModelTier::Strong);
+    }
+
+    #[test]
+    fn offers_the_aliases_that_follow_the_latest_version() {
+        let offered = ClaudeCode.available(&Target::Windows);
+        let labels: Vec<_> = offered.iter().map(|m| (m.id.as_str(), m.label.as_str())).collect();
+        assert_eq!(labels, [(OPUS, "Opus (ultima)"), (SONNET, "Sonnet (ultima)"), (HAIKU, "Haiku (ultima)")]);
+        assert!(offered.iter().all(|m| ClaudeCode.is_valid(&m.id) && m.efforts.is_empty()));
     }
 
     #[test]

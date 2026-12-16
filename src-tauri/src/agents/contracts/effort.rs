@@ -1,6 +1,7 @@
 //! Contratto dell'effort: il livello di ragionamento che l'agente dedica a una
 //! sessione e come si chiede nella sua riga di comando.
 
+use crate::platform::Target;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -33,10 +34,34 @@ impl Effort {
     }
 }
 
+/// Un livello di ragionamento che l'agente offre (nel suo vocabolario, che puo'
+/// essere piu' ampio di `Effort`: `off`, `minimal`, `ultra`...).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct EffortOption {
+    /// Nome come lo capisce l'agente (`low`, `xhigh`...).
+    pub id: String,
+    pub description: Option<String>,
+}
+
+impl EffortOption {
+    pub fn plain(id: &str) -> Self {
+        Self { id: id.to_string(), description: None }
+    }
+}
+
 /// Effort di un agente.
 pub trait EffortLevels: Sync {
     /// Livelli che l'agente sa applicare, dal piu' basso (mai vuoto).
     fn levels(&self) -> &'static [Effort];
+
+    /// Livelli che l'agente offre adesso nel `target`, dal piu' basso, nel suo
+    /// vocabolario (letti dall'agente stesso se lo sa dire). Vuoto = nessuno.
+    /// Come `ModelCatalog::available`: puo' lanciare processi, il core li
+    /// tiene un'ora. Per default sono `levels`.
+    fn choices(&self, _target: &Target) -> Vec<EffortOption> {
+        self.levels().iter().map(|level| EffortOption::plain(level.as_str())).collect()
+    }
 
     /// Argomenti da aggiungere alla riga di comando per il livello `effort`.
     /// Chiamato solo con un livello di `levels`; `None` = non rappresentabile.

@@ -4,9 +4,10 @@
 // sessione aperta). Le stesse quattro modalita' delle impostazioni.
 
 import type { ChatControl } from "../bindings/ChatControl.ts";
-import type { Effort } from "../bindings/Effort.ts";
+import type { ChatControls } from "../bindings/ChatControls.ts";
+import type { EffortOption } from "../bindings/EffortOption.ts";
+import type { ModelOption } from "../bindings/ModelOption.ts";
 import type { PermissionMode } from "../bindings/PermissionMode.ts";
-import type { SuggestedModel } from "../bindings/SuggestedModel.ts";
 import type { ComposerAttachment } from "./chatAttachments.ts";
 
 export interface ComposerInput {
@@ -100,7 +101,11 @@ export function sessionMode(
   return (isWorker ? workerPermission : interactiveMode) ?? null;
 }
 
-const EFFORT_LABELS: Record<Effort, string> = {
+/** Le etichette dei livelli piu' comuni; un livello che l'agente aggiunge si mostra con il suo nome. */
+const EFFORT_LABELS: Readonly<Record<string, string>> = {
+  off: "Spento",
+  none: "Nessuno",
+  minimal: "Minimo",
   low: "Basso",
   medium: "Medio",
   high: "Alto",
@@ -108,14 +113,45 @@ const EFFORT_LABELS: Record<Effort, string> = {
   max: "Massimo",
 };
 
-export function effortLabel(effort: Effort): string {
-  return EFFORT_LABELS[effort];
+export function effortLabel(effort: string): string {
+  return EFFORT_LABELS[effort] ?? effort;
 }
 
 /** Il nome del modello scelto (o "Modello predefinito" se non se ne e' scelto uno). */
-export function modelLabel(models: readonly SuggestedModel[], chosen: string | null | undefined): string {
+export function modelLabel(
+  models: readonly Pick<ModelOption, "id" | "label">[],
+  chosen: string | null | undefined,
+): string {
   if (!chosen) return "Modello predefinito";
   return models.find((m) => m.id === chosen)?.label ?? chosen;
+}
+
+/** I livelli di ragionamento da offrire per un modello, con quello predefinito del modello. */
+export interface EffortChoices {
+  levels: readonly EffortOption[];
+  /** Il livello che il modello usa se non se ne sceglie uno; null se non lo dice. */
+  defaultLevel: string | null;
+}
+
+/**
+ * Solo i livelli che il modello supporta: i suoi se li dichiara, altrimenti
+ * quelli dell'agente (anche quando non e' scelto nessun modello dell'elenco).
+ */
+export function effortChoices(
+  controls: Pick<ChatControls, "models" | "effort_levels"> | null | undefined,
+  model: string | null | undefined,
+): EffortChoices {
+  const agentLevels = controls?.effort_levels ?? [];
+  const known = model ? controls?.models.find((m) => m.id === model) : undefined;
+  if (!known) return { levels: agentLevels, defaultLevel: null };
+  const levels = known.efforts.length > 0 ? known.efforts : agentLevels;
+  const defaultLevel = known.default_effort;
+  return { levels, defaultLevel: levels.some((l) => l.id === defaultLevel) ? defaultLevel : null };
+}
+
+/** Il livello scelto se il modello lo supporta, altrimenti nessuno (resta quello predefinito del modello). */
+export function supportedEffort(choices: EffortChoices, effort: string | null | undefined): string | null {
+  return effort && choices.levels.some((l) => l.id === effort) ? effort : null;
 }
 
 /** Un controllo del composer: attivo o disattivato, con il tooltip che spiega perche'. */

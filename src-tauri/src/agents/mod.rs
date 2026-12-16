@@ -23,6 +23,7 @@
 
 #[cfg(test)]
 pub(crate) mod architecture;
+mod choices;
 mod claude_code;
 mod codex;
 mod commands;
@@ -52,6 +53,7 @@ mod testing_chat;
 mod worker_rules;
 mod worker_skill;
 
+pub use choices::{choices_of, AgentChoices};
 pub use commands::*;
 pub use contracts::*;
 pub use integrations_commands::*;

@@ -103,14 +103,14 @@ export default function ChatView({ tabId, agentId, focused, active, awaitingAnsw
 
   useEffect(() => {
     let live = true;
-    loadChatControls(agentId).then(
+    loadChatControls(agentId, tabId).then(
       (c) => live && setControls(c),
       () => live && setControls(null),
     );
     return () => {
       live = false;
     };
-  }, [agentId]);
+  }, [agentId, tabId]);
 
   // Il terminale del tab puo' partire dopo la chat: si riprova da soli qualche volta.
   useEffect(() => {
