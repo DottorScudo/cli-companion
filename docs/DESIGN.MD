@@ -22,8 +22,8 @@ progetto, [CONTRIBUTING.md](../CONTRIBUTING.md).
   (`conpty.dll` + `OpenConsole.exe` accanto all'eseguibile, vedi `src-tauri/windows/conpty/README.md`), non quello
   di sistema: su Windows 10 quest'ultimo ridisegna male le interfacce a schermo intero dei coding agent
 - Persistenza: **JSON** nella app-data dir di Tauri. Tutti i file strutturati (`workspaces.json`,
-  `launch_settings.json`, `bots.json`, `schedule.json`, `boards/<workspace_id>.json`) passano da `store/`
-  (busta `{schema_version, data}`, migrazioni, backup datati, avvisi). Fanno eccezione `session.json` e
+  `workspace_defaults.json`, `launch_settings.json`, `bots.json`, `schedule.json`, `boards/<workspace_id>.json`)
+  passano da `store/` (busta `{schema_version, data}`, migrazioni, backup datati, avvisi). Fanno eccezione `session.json` e
   `scrollback/<tab_id>.txt` (blob del frontend, `session.rs`) e gli archivi dei task conclusi
    (`boards/archive/<workspace_id>.jsonl`, una riga per task), scritti con `write_atomic` / in coda al file, e la
    cache delle favicon dei progetti (`favicons/<workspace_id>.json`, `favicon/cache.rs`), scritta con `write_atomic`.
@@ -186,8 +186,8 @@ la favicon salvata; `workspaces` non dipende da `files`, la ricerca sta in `favi
    `AutomationState`).
 2. `setup`, in quest'ordine: `store::install_emitter` (da qui un avviso dello store diventa un evento
    `store-warning`), `store::legacy::migrate_legacy_data` (copia dei vecchi identifier), caricamento di
-   `workspaces.json`, `launch_settings.json`, `bots.json`, la pulizia dei dati dell'Agents HUB e dei connettori lasciati
-   dalla 0.31 (vedi "Dati dell'Agents HUB e dei connettori" in `store/`), `launch_migration::reconcile_at_startup`
+   `workspaces.json`, `workspace_defaults.json`, `launch_settings.json`, `bots.json`, la pulizia dei dati dell'Agents
+   HUB e dei connettori lasciati dalla 0.31 (vedi "Dati dell'Agents HUB e dei connettori" in `store/`), `launch_migration::reconcile_at_startup`
    (dopo workspace, impostazioni degli avvii e bot:
    crea una volta sola, in modo idempotente, il “Bot derivato” `<bot>-<agente>` a cui punta un avvio predefinito
    migrato, copia del Bot del preset con l'agente fissato e nome tipo “Intake (OpenCode)”, adattato a 24 caratteri e
@@ -452,6 +452,14 @@ riportato senza far perdere gli altri).
   `workspaces.json` v3 come più recente e lo mette da parte (vedi "File su disco").
 - `store.rs`: `WorkspaceStore` (un `JsonStore<Vec<Workspace>>`). Ogni modifica passa da `update` / `modify`: si
   applica a una copia, si salva e solo poi si pubblica.
+- `defaults.rs`: predefiniti dei nuovi workspace, preferenza dell'app in `workspace_defaults.json` (su `store/`, schema
+  versione 1): `WorkspaceDefaults { worker_permission, delivery }`, di fabbrica `"accept-edits"` e la consegna di
+  default; un file assente o illeggibile vale la fabbrica. Comandi `get_workspace_defaults`,
+  `set_default_worker_permission`, `set_default_delivery` (validano e normalizzano come i setter del workspace).
+  Regole allow/deny, istruzioni, modello e agente dei worker restano solo per workspace. Da non confondere con
+  l'avvio predefinito (`default_launch`, che `bots/launch_refs.rs` azzera quando un Bot sparisce): quello è un
+  riferimento che eredita, questi una copia. Interfaccia: Impostazioni › App › Workspace, gruppo “Nuovi workspace”
+  (`settings/NewWorkspaceDefaults.tsx`, `stores/workspaceDefaults.ts`, `app/actions/workspaceDefaults.ts`).
 - `validate.rs`, `delivery.rs`, `repo_config.rs`, `e2e.rs`: validazione e normalizzazione dei valori (errori
   tipizzati). `settings_patch.rs` (+ `settings_patch/`) applica in modo tutto-o-niente le modifiche proposte dagli
   agenti (`propose_settings`), con le stesse funzioni di validazione dei comandi dell'interfaccia
@@ -470,7 +478,8 @@ riportato senza far perdere gli altri).
 - `add_workspace` valida tutto prima di salvare: Windows, il path deve esistere ed essere una cartella; WSL, distro
   non vuota, path assoluto (accetta anche `C:\...` o `\\wsl$\...` convertendoli) e cartella esistente nella distro;
   niente duplicati a parità di `kind + path + distro`; nome vuoto → ultimo segmento del percorso. La verifica e il
-  controllo dei duplicati sono in `location.rs` (`Location::resolve`, `ensure_free`).
+  controllo dei duplicati sono in `location.rs` (`Location::resolve`, `ensure_free`). Il nuovo workspace riceve una
+  **copia** dei predefiniti (`WorkspaceDefaults::new_workspace`): cambiarli dopo non tocca i workspace già aggiunti.
 - `set_workspace_location(id, kind, path, distro)` ("Cambia cartella…" nel menu ⋯) cambia solo `kind`, `path` e
   `distro` del workspace, con la stessa verifica di `add_workspace`; la posizione di un altro workspace si rifiuta,
   la propria si accetta senza cambi. Cambiando `kind` la `shell` torna `None`. Si rifiuta se un task è `running` o ha
@@ -1162,9 +1171,9 @@ finche' c'e' un task `running` in un workspace non archiviato. Nello stesso file
 
 ### `store/` — persistenza JSON comune
 
-Componente unico per tutti i file strutturati dell'app: `workspaces.json`, `launch_settings.json`,
-`bots.json`, `schedule.json`, una board per workspace (`boards/<workspace_id>.json`) e il Progetto di un workspace
-(`projects/<workspace_id>.json`, solo se il Progetto e' stato acceso e modificato). Un file e'
+Componente unico per tutti i file strutturati dell'app: `workspaces.json`, `workspace_defaults.json`,
+`launch_settings.json`, `bots.json`, `schedule.json`, una board per workspace (`boards/<workspace_id>.json`) e il
+Progetto di un workspace (`projects/<workspace_id>.json`, solo se il Progetto e' stato acceso e modificato). Un file e'
 descritto da un `JsonFile<T>` statico (nome + catena di migrazioni, e opzionalmente
 `.validated(check)` per il controllo semantico e `.decoded_with(f)` per leggere un elenco voce per
 voce); `JsonFile::named` ne crea uno il cui nome e' noto solo a runtime (una istanza per file, con
@@ -1516,16 +1525,20 @@ src/
   Il percorso incollato, scelto o lasciato nel campo passa da `toWslPath` (`lib/wslPath.ts`, `tests/wsl-path.test.mjs`):
   backslash → slash, `\\wsl.localhost\<distro>\...` → percorso Linux e distro selezionata, `C:\...` → `/mnt/c/...`.
 - `components/SettingsDialog.tsx`: un dialogo con l'interruttore App · Workspace e le pagine dell'ambito scelto
-  (definite in `lib/settingsPages.ts`, testato da `tests/settings-pages.test.mjs`). Pagina e workspace richiesti stanno
-  in `uiStore.settings` (`openSettings(tab, workspaceId)`). App: Generale (avvio predefinito, notifiche con prova, limiti
-  di utilizzo), Agenti (`settings/IntegrationsPage.tsx`: un riquadro per agente con attivo, predefinito e, per ambiente,
-  Installa/Aggiorna; sotto "Avanzate" Headroom), Ruoli (`settings/bots/`), Orari (con la modalità della coda e il limite globale), Workspace (anche gli archiviati),
-  Aggiornamenti. Workspace: Generale (nome, cartella, shell, archivia, rimuovi), Sessioni, Automazione, Consegna (con il
-  Piano), Repository. Salvataggio unico: ogni modifica si salva da sola (interruttori e scelte al cambio, campi di testo
-  all'uscita dal campo con `settings/SaveFields.tsx`) e passa da `trackSave` (`app/actions/settingsSave.ts`, stato in
-  `stores/settingsSave.ts`, regole in `lib/settingsSave.ts`, test `tests/settings-save.test.mjs`): una sola conferma
-  "Salvato" (`settings/SaveStatus.tsx`) in cima alla pagina, che mostra anche l'errore. Nessuna pagina ha un bottone
-  Salva; gli interruttori sono `ui/switch.tsx`.
+  (definite in `lib/settingsPages.ts`, testato da `tests/settings-pages.test.mjs`). Pagina e workspace richiesti
+  stanno in `uiStore.settings` (`openSettings(tab, workspaceId)`). App: Generale (avvio predefinito, notifiche con
+  prova, limiti di utilizzo), Agenti (`settings/IntegrationsPage.tsx`: un riquadro per agente con attivo, predefinito
+  e, per ambiente, Installa/Aggiorna; sotto "Avanzate" Headroom), Ruoli (`settings/bots/`), Orari (con la modalità della coda e il
+  limite globale), Workspace (anche
+  gli archiviati; in fondo il gruppo “Nuovi workspace” con i predefiniti di permessi dei worker e consegna,
+  `settings/NewWorkspaceDefaults.tsx`), Aggiornamenti. Workspace: Generale (nome, cartella, shell, archivia, rimuovi),
+  Sessioni, Automazione, Consegna (con il Piano), Repository. Le righe dei permessi dei worker e delle opzioni di
+  consegna (worktree per task, metodo di merge) sono componenti condivisi tra Automazione/Consegna e i predefiniti
+  (`settings/WorkerPermissionRow.tsx`, `settings/DeliveryOptionRows.tsx`). Salvataggio unico: ogni modifica si salva
+  da sola (interruttori e scelte al cambio, campi di testo all'uscita dal campo con `settings/SaveFields.tsx`) e passa
+  da `trackSave` (`app/actions/settingsSave.ts`, stato in `stores/settingsSave.ts`, regole in `lib/settingsSave.ts`,
+  test `tests/settings-save.test.mjs`): una sola conferma "Salvato" (`settings/SaveStatus.tsx`) in cima alla pagina,
+  che mostra anche l'errore. Nessuna pagina ha un bottone Salva; gli interruttori sono `ui/switch.tsx`.
 - `lib/agents.ts`: logica pura zero-dep (etichette degli env, macchina a
   stati dell'agente per tab, testi delle notifiche), testata da
   `tests/agents.test.mjs`; `lib/integrations.ts` (etichette dei contratti, stato e azioni per env,

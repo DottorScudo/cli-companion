@@ -65,6 +65,7 @@ pub fn run() {
         .manage(WorkspaceStore::default())
         .manage(PtyState::default())
         .manage(chat::ChatHub::default())
+        .manage(workspaces::new_defaults_store())
         .manage(launch_settings::new_store())
         .manage(bots::new_store())
         .manage(favicon::FaviconState::default())
@@ -80,6 +81,7 @@ pub fn run() {
             startup::timed("headroom settings loaded", || headroom::load_from_disk(app));
             headroom::start_if_auto();
             startup::timed("workspaces loaded", || workspaces::load_from_disk(app));
+            startup::timed("workspace defaults loaded", || workspaces::load_defaults_from_disk(app));
             startup::timed("launch settings loaded", || launch_settings::load_from_disk(app));
             startup::timed("bots loaded", || bots::load_from_disk(app));
             startup::timed("default launches reconciled", || launch_migration::reconcile_at_startup(app));
@@ -99,6 +101,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             workspaces::list_workspaces,
             workspaces::add_workspace,
+            workspaces::get_workspace_defaults,
+            workspaces::set_default_worker_permission,
+            workspaces::set_default_delivery,
             workspaces::rename_workspace,
             workspaces::set_workspace_location,
             workspaces::set_worker_permission,

@@ -444,6 +444,11 @@ Nuovo campo del Workspace `delivery` (`#[serde(default)]`), comando Tauri
 }
 ```
 
+Un workspace appena aggiunto riceve una copia della consegna e del tetto dei permessi dei worker
+(`worker_permission`) impostati in Impostazioni › App › Workspace, gruppo “Nuovi workspace” (di fabbrica
+`"commit"` e `"accept-edits"`); poi si cambiano solo nel workspace, e cambiare i predefiniti non tocca quelli già
+aggiunti (vedi DESIGN.MD, "`workspaces/`").
+
 | Modalità | parallel = true | parallel = false |
 |---|---|---|
 | `pr` — branch + push + PR + merge (`gh`) | worktree per task, fino a `max_parallel` | branch nel checkout del repo, 1 worker per repo |

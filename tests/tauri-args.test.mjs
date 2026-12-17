@@ -18,6 +18,7 @@ function rustCommands() {
   for (const file of [
     "pty/mod.rs",
     "workspaces/commands.rs",
+    "workspaces/defaults.rs",
     "workspaces/launches.rs",
     "workspaces/explorer.rs",
     "workspaces/open_with.rs",

@@ -6,8 +6,7 @@ import type { Workspace } from "../../lib/tauri";
 import { useStore } from "../../hooks/useStore";
 import { useWorkerAgent } from "../../hooks/useWorkerAgent";
 import { configStore } from "../../stores/config";
-import { WORKER_PERMISSIONS, normalizeWorkerPermission, workerPermissionLabel } from "../../lib/workerPermission";
-import type { WorkerPermission } from "../../lib/workerPermission";
+import { normalizeWorkerPermission } from "../../lib/workerPermission";
 import { WORKER_RULES_MAX, sanitizeWorkerRules } from "../../lib/board";
 import { otherConfiguredAgents } from "../../lib/workerAgentChoices";
 import { workerAgentSettings } from "../../lib/workerAgent";
@@ -15,8 +14,9 @@ import { SaveTextarea } from "./SaveFields";
 import WorkerAgentField from "./WorkerAgentField";
 import WorkerCountRow from "./WorkerCountRow";
 import WorkerModelField from "./WorkerModelField";
+import WorkerPermissionRow from "./WorkerPermissionRow";
 import WorkerPermissionRules from "./WorkerPermissionRules";
-import { Advanced, SettingRow, rowSelectClass, useWorkspaceOp } from "./shared";
+import { Advanced, SettingRow, useWorkspaceOp } from "./shared";
 
 interface Props {
   workspace: Workspace;
@@ -76,31 +76,13 @@ export default function AutomationPage({ workspace }: Props) {
         />
       )}
 
-      <SettingRow
+      <WorkerPermissionRow
         title="Permessi"
-        help={
-          permission === "bypass" ? (
-            <span className="text-destructive">
-              I worker eseguiranno qualsiasi comando senza conferma. {workerAgent?.worker_permissions?.bypass_note}
-            </span>
-          ) : (
-            "Cosa possono fare da soli i worker di questo workspace: il livello massimo."
-          )
-        }
-      >
-        <select
-          aria-label="Permessi dei worker"
-          value={permission}
-          onChange={(e) => void run(() => api.setWorkerPermission(workspace.id, e.target.value as WorkerPermission))}
-          className={rowSelectClass}
-        >
-          {WORKER_PERMISSIONS.map((m) => (
-            <option key={m} value={m}>
-              {workerPermissionLabel(m)}
-            </option>
-          ))}
-        </select>
-      </SettingRow>
+        value={permission}
+        help="Cosa possono fare da soli i worker di questo workspace: il livello massimo."
+        bypassNote={workerAgent?.worker_permissions?.bypass_note}
+        onChange={(mode) => void run(() => api.setWorkerPermission(workspace.id, mode))}
+      />
 
       <WorkerCountRow workspace={workspace} />
 
