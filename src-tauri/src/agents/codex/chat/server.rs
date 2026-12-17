@@ -33,7 +33,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 /// La variabile con cui il TUI legge il token del server (`--remote-auth-token-env`).
-pub(super) const TOKEN_ENV: &str = "CLI_COMPANION_CODEX_REMOTE_TOKEN";
+pub(super) const TOKEN_ENV: &str = "CODEX_CLI_COMPANION_TOKEN";
 /// Byte casuali del token (256 bit).
 const TOKEN_BYTES: usize = 32;
 const READY_POLL: Duration = Duration::from_millis(150);

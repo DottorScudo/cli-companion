@@ -244,7 +244,9 @@ ChatSession::send  ◀──── ChatHub ◀──── chat_send / chat_inte
    agente a cui si collega anche il suo TUI), il lancio ha tre passi in più, neutri per il core
    (`chat/launch.rs`): il frontend annuncia il lancio (`chat_stage_launch`, i Bot lo annunciano dal backend);
    `pty_spawn` chiede all'agente di prepararsi (`ChatBridge::prepare_launch`, con l'ambiente che avrà la shell: il
-   processo di supporto lo eredita) e mette nella shell le variabili che restituisce; `TerminalView` fa riscrivere
+   processo di supporto lo eredita) e mette nella shell le variabili che restituisce (se una non è ammessa, nome
+   riservato o valore non valido, il core la registra con `log::warn!`, ferma il processo e fa partire il tab senza
+   chat con la riga originale; `chat_open` riporta il motivo); `TerminalView` fa riscrivere
    la riga di avvio all'agente (`chat_launch_command`) prima di scriverla nella shell. A fine terminale, o
    all'uscita, `release_launch` ferma il processo. Per OpenCode: server privato per tab e TUI con `--server`
    (wiki, sezione 16 di OpenCode). Per Codex: `app-server` privato per tab (WebSocket su `127.0.0.1`, token nell'ambiente

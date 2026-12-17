@@ -12,7 +12,7 @@ import type { Workspace } from "../../lib/tauri";
 import { boardsStore } from "../../stores/boards";
 import type { SidebarTerminal } from "../../stores/selectors";
 import { visibleWorkspaces, workspacesStore } from "../../stores/workspaces";
-import StatusDot, { sessionTone } from "../StatusDot";
+import StatusDot from "../StatusDot";
 import StatusState from "../StatusState";
 import { usePanelNow } from "../tasks/usePanelNow";
 
@@ -85,7 +85,6 @@ function SessionsTable({ sessions, names }: { sessions: SidebarTerminal[]; names
       <table className="w-full border-collapse">
         <tbody>
           {sessions.map((s) => {
-            const tone = sessionTone(s.status);
             return (
               <tr
                 key={s.key}
@@ -108,7 +107,7 @@ function SessionsTable({ sessions, names }: { sessions: SidebarTerminal[]; names
                 <td className="whitespace-nowrap border-t px-2.5 py-2">{names.get(s.workspaceId) ?? ""}</td>
                 <td className="whitespace-nowrap border-t px-2.5 py-2 text-faint">{s.worker ? "worker" : ""}</td>
                 <td className="whitespace-nowrap border-t px-2.5 py-2">
-                  <StatusState tone={tone} />
+                  <StatusState tone={s.tone} />
                 </td>
               </tr>
             );
@@ -131,18 +130,13 @@ function HomeView() {
   const counts = useInboxCounts();
   const now = usePanelNow(true);
   const busyOf = useCallback(
-    (id: string) => sessions.some((s) => s.workspaceId === id && sessionTone(s.status) === "run"),
+    (id: string) => sessions.some((s) => s.workspaceId === id && s.tone === "run"),
     [sessions],
   );
 
   const names = new Map(workspaces.map((w) => [w.id, w.name]));
   const workers = sessions.filter((s) => s.worker).length;
-  const lead = homeLead(
-    overviewStats(
-      sessions.map((s) => ({ workspaceId: s.workspaceId, tone: sessionTone(s.status) })),
-      counts.total,
-    ),
-  );
+  const lead = homeLead(overviewStats(sessions, counts.total));
 
   return (
     <div className="mx-auto flex max-w-[960px] flex-col gap-7 px-6 pb-10 pt-7">

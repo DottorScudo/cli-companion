@@ -149,7 +149,10 @@ pub trait ChatBridge: Sync {
     /// per il terminale (es. la password di quel server). Non deve aspettare
     /// che il processo sia pronto: il terminale non puo' aprirsi dopo. Un errore
     /// non ferma il terminale (parte senza chat; `open` riporta il motivo).
-    /// Di base niente.
+    /// I nomi delle variabili devono passare `is_valid_env_name` (niente prefisso
+    /// `CLI_COMPANION_`, niente nomi riservati) e i valori `is_valid_env_value`:
+    /// il core non mette nella shell le altre, ferma cio' che l'agente ha avviato
+    /// e fa partire il tab senza chat (riga invariata). Di base niente.
     fn prepare_launch(&self, _ctx: &LaunchContext) -> Result<Vec<(String, String)>, String> {
         Ok(Vec::new())
     }
