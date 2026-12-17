@@ -87,7 +87,7 @@ Task:
   "bot": "general",         // Bot che esegue il task (omesso nei task vecchi, che si comportano come prima); agent, model, effort e skill qui sotto sono lo snapshot preso all'accettazione
   "effort": null,           // sforzo del Bot, omesso se assente; all'avvio va in AutomationRequest.effort: un livello non supportato dall'agente è ignorato con una nota sul task
   "skill": null,            // SkillRef del Bot, omessa se assente; il worker la carica per prima (vedi get_task)
-  "status": "queued",       // queued | running | done | failed
+  "status": "queued",       // queued | standby | running | done | failed
   "fail_reason": null,      // solo se failed, omesso se assente: worker_failed | worker_exited | stopped | interrupted | start_failed (scritto dalla transizione che porta il task a failed; si azzera con "Riprova"; i task falliti prima che esistesse restano senza: motivo sconosciuto, la UI non mostra nulla)
   "worker_status": null,    // starting | running | background | needs_input | idle | awaiting_answer | delivering | ... (vedi "Fasi del worker")
   "session": null,          // tab del worker corrente
@@ -166,7 +166,7 @@ Proposal:
 }
 ```
 
-Limiti: 200 task per board, 20 task per proposta, 20 proposte pendenti per board. Il limite di 200 conta solo i task in coda o in esecuzione (`queued` e `running`): i task `done` e `failed` restano come storico e non contano.
+Limiti: 200 task per board, 20 task per proposta, 20 proposte pendenti per board. Il limite di 200 conta solo i task ancora da concludere (`queued`, `standby` e `running`): i task `done` e `failed` restano come storico e non contano.
 
 ### Agente e modello di un task
 
@@ -222,9 +222,19 @@ Limiti: 200 task per board, 20 task per proposta, 20 proposte pendenti per board
 | status | UI | note |
 |---|---|---|
 | `queued` | **Da fare** | parte quando: coda non in pausa, fascia aperta (se il workspace la usa), tutte le dipendenze `done`, slot libero. Con dipendenze non `done` la vista espone `waiting_on`; se una di esse (anche indirettamente) è `failed` espone anche `blocked_by`. |
+| `standby` | **Stand-by** (neutro come Da fare, segno: anello vuoto e pausa; nella Bacheca sta in "Da fare") | pronto ma trattenuto dall'utente: lo scheduler non lo avvia mai, nemmeno con slot liberi, finché l'utente non lo **rilascia** (torna `queued` in fondo alla coda, come un "Riprova"). Ci si entra con "Metti in stand-by" (da `queued`), "Accetta in stand-by" (una proposta, anche in parte) o "Riprova in stand-by" (da `failed`). Si modifica e si elimina come un `queued`, non si riordina; conta nel limite dei task non conclusi. I dipendenti lo aspettano (`waiting_on`; la UI scrive "attende X, in stand-by"); `waiting_on` e `blocked_by` valgono anche per lui. Solo l'utente mette in stand-by e rilascia (comandi Tauri e UI): gli agenti vedono lo stato ma non hanno strumenti per cambiarlo e l'Intake non propone task in stand-by. |
 | `running` | **In corso** | con `worker_status` `needs_input` o `idle` la vista espone `attention: true` → badge "Richiede attenzione". Con `worker_status` `awaiting_answer` il worker aspetta la risposta a una sua domanda: è "in attesa dell'utente" ma **non** `attention` (nessun badge, il Task panel e il Tasks Manager lo mostrano "In attesa di risposta"). |
 | `done` | **Fatto** | consegnato. Terminale. Sblocca i dipendenti. |
 | `failed` | **Fallito** | `fail_reason` dice perché in modo strutturato (vedi sotto), `note`/`report.summary` il dettaglio. "Riprova" lo rimette in coda e azzera `fail_reason`. |
+
+Lo stand-by nell'interfaccia: nella **Coda** ha una sezione sua, "In stand-by", sotto "Dopo" (fuori dalla
+numerazione, con ciò che aspetta oltre al rilascio e "Rilascia"; `standbyRows` in `lib/taskQueue.ts`); nella
+**Bacheca** sta in fondo a "Da fare" con il segno Stand-by e non si trascina; il **dettaglio** ha "Metti in stand-by"
+(da fare), "Rilascia" (stand-by) e "Riprova in stand-by" (fallito). In **In attesa di te** la voce di un fallito ha
+anche "Riprova in stand-by" e le proposte "Accetta in stand-by". La **Home** lo conta nel piede della scheda del
+workspace ("· N in stand-by") e la barra **Adesso** dice "N in stand-by" se la coda ha solo task trattenuti. Un task
+in stand-by non è una voce di "In attesa di te": l'ha deciso l'utente, non c'è nulla da decidere. Nell'avviso che
+precede la disattivazione di un agente i task in stand-by hanno una riga loro.
 
 Il `fail_reason` lo scrive la transizione che porta il task a `failed` (`Outcome::Failed` di `TaskEvent::Finish`):
 
@@ -252,7 +262,7 @@ che non sono più quelli del task è rifiutato (`Stale`) e non cambia niente.
 ### Fasi del worker
 
 La coda mostra la fase di un task `running` con una lista sola: **Prepara · Lavora · Verifica · Consegna**.
-Le fasi non sono stati del task (`TaskStatus` resta `queued | running | done | failed`, `board.json` e i tool MCP non
+Le fasi non sono stati del task (`TaskStatus` resta `queued | standby | running | done | failed`, `board.json` e i tool MCP non
 cambiano forma): la vista per il frontend (`TaskView`) espone `phase`, derivata e mai salvata
 (`preparing | working | verifying | delivering`, assente fuori da `running`; `board/phase.rs`). `to_json`, cioè il
 JSON di `get_task_details` e `update_task`, la toglie.
@@ -275,7 +285,7 @@ Per i task senza E2E l'app non ha un segnale e la fase resta `working` fino alla
 (`attention` o `question`) è un segno sopra la fase, non una fase; `delivering` non è `attention`.
 
 `BoardView` = board + per task: `waiting_on: string[]` (dipendenze non `done`, solo per
-`queued`), `blocked_by: string[]` (solo per `queued`: i task `failed` da cui dipende, direttamente o no; mai su disco; vuoto se non è bloccato), `attention: bool`, `question?: TaskQuestion` (la domanda in attesa di risposta, se c'è; la UI la mostra nel dettaglio del task, "Domanda del worker"), `allowed_actions`, `can_edit`, `can_reorder` e `cascade` (vedi "Azioni consentite"); + `rev` monotona (come oggi), `schedule_blocked: bool` (fascia
+`queued` e `standby`), `blocked_by: string[]` (solo per `queued` e `standby`: i task `failed` da cui dipende, direttamente o no; mai su disco; vuoto se non è bloccato), `attention: bool`, `question?: TaskQuestion` (la domanda in attesa di risposta, se c'è; la UI la mostra nel dettaglio del task, "Domanda del worker"), `allowed_actions`, `can_edit`, `can_reorder` e `cascade` (vedi "Azioni consentite"); + `rev` monotona (come oggi), `schedule_blocked: bool` (fascia
 chiusa per un workspace che usa le fasce), `delivery` del workspace (comodità per la UI) e `limits: { max_parallel: { min, max } }`
 (gli estremi di `max_parallel`, gli stessi che validano `board_set` e `set_board`: la UI li legge da qui).
 
@@ -295,7 +305,8 @@ worker o cosa si può scegliere. Compaiono in `KanbanCard`, `ListRow`, `TaskDeta
 | **Bot** (nome) | `bot` del task (snapshot all'accettazione); assente nei task vecchi | Dice chi esegue il task; il selettore del Bot offre solo i Bot abilitati con quel `kind` |
 | **Agente** | `agent` del task (snapshot dal Bot, o dal workspace nei task senza Bot) | Agente che lancia il worker; con un Bot non si sceglie a parte |
 | **Richiede attenzione** | `attention` della vista (task `running`) | Il worker aspetta l'utente: è uno stato, non un tipo |
-| **attende X** / **attende N task** | `waiting_on` della vista (dipendenze non `done`) | Il task `queued` parte quando sono tutte `done` |
+| **attende X** / **attende N task** | `waiting_on` della vista (dipendenze non `done`) | Il task `queued` parte quando sono tutte `done`; se una è in stand-by si aggiunge ", in stand-by" (o ", N in stand-by"): non partirà finché l'utente non la rilascia |
+| **Stand-by** | `status` `standby` | Segno neutro con la pausa (`StandbyBadge`): Bacheca (colonna "Da fare", dopo la coda che parte, card non trascinabile), sezione "In stand-by" della Coda con "Rilascia", pillola di stato del dettaglio |
 | **bloccato da X** / **bloccato da N task** | `blocked_by` della vista (task `failed` da cui dipende, anche indirettamente) | Il task `queued` non partirà finché non si riprova o si segna come fatto il fallito; sostituisce "attende …" (pannello Task, Kanban, Lista, nodo del grafo; il dettaglio ha la sezione "Bloccato") |
 | **Motivo** del fallimento | `fail_reason` del task `failed` | "Fermato dall'utente", "App riavviata", "Avvio fallito", "Il worker ha rinunciato", "Worker uscito senza esito"; assente nei task falliti prima del campo |
 | Repository | `repo` del task | Repository in cui lavora (assente = root) |
@@ -307,15 +318,18 @@ cambiando il tipo il Bot scelto resta se lo esegue, altrimenti passa al default 
 
 Cosa si può fare a un task dipende solo dal suo stato; la tabella è una sola (`permits` in
 `board/lifecycle/actions.rs`) e la leggono le guardie delle operazioni, i messaggi di errore e la
-vista. `TaskAction` è l'azione di `task_action`, `snake_case` sul filo: `retry`, `mark_done`,
-`stop`, `delete`, `delete_cascade`, `to_top`.
+vista. `TaskAction` è l'azione di `task_action`, `snake_case` sul filo: `retry`, `retry_standby`,
+`mark_done`, `stop`, `release`, `standby`, `delete`, `delete_cascade`, `to_top`.
 
 | status | azioni | modifica (`can_edit`) | riordino (`can_reorder`) |
 |---|---|---|---|
-| `queued` | `to_top`, `delete`, `delete_cascade` | sì | sì |
+| `queued` | `to_top`, `standby`, `delete`, `delete_cascade` | sì | sì |
+| `standby` | `release`, `delete`, `delete_cascade` | sì | no (al rilascio va comunque in fondo) |
 | `running` | `stop` | no | no |
 | `done` | nessuna | no | no |
-| `failed` | `retry`, `mark_done`, `delete`, `delete_cascade` | sì | no |
+| `failed` | `retry`, `retry_standby`, `mark_done`, `delete`, `delete_cascade` | sì | no |
+
+Un'azione rifiutata dice in quali stati è permessa: `task 'a' is running: only queued, standby or failed tasks can be updated`.
 
 Ogni task della vista porta, dopo i campi del task, `waiting_on` e `attention` più:
 
@@ -330,9 +344,9 @@ Ogni task della vista porta, dopo i campi del task, `waiting_on` e `attention` p
   `running` i `running` fra il task e i suoi dipendenti. Vuoto per gli stati che non si possono
   eliminare. Lo stesso calcolo (`board/cascade.rs`, un indice delle dipendenze inverse costruito
   una volta per vista) serve a `delete_cascade`, quindi vista e azione non possono divergere;
-- `blocked_by: string[]`: per un task `queued`, i task `failed` da cui dipende, direttamente o no (in ordine di
+- `blocked_by: string[]`: per un task `queued` o `standby`, i task `failed` da cui dipende, direttamente o no (in ordine di
   coda, mai su disco). Lo calcola lo stesso indice delle dipendenze inverse: per ogni `failed`, i suoi
-  dipendenti `queued`. Un task `done` nel mezzo spezza la catena (resta com'è). Diverso da `waiting_on`, che
+  dipendenti `queued` o `standby`. Un task `done` nel mezzo spezza la catena (resta com'è). Diverso da `waiting_on`, che
   resta l'elenco delle dipendenze non `done`; un task con la dipendenza solo `queued` o `running` non è bloccato.
 
 ### File su disco: schema, migrazione e recupero
@@ -341,18 +355,21 @@ Il file `<app_data>/boards/<workspace_id>.json` usa la busta comune a tutti i fi
 (modulo `store`):
 
 ```jsonc
-{ "schema_version": 4, "data": { /* la board, come in "Modello dati" */ } }
+{ "schema_version": 5, "data": { /* la board, come in "Modello dati" */ } }
 ```
 
 La versione corrente è il numero dei passi di migrazione (`BOARD_MIGRATIONS` in
-`board/persist.rs`); oggi è **4**. Un file senza busta è la versione 0: il formato scritto
+`board/persist.rs`); oggi è **5**. Un file senza busta è la versione 0: il formato scritto
 dall'app fino alla v0.12 e quello della v0.11 (stessi campi, più stati e campi eliminati).
 Il passo 1 → 2 (`board/legacy_settings.rs`) sposta i campi dei worker delle proposte di impostazioni
 in `worker_agents`; il passo 2 → 3 (`v2_to_v3`, `board/legacy_goals.rs`) aggiunge `goals: []` ai file della v0.26 e il passo 3 → 4
 (`v3_to_v4`, stesso file) toglie ogni traccia dei goal, funzione poi eliminata: via la lista `goals`, via i task `kind: "deliver"`
 (e i loro id da `depends_on` di task e proposte), via `goal`/`round` dai task e `goal`/`goal_id`/`auto_fix_hold` dalle proposte. Gli
 altri task del goal restano task sciolti, con il loro stato. I vecchi file d'archivio `*.goals.*` su disco si ignorano; i worktree
-rimasti dai task `deliver` eliminati restano su disco, non più gestiti.
+rimasti dai task `deliver` eliminati restano su disco, non più gestiti. Il passo 4 → 5 (`v4_to_v5`, `board/persist.rs`)
+introduce lo stato `standby`: un file v4 non ne ha e passa invariato. Il passo serve solo ad alzare la versione, così
+un'app più vecchia riconosce il file come più recente e lo mette da parte (`Rejection::Newer`, copia di backup e
+avviso) invece di fallire sullo stato che non conosce.
 
 **Migrazione (`v0_to_v1`, `board/legacy.rs`).** Funzione pura sul JSON del file, senza orologio e
 senza stato dell'app; sul formato della v0.12 non cambia nulla. Per i file della v0.11:
@@ -607,7 +624,8 @@ Funzione pura dopo ogni modifica (come oggi):
 
 1. Niente se la board è `paused`, se il workspace è archiviato o se usa le fasce (`use_schedule`) e la
    fascia è chiusa.
-2. Candidati: `queued` con tutte le dipendenze `done`, nell'ordine dell'array.
+2. Candidati: `queued` con tutte le dipendenze `done`, nell'ordine dell'array. Un task `standby` non è
+   mai candidato (nemmeno con slot liberi) e i suoi dipendenti aspettano, perché non è `done`.
    Un task il cui agente non è pronto nel target del workspace (non trovato, pacchetto mancante o
    vecchio, integrazione disabilitata) non è candidato e non occupa uno slot: non fallisce, resta
    `queued` e parte da solo appena l'agente è `Ready`. La vista espone `agent_unavailable: { agent,
@@ -643,8 +661,12 @@ queued --scheduler--> running --complete_task completed--> done (pulizia worktre
                                                     i worker si staccano, le esecuzioni E2E si annullano)
 failed (session-end, tab aperto) --complete_task dello stesso worker--> done | failed (note "reopened: ...")
 failed --utente: Riprova--> queued (in fondo alla coda; worktree e branch si riusano)
-queued|failed --utente/Intake: Elimina--> rimosso (solo senza dipendenti non done)
-queued|failed --utente: Elimina tutti--> rimosso insieme ai dipendenti non done, diretti e indiretti
+failed --utente: Riprova in stand-by--> standby (come Riprova, ma resta trattenuto)
+queued --utente: Metti in stand-by--> standby (al suo posto; lo scheduler non lo avvia)
+proposta --utente: Accetta in stand-by--> standby (tutta o solo i task scelti, in fondo)
+standby --utente: Rilascia--> queued (in fondo alla coda, come Riprova)
+queued|standby|failed --utente/Intake: Elimina--> rimosso (solo senza dipendenti non done)
+queued|standby|failed --utente: Elimina tutti--> rimosso insieme ai dipendenti non done, diretti e indiretti
                                          (tutto o niente: se uno è running, errore e nulla cambia)
 ```
 
@@ -894,18 +916,20 @@ Sessione (workspace = quello del tab):
   task già in coda.
 - `list_tasks { status?: string[] }` → righe compatte `{ id, title, status,
   kind? (`review` e `plan`), e2e? (solo `true`), verdict? (se il report ne ha uno), attention?,
-  waiting_on?, blocked_by? (id dei `failed` da cui dipende un `queued`), fail_reason? (solo se `failed` e noto), agent_unavailable? (`{ agent, reason }`, vedi “Agente e modello di un task”), summary? (300),
-  note? (200) }` + `counts` + `proposals_pending`.
+  waiting_on?, blocked_by? (id dei `failed` da cui dipende un `queued` o `standby`), fail_reason? (solo se `failed` e noto), agent_unavailable? (`{ agent, reason }`, vedi “Agente e modello di un task”), summary? (300),
+  note? (200) }` + `counts` (uno per stato, `standby` compreso) + `proposals_pending`. `status` accetta
+  `queued`, `standby`, `running`, `done`, `failed`; la descrizione del tool spiega che un `standby` aspetta che
+  l'utente lo rilasci. Nessun tool MCP mette in stand-by o rilascia: lo fa solo l'utente.
 - `get_task_details { id }` → task completo (testo, report, worktree, `agent`, `model`) con la sua vista (`agent_unavailable` compreso).
-- `update_task { id, title?, task?, depends_on?, repo?, bot?, agent?, model?, kind?, e2e?, goal? }` — solo `queued` o
-  `failed`; `repo` solo senza worktree. Ritorna il task senza testo. L'agente si ricontrolla
+- `update_task { id, title?, task?, depends_on?, repo?, bot?, agent?, model?, kind?, e2e?, goal? }` — solo `queued`,
+  `standby` o `failed` (lo stato non cambia); `repo` solo senza worktree. Ritorna il task senza testo. L'agente si ricontrolla
   solo se il patch contiene `agent`, `model` o `bot` (`agent: null` = quello del workspace o il
   predefinito globale, risolto adesso). Se il task ha un Bot, `agent` e `model` si azzerano salvo che il patch li
   contenga e il Bot si risolve di nuovo (nuovo snapshot); `bot: null` torna al comportamento senza Bot e azzera
   effort e skill. Un patch senza queste chiavi lascia lo snapshot com'è; con `kind` il Bot del task deve poter
   eseguire il nuovo tipo (vedi "Tipi di task dei Bot"). Il titolo di un task il cui agente è stato disabilitato
   si modifica comunque.
-- `delete_task { id }` — solo `queued`/`failed` e senza dipendenti non `done`.
+- `delete_task { id }` — solo `queued`/`standby`/`failed` e senza dipendenti non `done`.
 - `get_proposal { id }` → la proposta pendente con le specifiche complete (`tasks`, `source_task`); `update_proposal { id, tasks }` sostituisce i task di una proposta pendente (stesso schema e stesse verifiche di `propose_tasks`, con gli id delle *altre* proposte pendenti come riservati; tutto o niente, id e origine restano, ritorna `{ proposal, status: "pending", tasks }`); `discard_proposal { id }` la scarta (stesso percorso dello scarto dell'utente: la board viene pubblicata e salvata). Non esiste un tool per accettare: resta all'utente.
 - `get_workspace_settings {}` → `{ settings, agents, bots, repos, allowed, limits, pending_settings_proposals }`:
   `bots` elenca **tutti** i Bot (abilitati o no), nell'ordine della lista, ognuno con `{ id, name, task, enabled,
@@ -1101,11 +1125,12 @@ tutti `done` (nessuna modifica allo scheduler).
   `complete_task` con `verdict: "issues"`. Non c'è nessuna proposta da accettare:
   `Board::queue_review_fixes` (`board/review_fixes.rs`) mette subito in coda i task, **davanti al primo
   `queued`**, e ognuno riceve `origin` = id della review. Il **gate** è la nuova review della proposta (o
-  tutti i task proposti se non ce n'è nessuna). Ogni task `queued` fuori dalla proposta che dipende,
+  tutti i task proposti se non ce n'è nessuna). Ogni task `queued` o `standby` fuori dalla proposta che dipende,
   direttamente o no, dalla review o dai task rivisti, più gli id del parametro facoltativo `blocks`,
-  aspetta il gate: gli si aggiunge a `depends_on`. Si riscrivono solo i `queued`: un task già
+  aspetta il gate: gli si aggiunge a `depends_on` (uno `standby` resta in stand-by: al rilascio aspetterà le
+  correzioni come un `queued`). Si riscrivono solo i `queued` e gli `standby`: un task già
   `running` non si può bloccare (ha il suo worker e le dipendenze si leggono all'avvio), `done` e
-  `failed` restano come sono; `blocks` con un task non `queued`, la review stessa o un task della
+  `failed` restano come sono; `blocks` con un task né `queued` né `standby`, la review stessa o un task della
   proposta è un errore. La validazione è tutto-o-niente: un ciclo (una correzione che dipende da un
   task che deve aspettare le correzioni), troppe dipendenze o un limite superato rifiutano la proposta
   senza toccare la board. Il risultato è `{ status: "accepted", tasks, waiting, message }` (`waiting` =
@@ -1234,9 +1259,13 @@ Codice in `automation/worktrees/start/free.rs` (avvio) e `board/texts/free.rs` (
 - `propose_tasks` aggiunge una `Proposal` alla board → `board-update`.
 - UI: card "Proposta da Task Intake" in cima al pannello Task del workspace (e nel Tasks
   Manager) con titolo/i, estratto della specifica, dipendenze, modello e **Scarta** /
-  **Accetta**. Nessuna modifica dalla card: per cambiarla l'utente la chiede all'Intake, che può correggerla (`update_proposal`) o scartarla (`discard_proposal`).
+  **Accetta** / **Accetta in stand-by**. Nessuna modifica dalla card: per cambiarla l'utente la chiede all'Intake, che può correggerla (`update_proposal`) o scartarla (`discard_proposal`).
 - Accetta → i task entrano in coda (`queued`, in fondo, nell'ordine della proposta) dopo una
   nuova validazione; se fallisce (es. un id nel frattempo occupato) la card mostra l'errore.
+- Accetta in stand-by → come Accetta, ma i task entrano in `standby`: restano da fare e non partono
+  finché l'utente non li rilascia uno per uno. Vale anche per l'accettazione parziale (solo i task scelti).
+  Il comando è `proposal_decide` con `standby: true`; l'Intake non può chiederlo (le sue proposte
+  entrano come l'utente le accetta).
 - Scarta → la proposta sparisce. Nessun feedback all'Intake.
 - Le correzioni di un reviewer non passano da una proposta: entrano subito in coda (vedi "Task di review"). `source_task` resta per le proposte del pianificatore.
 
@@ -1464,9 +1493,10 @@ Argomenti camelCase lato JS.
   `task-<n>`). Manuale, senza proposta. `kind: "plan"` non è ammesso (vedi "Task di pianificazione").
 - `task_update(workspace_id, task_id, patch) -> BoardView` (stesse regole di `update_task`).
 - `task_action(workspace_id, task_id, action) -> BoardView`, `action` è un `TaskAction` (vedi "Azioni consentite"; una stringa sconosciuta è rifiutata in deserializzazione) ∈ `retry` (failed →
-  queued in fondo) | `mark_done` (failed → done a mano: tiene report e worktree, sblocca i
+  queued in fondo) | `retry_standby` (failed → standby in fondo: come `retry` ma trattenuto) | `standby`
+  (queued → standby, al suo posto) | `release` (standby → queued in fondo alla coda) | `mark_done` (failed → done a mano: tiene report e worktree, sblocca i
   dipendenti, non verifica né integra il lavoro) | `stop` (running → failed, chiude il tab) | `delete` | `delete_cascade` | `to_top`
-  (queued → primo della coda). `delete_cascade` toglie un queued/failed insieme ai task non
+  (queued → primo della coda). `delete_cascade` toglie un queued/standby/failed insieme ai task non
   `done` che ne dipendono, anche indirettamente (i `done` restano e perdono il riferimento): se
   uno dei task da togliere è `running` risponde `cannot delete: <ids> are running, stop them
   first` senza toccare la board; ogni worktree dei task tolti viene ripulito. È solo un'azione
@@ -1484,7 +1514,8 @@ Argomenti camelCase lato JS.
   Il percorso lo ricava il backend (worktree del task o cartella del repository + `junit`, per i
   workspace WSL convertito in un percorso UNC `wsl.localhost` della distro), mai il frontend. Errori (italiano): nessuna
   esecuzione, report non piu' presente (cartella ripulita).
-- `proposal_decide(workspace_id, proposal_id, accept) -> BoardView`. L'accettazione automatica
+- `proposal_decide(workspace_id, proposal_id, accept, task_ids?, standby?) -> BoardView`: `task_ids` accetta solo quei
+  task, `standby: true` ("Accetta in stand-by") li fa entrare in `standby`. L'accettazione automatica
   dell'app usa la stessa funzione (`proposal_decide_with`), mai questo comando.
 - `settings_proposal_decide(workspace_id, proposal_id, accept) -> { board, workspace? }`
   (vedi "Proposte di impostazioni").

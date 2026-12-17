@@ -53,7 +53,7 @@ At a glance, in a few short lines, only what is there:
 - **Milestones** in roadmap order: state, progress of their goals (tasks done / total) and
   `target_date`. Flag a milestone whose date has passed and is not `done`, or that is close to its
   date with much left.
-- **Stalled goals**: open goals with no task queued or running and no recent completion in the
+- **Stalled goals**: open goals with no task queued, on standby or running and no recent completion in the
   history.
 - **Inbox to triage**: how many items, with the titles of the first few.
 - **Recently done**: the latest `task_completed` events and done tasks; failed tasks and

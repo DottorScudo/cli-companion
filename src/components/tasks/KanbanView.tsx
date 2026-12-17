@@ -4,9 +4,9 @@ import KanbanCard from "./KanbanCard";
 import KanbanColumn from "./KanbanColumn";
 import { useCommand } from "./useDetailCommand";
 import { isParallel, statusDotClass } from "../../lib/board";
-import type { BoardView, Task, TaskStatus } from "../../lib/board";
-import { acceptsDrop, dragIntent, kanbanColumns, reorderTarget } from "../../lib/taskViews";
-import type { DragIntent } from "../../lib/taskViews";
+import type { BoardView, Task } from "../../lib/board";
+import { acceptsDrop, dragIntent, kanbanColumnOf, kanbanColumns, reorderTarget } from "../../lib/taskViews";
+import type { DragIntent, KanbanColumnKey } from "../../lib/taskViews";
 import type { TaskAgents } from "../../lib/taskAgent";
 import { api } from "../../lib/tauri";
 
@@ -28,7 +28,7 @@ interface Props {
 interface Drag {
   id: string;
   /** Colonna di partenza. */
-  status: TaskStatus;
+  column: KanbanColumnKey;
   intent: DragIntent | null;
 }
 
@@ -41,7 +41,7 @@ interface Hover {
 const EMPTY_TEXT = "Nessun task";
 
 /**
- * Bacheca: Da fare (ordine di partenza), In corso, Fatto (ultimi 7 giorni),
+ * Bacheca: Da fare (ordine di partenza, poi gli stand-by), In corso, Fatto (ultimi 7 giorni),
  * Fallito (solo se non vuota). Drag & drop HTML5: riordino dentro Da fare
  * (`task_move`) e Fallito → Da fare = Riprova.
  */
@@ -74,7 +74,7 @@ export default function KanbanView({
       e.dataTransfer.setData("text/plain", task.id);
       e.dataTransfer.effectAllowed = "move";
       clearError();
-      setDrag({ id: task.id, status: task.status, intent: dragIntent(task) });
+      setDrag({ id: task.id, column: kanbanColumnOf(task.status), intent: dragIntent(task) });
     },
     [clearError],
   );
@@ -118,9 +118,9 @@ export default function KanbanView({
     if (target) void run(() => api.taskMove(workspaceId, d.id, target.beforeId));
   };
 
-  const columnProps = (key: TaskStatus) => ({
+  const columnProps = (key: KanbanColumnKey) => ({
     accepting: drag !== null && acceptsDrop(drag.intent, key),
-    dimmed: drag !== null && !acceptsDrop(drag.intent, key) && key !== drag.status,
+    dimmed: drag !== null && !acceptsDrop(drag.intent, key) && key !== drag.column,
   });
 
   const card = (t: Task, queued = false) => (
@@ -166,7 +166,7 @@ export default function KanbanView({
           onDrop={onQueueDrop}
           footer={dropArea}
         >
-          {cols.queued.map((t) => card(t, true))}
+          {cols.queued.map((t) => card(t, t.status === "queued"))}
           {cols.queued.length === 0 && !dropArea && empty}
         </KanbanColumn>
 

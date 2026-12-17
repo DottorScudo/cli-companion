@@ -458,10 +458,11 @@ export const api = {
 
   /**
    * Accetta o scarta una proposta di Task Intake. `taskIds` (solo accettando)
-   * porta in coda soltanto quei task; assente = tutti.
+   * porta in coda soltanto quei task; assente = tutti. Con `standby`
+   * ("Accetta in stand-by") i task entrano in stand-by e partono solo al rilascio.
    */
-  proposalDecide: (workspaceId: string, proposalId: string, accept: boolean, taskIds?: string[]) =>
-    invoke<BoardView>("proposal_decide", { workspaceId, proposalId, accept, taskIds: taskIds ?? null }),
+  proposalDecide: (workspaceId: string, proposalId: string, accept: boolean, taskIds?: string[], standby = false) =>
+    invoke<BoardView>("proposal_decide", { workspaceId, proposalId, accept, taskIds: taskIds ?? null, standby }),
 
   /** Applica o scarta una proposta di modifica alle impostazioni. */
   settingsProposalDecide: (workspaceId: string, proposalId: string, accept: boolean) =>

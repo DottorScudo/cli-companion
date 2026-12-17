@@ -1,9 +1,19 @@
-//! Accettazione parziale di una proposta: quali task entrano in coda e la
-//! verifica che la scelta non spezzi le dipendenze interne alla proposta.
+//! Accettazione di una proposta: quali task entrano in coda (tutti o una
+//! scelta), come (in coda o in stand-by) e la verifica che la scelta non
+//! spezzi le dipendenze interne alla proposta.
 
 use super::TaskSpec;
 use crate::validate::{ErrorCode, ValidationError};
 use std::collections::HashSet;
+
+/// Come si accetta una proposta.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Acceptance<'a> {
+    /// I task che entrano in coda (`None` = tutti); gli altri vanno scartati con la proposta.
+    pub task_ids: Option<&'a [String]>,
+    /// "Accetta in stand-by": i task entrano in stand-by e partono solo al rilascio.
+    pub standby: bool,
+}
 
 /// I task di `specs` scelti da `ids`, nell'ordine della proposta. Ogni id deve
 /// appartenere alla proposta, almeno uno; un task scelto non puo' dipendere da

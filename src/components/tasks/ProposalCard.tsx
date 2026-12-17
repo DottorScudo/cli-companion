@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Loader2, Sparkles } from "lucide-react";
+import { Loader2, Pause, Sparkles } from "lucide-react";
 import { api } from "../../lib/tauri";
 import type { BoardView, Proposal } from "../../lib/board";
 import { ReviewBadge } from "./ReviewBadges";
@@ -7,6 +7,7 @@ import { SpecE2eBadge } from "./E2eBadges";
 import { isReview, proposalHeading } from "../../lib/review";
 import {
   acceptLabel,
+  acceptStandbyLabel,
   allTaskIds,
   decisionTaskIds,
   reconcileProposalSelection,
@@ -20,7 +21,8 @@ import ProposalTaskRow from "./ProposalTaskRow";
 
 /**
  * Props della card "Proposta da Task Intake" / "Proposta dal reviewer" (pannello Task e Tasks Manager):
- * titoli, estratto della specifica, dipendenze, agente, modello e Scarta / Accetta. Con piu' task
+ * titoli, estratto della specifica, dipendenze, agente, modello e Scarta / Accetta / Accetta in stand-by
+ * (i task entrano ma non partono finche' l'utente non li rilascia). Con piu' task
  * ognuno ha la sua checkbox: si accetta solo la parte scelta (le dipendenze interne seguono la selezione).
  * La card chiama `api.proposalDecide` e passa a `onBoard` la board restituita;
  * se la validazione fallisce (es. id nel frattempo occupato) mostra l'errore.
@@ -37,8 +39,11 @@ export interface ProposalCardProps {
   onOpenAll?: () => void;
 }
 
+/** Scarta, accetta, o accetta in stand-by. */
+type Decision = "discard" | "accept" | "standby";
+
 export default function ProposalCard({ workspaceId, proposal, board, agents, onBoard, onOpenAll }: ProposalCardProps) {
-  const [pending, setPending] = useState<"accept" | "discard" | null>(null);
+  const [pending, setPending] = useState<Decision | null>(null);
   const [error, setError] = useState<string | null>(null);
   const specs = proposal.tasks;
   const heading = useMemo(() => proposalHeading(proposal, board.tasks), [proposal, board.tasks]);
@@ -53,12 +58,13 @@ export default function ProposalCard({ workspaceId, proposal, board, agents, onB
   }
   const chosen = useMemo(() => selectedTaskIds(specs, selected), [specs, selected]);
 
-  const decide = async (accept: boolean) => {
+  const decide = async (decision: Decision) => {
+    const accept = decision !== "discard";
     setError(null);
-    setPending(accept ? "accept" : "discard");
+    setPending(decision);
     try {
       const taskIds = accept ? decisionTaskIds(specs, selected) : undefined;
-      onBoard(await api.proposalDecide(workspaceId, proposal.id, accept, taskIds));
+      onBoard(await api.proposalDecide(workspaceId, proposal.id, accept, taskIds, decision === "standby"));
     } catch (e) {
       setError(String(e));
       setPending(null);
@@ -121,7 +127,7 @@ export default function ProposalCard({ workspaceId, proposal, board, agents, onB
         <button
           type="button"
           disabled={pending !== null}
-          onClick={() => void decide(false)}
+          onClick={() => void decide("discard")}
           className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md border border-border-strong text-xs text-text-secondary transition-colors hover:bg-surface-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
         >
           {pending === "discard" && (
@@ -132,7 +138,7 @@ export default function ProposalCard({ workspaceId, proposal, board, agents, onB
         <button
           type="button"
           disabled={pending !== null || chosen.length === 0}
-          onClick={() => void decide(true)}
+          onClick={() => void decide("accept")}
           className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md bg-primary text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
         >
           {pending === "accept" && (
@@ -141,6 +147,20 @@ export default function ProposalCard({ workspaceId, proposal, board, agents, onB
           {acceptLabel(chosen.length, specs.length)}
         </button>
       </div>
+      <button
+        type="button"
+        disabled={pending !== null || chosen.length === 0}
+        title="I task entrano da fare ma non partono finché non li rilasci"
+        onClick={() => void decide("standby")}
+        className="flex h-7 items-center justify-center gap-1.5 rounded-md border border-dashed border-border-strong text-xs text-text-secondary transition-colors hover:bg-surface-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+      >
+        {pending === "standby" ? (
+          <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        ) : (
+          <Pause className="h-3 w-3" aria-hidden="true" />
+        )}
+        {acceptStandbyLabel(chosen.length, specs.length)}
+      </button>
     </article>
   );
 }

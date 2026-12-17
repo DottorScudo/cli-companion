@@ -18,8 +18,8 @@ pub const SUMMARY_MAX: usize = 50_000;
 /// Lunghezza massima delle note scritte dall'app sul task (in caratteri).
 pub const NOTE_MAX: usize = 2000;
 
-/// Tetto ai task non conclusi (`queued` e `running`) di una board: `done` e
-/// `failed` restano come storico e non contano.
+/// Tetto ai task non conclusi (`queued`, `standby` e `running`) di una board:
+/// `done` e `failed` restano come storico e non contano.
 pub const MAX_TASKS_PER_BOARD: usize = 200;
 pub const MAX_PENDING_PROPOSALS: usize = 20;
 pub const MIN_PARALLEL_LIMIT: u8 = 1;
@@ -37,17 +37,22 @@ pub const STOPPED_NOTE: &str = "stopped by the user";
 pub enum TaskStatus {
     #[default]
     Queued,
+    /// Pronto ma trattenuto dall'utente: lo scheduler non lo avvia finche' non
+    /// viene rilasciato (torna `queued` in fondo alla coda).
+    Standby,
     Running,
     Done,
     Failed,
 }
 
 impl TaskStatus {
-    pub const ALL: [TaskStatus; 4] = [TaskStatus::Queued, TaskStatus::Running, TaskStatus::Done, TaskStatus::Failed];
+    pub const ALL: [TaskStatus; 5] =
+        [TaskStatus::Queued, TaskStatus::Standby, TaskStatus::Running, TaskStatus::Done, TaskStatus::Failed];
 
     pub fn as_str(self) -> &'static str {
         match self {
             TaskStatus::Queued => "queued",
+            TaskStatus::Standby => "standby",
             TaskStatus::Running => "running",
             TaskStatus::Done => "done",
             TaskStatus::Failed => "failed",
@@ -56,6 +61,12 @@ impl TaskStatus {
 
     pub fn parse(s: &str) -> Option<TaskStatus> {
         TaskStatus::ALL.into_iter().find(|t| t.as_str() == s)
+    }
+
+    /// Il task aspetta di partire: in coda o in stand-by. Chi dipende da lui
+    /// aspetta, e lui aspetta le sue dipendenze.
+    pub fn is_waiting(self) -> bool {
+        matches!(self, TaskStatus::Queued | TaskStatus::Standby)
     }
 }
 

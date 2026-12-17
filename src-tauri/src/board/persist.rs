@@ -12,9 +12,18 @@ use serde_json::Value;
 /// Passi di migrazione della board: la versione corrente e' il loro numero.
 /// Il passo 0 -> 1 porta alla busta il file storico (v0, anche della v0.11); il
 /// passo 1 -> 2 sposta nelle proposte di impostazioni i campi dei worker che
-/// ora sono per agente; il passo 2 -> 3 aggiunge i goal e il 3 -> 4 li toglie di nuovo.
-static BOARD_MIGRATIONS: [Migration; 4] =
-    [legacy::v0_to_v1, legacy_settings::v1_to_v2, legacy_goals::v2_to_v3, legacy_goals::v3_to_v4];
+/// ora sono per agente; il passo 2 -> 3 aggiunge i goal e il 3 -> 4 li toglie di
+/// nuovo; il 4 -> 5 introduce lo stato `standby`.
+static BOARD_MIGRATIONS: [Migration; 5] =
+    [legacy::v0_to_v1, legacy_settings::v1_to_v2, legacy_goals::v2_to_v3, legacy_goals::v3_to_v4, v4_to_v5];
+
+/// Passo 4 -> 5: arriva lo stato `standby`. Un file v4 non ne ha, quindi passa
+/// invariato: il passo serve ad alzare la versione, cosi' un'app piu' vecchia
+/// riconosce il file come "piu' recente" e lo mette da parte invece di fallire
+/// sullo stato che non conosce.
+fn v4_to_v5(board: Value) -> Result<Value, String> {
+    Ok(board)
+}
 
 /// Versione di una riga dell'archivio dei task conclusi.
 const ARCHIVE_VERSION: u32 = 1;

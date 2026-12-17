@@ -1,12 +1,13 @@
 //! Correzioni proposte da un revisore: i task entrano subito in coda (senza
-//! proposta pendente), davanti al primo task `queued`, e i task in coda che
-//! aspettano il lavoro revisionato (o che il revisore indica) passano ad
-//! aspettare le correzioni. Logica pura: la validazione dei task e' quella di
+//! proposta pendente), davanti al primo task `queued`, e i task in coda o in
+//! stand-by che aspettano il lavoro revisionato (o che il revisore indica)
+//! passano ad aspettare le correzioni. Logica pura: la validazione dei task e' quella di
 //! `check_specs`, il grafo si ricontrolla prima di toccare la board.
 //!
 //! Un task gia' `running` non si puo' bloccare: ha il suo worker, e le
 //! dipendenze si leggono solo all'avvio. Per questo si riscrivono solo i
-//! `queued`; `running`, `done` e `failed` restano come sono.
+//! `queued` e gli `standby` (che al rilascio partono come un `queued`);
+//! `running`, `done` e `failed` restano come sono.
 
 use super::agent::SpecContext;
 use super::spec::parse_proposal_allowing;
@@ -15,7 +16,7 @@ use crate::validate::clip_chars;
 use serde_json::Value;
 use std::collections::HashSet;
 
-/// Campo di `propose_tasks` del revisore: task in coda da far aspettare.
+/// Campo di `propose_tasks` del revisore: task in coda (o in stand-by) da far aspettare.
 const BLOCKS_KEY: &str = "blocks";
 
 /// Esito di `Board::queue_review_fixes`.
@@ -62,7 +63,7 @@ fn gate_of(specs: &[TaskSpec]) -> Vec<String> {
 }
 
 impl Board {
-    /// Controlla `blocks`: task esistenti, `queued`, fuori dalla proposta e diversi dalla revisione.
+    /// Controlla `blocks`: task esistenti, `queued` o `standby`, fuori dalla proposta e diversi dalla revisione.
     fn check_blocks(&self, review_id: &str, specs: &[TaskSpec], blocks: &[String]) -> Result<(), String> {
         for id in blocks {
             if id == review_id {
@@ -72,9 +73,9 @@ impl Board {
                 return Err(format!("blocks cannot contain a task of this proposal ('{id}')"));
             }
             let t = self.task(id).ok_or_else(|| format!("blocks: unknown task '{id}'"))?;
-            if t.status() != TaskStatus::Queued {
+            if !t.status().is_waiting() {
                 return Err(format!(
-                    "blocks: task '{id}' is {}, only queued tasks can be made to wait",
+                    "blocks: task '{id}' is {}, only queued or standby tasks can be made to wait",
                     t.status().as_str()
                 ));
             }
@@ -82,15 +83,15 @@ impl Board {
         Ok(())
     }
 
-    /// Id dei task `queued` che dipendono, anche indirettamente, dalla revisione
-    /// `review_id` o dai task che revisiona.
-    fn queued_dependents_of_review(&self, review_id: &str) -> HashSet<String> {
+    /// Id dei task `queued` o `standby` che dipendono, anche indirettamente,
+    /// dalla revisione `review_id` o dai task che revisiona.
+    fn waiting_dependents_of_review(&self, review_id: &str) -> HashSet<String> {
         let waiters = self.waiters();
         let reviewed = self.task(review_id).map(|r| r.depends_on.as_slice()).unwrap_or_default();
         std::iter::once(review_id)
             .chain(reviewed.iter().map(String::as_str))
             .flat_map(|id| waiters.dependents_of(id))
-            .filter(|t| t.status() == TaskStatus::Queued)
+            .filter(|t| t.status().is_waiting())
             .map(|t| t.id.clone())
             .collect()
     }
@@ -98,7 +99,7 @@ impl Board {
     /// Mette in coda le correzioni del revisore di `review_id`, tutto o niente.
     ///
     /// I task entrano prima del primo `queued` della board (in fondo se non ce
-    /// ne sono). Poi ogni `queued` fuori dalla proposta che dipende dalla
+    /// ne sono). Poi ogni `queued` o `standby` fuori dalla proposta che dipende dalla
     /// revisione o dai task revisionati, o che e' in `blocks`, riceve in
     /// `depends_on` i task "cancello" (le nuove revisioni, o tutta la proposta
     /// se non ne contiene): parte solo a correzioni e verifica finite.
@@ -116,7 +117,7 @@ impl Board {
         self.check_blocks(review_id, &specs, blocks)?;
         let resolved = self.check_specs(&specs, &self.pending_ids(None), ctx)?;
         let gate = gate_of(&resolved);
-        let mut targets = self.queued_dependents_of_review(review_id);
+        let mut targets = self.waiting_dependents_of_review(review_id);
         targets.extend(blocks.iter().cloned());
         let at = self.tasks.iter().position(|t| t.status() == TaskStatus::Queued).unwrap_or(self.tasks.len());
 

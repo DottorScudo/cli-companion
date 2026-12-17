@@ -63,6 +63,7 @@ impl TaskRecord {
     fn state(&mut self) -> TaskState {
         match self.status {
             TaskStatus::Queued => TaskState::Queued { previous_attempt: self.previous_attempt.take() },
+            TaskStatus::Standby => TaskState::Standby { previous_attempt: self.previous_attempt.take() },
             TaskStatus::Running => {
                 let started_at = self.started_at.unwrap_or(self.updated_at);
                 let phase = match self.session.take() {

@@ -45,8 +45,13 @@ const item = (id, kind, state, extra = {}) => ({
 describe("goalProgress", () => {
   it("conta i completamenti registrati e i task collegati ancora da fare", () => {
     const g = goal("g1", undefined, ["t1", "t2"]);
-    const tasks = [task("t3", "g1", "queued"), task("t4", "g1", "running"), task("t9", "altro", "queued")];
-    assert.deepEqual(goalProgress(g, tasks), { done: 2, total: 4 });
+    const tasks = [
+      task("t3", "g1", "queued"),
+      task("t4", "g1", "running"),
+      task("t5", "g1", "standby"),
+      task("t9", "altro", "queued"),
+    ];
+    assert.deepEqual(goalProgress(g, tasks), { done: 2, total: 5 });
   });
 
   it("un task gia' registrato non conta due volte, anche se e' ancora sulla board", () => {

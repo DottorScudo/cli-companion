@@ -3,9 +3,9 @@ import { focusTerminal, goInbox, openWorkspace } from "../../app/actions/view";
 import { useInboxCounts } from "../../hooks/useInbox";
 import { useAllSessions } from "../../hooks/useSessions";
 import { useStore } from "../../hooks/useStore";
-import { displayStatus, queuedTasks, runningTasks } from "../../lib/board";
+import { displayStatus, queuedTasks, runningTasks, standbyTasks } from "../../lib/board";
 import type { BoardView } from "../../lib/board";
-import { homeLead, overviewStats, waitingText } from "../../lib/overview";
+import { homeLead, nextText, overviewStats, waitingText } from "../../lib/overview";
 import type { StatusTone } from "../../lib/status";
 import { runningElapsed } from "../../lib/taskPanel";
 import type { Workspace } from "../../lib/tauri";
@@ -34,6 +34,7 @@ function WorkspaceCard({
 }) {
   const running = board ? runningTasks(board) : [];
   const queued = board ? queuedTasks(board) : [];
+  const held = board ? standbyTasks(board).length : 0;
   const tone: StatusTone = waiting > 0 ? "wait" : running.length > 0 || busySessions ? "run" : "idle";
   return (
     <button
@@ -69,11 +70,7 @@ function WorkspaceCard({
           <span className="text-faint">{board?.paused ? "Coda in pausa" : "Nessun worker al lavoro"}</span>
         )}
       </span>
-      <span className="truncate border-t pt-2 text-xs text-faint">
-        {queued.length > 0
-          ? `Poi: #${queued[0].id} ${queued[0].title}${queued.length > 1 ? ` · altri ${queued.length - 1}` : ""}`
-          : "Niente in coda"}
-      </span>
+      <span className="truncate border-t pt-2 text-xs text-faint">{nextText(queued, held)}</span>
     </button>
   );
 }

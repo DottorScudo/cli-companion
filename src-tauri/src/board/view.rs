@@ -24,10 +24,11 @@ const COMPACT_SUMMARY_MAX: usize = 300;
 pub struct TaskView {
     #[serde(flatten)]
     pub task: Task,
-    /// Dipendenze non `done` (solo per `queued`).
+    /// Dipendenze non `done` (solo per `queued` e `standby`): tra queste anche
+    /// quelle in stand-by, che non partono finche' l'utente non le rilascia.
     pub waiting_on: Vec<String>,
     /// I task `failed` da cui il task dipende, direttamente o no (solo per
-    /// `queued`): non partira' finche' non si risolvono.
+    /// `queued` e `standby`): non partira' finche' non si risolvono.
     pub blocked_by: Vec<String>,
     /// Il worker aspetta l'utente (`needs_input` o `idle`).
     pub attention: bool,
@@ -197,7 +198,7 @@ impl TaskView {
 impl Board {
     fn view_of(&self, t: &Task, waiters: &Waiters, blockers: &Blockers, gate: &AgentGate) -> TaskView {
         let status = t.status();
-        let waiting_on = if status == TaskStatus::Queued {
+        let waiting_on = if status.is_waiting() {
             t.depends_on
                 .iter()
                 .filter(|d| !self.task(d).is_some_and(|x| x.status() == TaskStatus::Done))
