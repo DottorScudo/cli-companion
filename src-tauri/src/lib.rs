@@ -191,6 +191,7 @@ pub fn run() {
             automation::task_update,
             automation::task_action,
             automation::task_move,
+            automation::queue_move,
             automation::proposal_decide,
             automation::settings_proposal_decide,
             automation::workspace_detect_repos,

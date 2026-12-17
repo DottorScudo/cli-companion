@@ -287,9 +287,13 @@ ChatSession::send  ◀──── ChatHub ◀──── chat_send / chat_inte
    coda come `queued`. Ogni specifica proposta nomina un Bot (`bot`, obbligatorio in `propose_tasks`): all'accettazione
    `Board::check_specs` lo risolve e copia agente, modello, effort e skill nel task (snapshot; cambiare il Bot dopo non
    tocca i task in coda). I task senza `bot` si comportano come prima.
-3. **Scheduler.** Dopo ogni modifica (e a ogni giro del timer) `board::schedule` (pura) sceglie i task avviabili:
-   coda non in pausa, fascia aperta, dipendenze `done`, agente del task pronto (`AgentGate`), slot libero. Ogni scelto
-   passa a `running` e il registro emette `Effect::StartTask`.
+3. **Scheduler.** Dopo ogni modifica (e a ogni giro del timer) il registro dà il rango in fondo alla coda globale ai
+   task in attesa che non l'hanno (`Registry::rank_dirty`), poi sceglie i task avviabili. Con la coda **per progetto**
+   (predefinita) `board::schedule` (pura) su ogni board cambiata: coda non in pausa, fascia aperta, dipendenze `done`,
+   agente del task pronto (`AgentGate`), slot libero. Con la coda **globale** (`Schedule::queue_mode`) una passata unica
+   su tutte le board appena una cambia (`Registry::flush_global`): `board::schedule_global` (pura) prende i candidati di
+   tutte le board per rango, con le stesse regole per board (`scheduler::Lane`) e un limite globale di task in corso
+   (BOARD.MD, "Coda globale"). Ogni scelto passa a `running` e il registro emette `Effect::StartTask`.
 4. **Avvio.** Fuori dal lock (`automation/worktrees/start.rs`, thread dell'host): base del branch, `git fetch`, worktree
    `task/<id>` in `<repo>/.worktrees/<id>` (solo con consegna a worktree), file da copiare e comandi `setup` del
    repository, poi `emit_spawn` (`automation-spawn`) con il comando di avvio costruito dal contratto
@@ -888,7 +892,8 @@ Il contratto con il frontend e con i tool MCP è [BOARD.MD](BOARD.MD). File:
 | `lifecycle.rs`, `lifecycle/` | **l'unico posto che scrive lo stato del task**: `TaskEvent` applicato con `Task::apply`; `actions.rs` ha la tabella `permits(stato, operazione)` e `TaskAction`; `ops.rs` i metodi di `Board` (ferma, riprova, segna come fatto, archiviazione del workspace) |
 | `queue.rs`, `cascade.rs` | specifiche, proposte (accetta/scarta), modifica, riordino, eliminazione anche a cascata (indice delle dipendenze inverse) |
 | `spec.rs` | `TaskSpec`/`TaskPatch`, id (anche generati dal titolo), repository, grafo delle dipendenze, parsing di proposte e limiti |
-| `scheduler.rs`, `scheduler/tests.rs` | `schedule(board, ctx)`: quali task avviare adesso (funzione pura) |
+| `scheduler.rs`, `scheduler/tests.rs` | `schedule(board, ctx)`: quali task avviare adesso (funzione pura); `Lane`: le regole di una board (posti, repository occupati, agenti non pronti), usate anche dalla coda globale |
+| `rank.rs`, `global_queue.rs` | coda globale: ordine dei task in attesa di tutte le board per `rank`, piani dei ranghi (`rank_unranked`, `place`, rinumerazione) e `schedule_global` (funzioni pure; li applica `automation`) |
 | `agent.rs`, `agent_gate.rs` | `resolve_spec_agent` (l'agente e il modello di una specifica, via `registry::resolve_agent`) e `AgentGate`/`AgentUnavailableView` (i task in coda con l'agente non pronto, che lo scheduler salta e la vista spiega) |
 | `view.rs` | `BoardView` / `TaskView` per il frontend (`waiting_on`, `attention`, `allowed_actions`, `can_edit`, `can_reorder`, `cascade`, `limits`) e righe compatte di `list_tasks` |
 | `worker.rs` | `WorkerStatus`/`WorkerActivity`/`WorkerEnd` e la tabella di transizione pura applicata agli hook e ai segnali di consegna |
@@ -900,14 +905,16 @@ Il contratto con il frontend e con i tool MCP è [BOARD.MD](BOARD.MD). File:
 | `persist.rs`, `legacy.rs`, `legacy_settings.rs`, `legacy_goals.rs` (passi 2→3 e 3→4), `recovery.rs`, `archive.rs` | formato su disco (busta, migrazioni, righe degli archivi), migrazioni dei file (v0.11, impostazioni per agente), recupero dopo un riavvio, selezione dei task da archiviare |
 
 - **Scheduler.** `schedule` non fa nulla con la coda in pausa o con il gate chiuso (workspace archiviato, oppure con
-  fasce attive e fuori fascia); sceglie i `queued` con tutte le dipendenze `done`, nell'ordine dell'array (mai uno `standby`, che aspetta il rilascio dell'utente). In modalità
+  fasce attive e fuori fascia); sceglie i `queued` con tutte le dipendenze `done`, nell'ordine dell'array (mai uno `standby`, che aspetta il rilascio dell'utente); con la coda globale l'ordine è il `rank` dei task di tutte le board (`schedule_global`). In modalità
   parallela (`pr`/`local_merge` con `parallel`) fino a `max_parallel` running, altrimenti uno per repository, comunque
   entro `max_parallel` (un task `plan`, nel suo worktree, non occupa il repository). Salta anche i task il cui agente è nel `AgentGate` del contesto (non pronto nel target del
   workspace): restano `queued` e non occupano slot (vedi “Integrazioni: stato, risolutore e prontezza”).
 - **Azioni.** `permits` è la sola tabella di cosa si può fare a un task per stato; la usano le guardie delle operazioni,
   i messaggi di errore e `allowed_actions` della vista (BOARD.MD, "Azioni consentite").
 - **Persistenza.** `<app_data>/boards/<workspace_id>.json` su `store/` (`board_store`, una `JsonFile` per workspace;
-  `BOARD_MIGRATIONS`, oggi quattro passi: `v0_to_v1`, `v1_to_v2`, `v2_to_v3`, `v3_to_v4` che toglie goal, task `deliver` e relativi campi). Al caricamento
+  `BOARD_MIGRATIONS`, oggi sei passi: `v0_to_v1`, `v1_to_v2`, `v2_to_v3`, `v3_to_v4` che toglie goal, task `deliver` e relativi campi,
+  `v4_to_v5` (stato `standby`) e `v5_to_v6` (rango della coda globale, assegnato dopo il caricamento di tutte le board
+  nell'ordine della sidebar: `Registry::rank_unranked`). Al caricamento
   `Board::from_json` migra, applica `sanitize` (limiti di `max_parallel`, un agente per ogni task)
   e `recover_after_restart` (i `running` diventano `failed`). Archivio dei conclusi: `MAX_FINISHED_KEPT` = 200, i più
   vecchi vanno in `boards/archive/<workspace_id>.jsonl`. Il tutto è descritto in BOARD.MD ("File su disco" e "Archivio dei task
@@ -936,6 +943,9 @@ dati, consegna, scheduler, tool, UI): [BOARD.MD](BOARD.MD). Struttura a strati, 
 - `host.rs`: trait `Host` (eventi Tauri, git, file, timer, workspace) e `TauriHost`; i test usano
   un host finto con i timer in linea.
 - `boards.rs`: parte del `Registry` che tiene le board (proposte, modifiche dei task, scheduler).
+  `boards/ranks.rs`: il rango nella coda globale (il registro è l'unico che vede tutte le board: applica i piani puri
+  di `board::rank` e segna da salvare le board cambiate). `boards/global.rs`: la passata dello scheduler con la coda
+  globale.
   `boards/lifecycle.rs`: avvio dei task, guardiano degli avvii, archiviazione del workspace e pulizia
   nel `Registry`. `boards/commands.rs`: logica dei comandi Tauri della UI. `boards/session.rs`: tool
   MCP delle sessioni (Intake, revisore e pianificatore). `boards/task_actions.rs`: azioni dell'utente su un task
@@ -1058,7 +1068,7 @@ istruzioni, ambiente e passi di consegna in `board/texts.rs`, `board/prompts/wor
 
 ```text
 Intake: propose_tasks --RPC--> board.proposals --board-update--> UI: Accetta --> coda (queued; Accetta in stand-by --> standby)
-scheduler (dopo ogni modifica) --> running --> thread: base, worktree, setup --> emit automation-spawn
+scheduler (dopo ogni modifica; per progetto o coda globale) --> running --> thread: base, worktree, setup --> emit automation-spawn
 W: claude "<bootstrap>" --> get_task --> lavora, consegna (commit/push/PR/merge) --> complete_task
                                                           dopo 1,5 s: automation-close; chiuso il tab: pulizia
 ```
@@ -1072,21 +1082,23 @@ si perde (crash, chiusura dell'app) la rifa il riallineamento delle worktree (BO
 Eventi Tauri verso il frontend: `automation-spawn`, `automation-close`, `automation-update`,
 `board-update`, `task-notify`, `schedule-state`. Comandi: `automation_tab_closed`,
 `automation_sessions`, `board_get`, `board_set`, `task_create`, `task_update`, `task_action`,
-`task_move`, `proposal_decide`, `settings_proposal_decide`, `workspace_detect_repos`, `e2e_run_repo`,
+`task_move`, `queue_move`, `proposal_decide`, `settings_proposal_decide`, `workspace_detect_repos`, `e2e_run_repo`,
 `e2e_last_result`, `e2e_open_report`, `schedule_get`, `schedule_set`, `frontend_ready`. Comando di avvio del worker:
 `agents::automation_command`; permessi = `Workspace.worker_permission`, modello = `task.model`
 poi `worker_agents[<agente del task>].model`, poi il predefinito dell'agente.
 
 ### Fasce orarie e standby (`schedule.rs`, `automation/auto.rs`)
 
-`<app_data>/schedule.json` (`{enabled, windows:[{start,end}], keep_awake}`, ora locale `HH:MM`,
+`<app_data>/schedule.json` (`{enabled, windows:[{start,end}], keep_awake, queue_mode, global_max_parallel}`, ora locale `HH:MM`,
 finestra `[start, end)` che puo' attraversare la mezzanotte, max 12). Logica pura testata
 (`window_open`, `next_change`). Sono solo un **gate dello scheduler**: con schedule abilitato,
 un workspace con `use_schedule` non avvia task fuori fascia (quelli in corso finiscono);
 `BoardView.schedule_blocked` lo espone. Un thread dell'app fa un giro ogni 30 s (guardiano degli
 avvii, `schedule-state` se cambia, le board il cui gate e' cambiato ripartono). `keep_awake`: con
 il flag attivo l'app impedisce lo standby (Windows `SetThreadExecutionState`, thread dedicato)
-finche' c'e' un task `running` in un workspace non archiviato. Comandi: `schedule_get`,
+finche' c'e' un task `running` in un workspace non archiviato. Nello stesso file la modalità della coda
+(`queue_mode`: `per_project` o `global`) e il limite globale dei task in corso (`global_max_parallel`, 1..=16, default 1):
+`schedule_set` li valida e rifà subito il giro di tutte le board, senza fermare i task in corso. Comandi: `schedule_get`,
 `schedule_set`.
 
 ### `mcp.rs`, `mcp/` — server MCP stdio (`cli-companion --mcp`)
@@ -1463,7 +1475,7 @@ src/
   (definite in `lib/settingsPages.ts`, testato da `tests/settings-pages.test.mjs`). Pagina e workspace richiesti stanno
   in `uiStore.settings` (`openSettings(tab, workspaceId)`). App: Generale (avvio predefinito, notifiche con prova, limiti
   di utilizzo), Agenti (`settings/IntegrationsPage.tsx`: un riquadro per agente con attivo, predefinito e, per ambiente,
-  Installa/Aggiorna; sotto "Avanzate" Headroom), Ruoli (`settings/bots/`), Orari, Workspace (anche gli archiviati),
+  Installa/Aggiorna; sotto "Avanzate" Headroom), Ruoli (`settings/bots/`), Orari (con la modalità della coda e il limite globale), Workspace (anche gli archiviati),
   Aggiornamenti. Workspace: Generale (nome, cartella, shell, archivia, rimuovi), Sessioni, Automazione, Consegna (con il
   Piano), Repository. Salvataggio unico: ogni modifica si salva da sola (interruttori e scelte al cambio, campi di testo
   all'uscita dal campo con `settings/SaveFields.tsx`) e passa da `trackSave` (`app/actions/settingsSave.ts`, stato in

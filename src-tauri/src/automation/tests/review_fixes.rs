@@ -44,6 +44,15 @@ fn the_reviewer_fixes_are_queued_at_once_at_the_head() {
 }
 
 #[test]
+fn the_reviewer_fixes_take_a_rank_right_before_the_first_queued_task() {
+    let (st, h, r) = started();
+    call(&st, &h, &r, "propose_tasks", fixes_params()).unwrap();
+    let rank = |id: &str| task(&st, &h, id)["rank"].as_i64().unwrap_or_else(|| panic!("{id} senza rango"));
+    // Nella coda globale come nella board: fix e rev2 davanti a b, il primo in coda.
+    assert!(rank("fix") < rank("rev2") && rank("rev2") < rank("b") && rank("b") < rank("c"));
+}
+
+#[test]
 fn the_reviewer_blocks_make_unrelated_tasks_wait() {
     let (st, h, r) = started();
     let mut params = fixes_params();

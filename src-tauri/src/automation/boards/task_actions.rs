@@ -1,5 +1,7 @@
 //! Azioni dell'utente su un task del `Registry` (pannello Task, Tasks
 //! Manager): riprova, stand-by, rilascio, segna come fatto, riordino e stop.
+//! Il riordino tocca anche il rango nella coda globale (`ranks`); riprova e
+//! rilascio tolgono il rango e il task va in fondo (`rank_dirty`).
 //! Le regole di stato stanno in `crate::board`; qui solo gli effetti che
 //! toccano il registro (progetto, tab del worker).
 
@@ -30,12 +32,20 @@ impl Registry {
         Ok(())
     }
 
+    /// Riordino nella board: prima di `before` (della stessa board) o in fondo,
+    /// e allo stesso modo nella coda globale.
     pub fn move_task(&mut self, ws: &str, id: &str, before: Option<&str>, now: i64) -> Result<(), String> {
-        self.edit(ws, |b| b.move_task(id, before, now))
+        self.edit(ws, |b| b.move_task(id, before, now))?;
+        let before = before.map(|b| board::TaskRef::new(ws, b));
+        self.rank_before(ws, &[id.to_string()], before.as_ref());
+        Ok(())
     }
 
+    /// "In cima": in testa alla coda della board e della coda globale.
     pub fn task_to_top(&mut self, ws: &str, id: &str, now: i64) -> Result<(), String> {
-        self.edit(ws, |b| b.task_to_top(id, now))
+        self.edit(ws, |b| b.task_to_top(id, now))?;
+        self.rank_to_top(ws, id);
+        Ok(())
     }
 
     /// "Ferma": il task `running` fallisce e il tab del worker si chiude.
