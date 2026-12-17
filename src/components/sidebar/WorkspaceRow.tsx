@@ -22,7 +22,7 @@ const HOVER_ACTION = "opacity-0 group-hover/line:opacity-100 focus-visible:opaci
 /**
  * Un workspace nell'albero della sidebar: freccia per aprirlo o chiuderlo (anche più d'uno insieme), nome
  * (apre il workspace), contatore ambra di ciò che aspetta l'utente, cartella e menu ⋯ al passaggio del mouse;
- * aperto, le sue sessioni (senza i worker). Legge dagli archivi solo ciò che gli serve.
+ * aperto, le sue sessioni (prima le tue, poi i worker). Legge dagli archivi solo ciò che gli serve.
  */
 function WorkspaceRow({ ws, now }: { ws: Workspace; now: number }) {
   const view = useRowView(ws.id);

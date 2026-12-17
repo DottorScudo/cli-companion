@@ -56,12 +56,21 @@ struct Prepared {
     owner: u32,
 }
 
+/// Perche' la chat di un tab non e' disponibile pur avendo chiesto il lancio:
+/// il core ha scartato la preparazione dell'agente per la sessione `owner`.
+struct Refusal {
+    reason: String,
+    owner: u32,
+}
+
 #[derive(Default)]
 pub struct LaunchBook {
     /// Tab che il frontend sta per aprire con il lancio di un agente (tab -> agente).
     staged: Mutex<Entries<String>>,
     /// Tab il cui terminale e' gia' stato preparato dall'agente.
     prepared: Mutex<Entries<Prepared>>,
+    /// Tab la cui preparazione il core ha scartato (tab -> motivo, che la chat riporta).
+    refused: Mutex<Entries<Refusal>>,
 }
 
 fn lock<V>(m: &Mutex<Entries<V>>) -> MutexGuard<'_, Entries<V>> {
@@ -71,6 +80,7 @@ fn lock<V>(m: &Mutex<Entries<V>>) -> MutexGuard<'_, Entries<V>> {
 impl LaunchBook {
     /// Il tab `tab_id` si aprira' con il lancio di `agent_id` (sostituisce la richiesta precedente).
     pub fn stage(&self, tab_id: &str, agent_id: &str) {
+        lock(&self.refused).remove(tab_id);
         lock(&self.staged).insert(tab_id, agent_id.to_string());
     }
 
@@ -82,12 +92,24 @@ impl LaunchBook {
     /// Il terminale del tab e' stato preparato da `agent_id` per la sessione `owner`
     /// (sostituisce la preparazione precedente: un tab riaperto riparte da capo).
     pub fn record_prepared(&self, tab_id: &str, agent_id: &str, owner: u32) {
+        lock(&self.refused).remove(tab_id);
         lock(&self.prepared).insert(tab_id, Prepared { agent_id: agent_id.to_string(), owner });
     }
 
     /// L'agente che ha preparato il terminale del tab.
     pub fn prepared_by(&self, tab_id: &str) -> Option<String> {
         lock(&self.prepared).map.get(tab_id).map(|prepared| prepared.agent_id.clone())
+    }
+
+    /// Il core ha scartato la preparazione del tab per la sessione `owner`: la chat del tab
+    /// non si apre e riporta `reason`, finche' il tab non e' riaperto o il terminale finisce.
+    pub fn refuse(&self, tab_id: &str, owner: u32, reason: String) {
+        lock(&self.refused).insert(tab_id, Refusal { reason, owner });
+    }
+
+    /// Il motivo per cui la preparazione del tab e' stata scartata, se lo e'.
+    pub fn refusal(&self, tab_id: &str) -> Option<String> {
+        lock(&self.refused).map.get(tab_id).map(|refusal| refusal.reason.clone())
     }
 
     /// Dimentica la richiesta di lancio del tab, se non e' ancora stata usata.
@@ -99,6 +121,7 @@ impl LaunchBook {
     #[cfg(test)]
     pub fn forget(&self, tab_id: &str) -> Option<String> {
         lock(&self.staged).remove(tab_id);
+        lock(&self.refused).remove(tab_id);
         lock(&self.prepared).remove(tab_id).map(|prepared| prepared.agent_id)
     }
 
@@ -106,6 +129,12 @@ impl LaunchBook {
     /// nel frattempo il tab e' stato riaperto (un'altra sessione, un'altra preparazione),
     /// non si tocca nulla e si restituisce `None`.
     pub fn forget_owned_by(&self, tab_id: &str, owner: u32) -> Option<String> {
+        {
+            let mut refused = lock(&self.refused);
+            if refused.map.get(tab_id).is_some_and(|current| current.owner == owner) {
+                refused.remove(tab_id);
+            }
+        }
         let mut prepared = lock(&self.prepared);
         if prepared.map.get(tab_id).is_none_or(|current| current.owner != owner) {
             return None;
@@ -116,6 +145,7 @@ impl LaunchBook {
     /// Dimentica tutto; restituisce i tab preparati con il loro agente.
     pub fn drain(&self) -> Vec<(String, String)> {
         lock(&self.staged).drain();
+        lock(&self.refused).drain();
         lock(&self.prepared).drain().into_iter().map(|(tab, prepared)| (tab, prepared.agent_id)).collect()
     }
 }

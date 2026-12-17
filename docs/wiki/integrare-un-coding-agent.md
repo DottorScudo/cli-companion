@@ -858,7 +858,7 @@ pub trait ChatBridge: Sync {
     /// Apre la sorgente di un tab; gli eventi vanno a `sink`. Puo' bloccare.
     fn open(&self, ctx: ChatContext, sink: ChatSink) -> Result<Box<dyn ChatSession>, String>;
     /// Il terminale sta per aprirsi: l'agente puo' avviare un processo di supporto (senza attenderlo) e chiedere
-    /// variabili per la shell. Di base niente.
+    /// variabili per la shell (nome valido per `is_valid_env_name`: niente `CLI_COMPANION_*`). Di base niente.
     fn prepare_launch(&self, ctx: &LaunchContext) -> Result<Vec<(String, String)>, String>;
     /// La riga di avvio che sta per essere scritta nella shell, riscritta per usare cio' che `prepare_launch` ha
     /// avviato. Puo' attendere; di base la riga torna com'e'.
@@ -965,7 +965,11 @@ terminale e riscrivere la riga di avvio con il suo indirizzo. Quattro passi, tut
 2. `pty_spawn` (`pty/mod.rs`) chiede all'agente di prepararsi (`prepare_launch`) con l'ambiente che avrà la shell
    (segreto di sessione compreso: il processo di supporto vede ciò che vede l'agente); le variabili che l'agente
    restituisce vanno nell'ambiente della shell, validate come quelle di `staged_env`. Un errore non ferma il
-   terminale: parte senza chat e `open` riporta il motivo;
+   terminale: parte senza chat e `open` riporta il motivo. Lo stesso se una variabile non è ammessa (nome
+   riservato come `CLI_COMPANION_*`, valore con caratteri di controllo): il core registra il solo nome con
+   `log::warn!`, ferma ciò che l'agente ha avviato e scarta la preparazione, così la riga resta quella originale e
+   la chat riporta il motivo. Un nome riservato nel codice dell'agente è quindi un errore da cogliere nei test:
+   ogni integrazione prova che i nomi delle sue variabili passano `is_valid_env_name`;
 3. prima di scrivere la riga nella shell, `TerminalView` la passa a `chat_launch_command(tab_id, command)`
    (`ChatBridge::launch_command`): la riga salvata nella sessione per il ripristino resta quella originale, perché
    l'indirizzo cambia a ogni avvio. Se l'agente non risponde o fallisce, si scrive la riga originale;
@@ -1834,7 +1838,7 @@ l'interruzione dalla chat ferma il turno nel TUI.
    `prepare_launch` non può aspettare): `codex app-server --listen ws://127.0.0.1:<porta> --ws-auth capability-token
    --ws-token-sha256 <digest> -c ...`, nella cartella del workspace e con l'ambiente del terminale
    (`CLI_COMPANION_SESSION`, `_TOKEN`, `_PORT`). Il token resta **nella memoria dell'app** e nella variabile
-   `CLI_COMPANION_CODEX_REMOTE_TOKEN` della shell del tab: sulla riga di comando del server c'è solo il **digest
+   `CODEX_CLI_COMPANION_TOKEN` della shell del tab: sulla riga di comando del server c'è solo il **digest
    SHA-256** (`--ws-token-sha256`, provato), da cui il token non si ricava; nessun file del token su disco. In WSL non si
    avvia nulla: il terminale parte con `--no-daemon` e la chat riporta «non ancora disponibile in WSL».
 2. *Riga di avvio* (`launch_command`, `command.rs`). Si attende il server (`GET /readyz`, fino a 40 s) e

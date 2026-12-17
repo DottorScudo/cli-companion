@@ -13,10 +13,13 @@
 //!
 //! Il core non sa cosa l'agente avvii ne' cosa riscriva. Chi non ha bisogno di
 //! nulla usa i comportamenti di base del contratto: nessuna variabile, riga invariata.
+//! Se l'agente chiede una variabile che la shell non puo' ricevere (nome riservato
+//! o non valido, valore non ammesso) il tab parte come senza chat: la preparazione
+//! si scarta, la riga resta quella originale e la chat riporta il motivo.
 
 use super::hub::ChatHub;
 use super::launch_book::LaunchBook;
-use crate::agents::{registry, ChatBridge, LaunchContext};
+use crate::agents::{is_valid_env_name, is_valid_env_value, registry, ChatBridge, LaunchContext};
 use tauri::{AppHandle, Manager};
 
 /// Il contratto chat dell'agente, se l'agente e' noto e lo dichiara.
@@ -53,9 +56,21 @@ pub fn prepare_launch(
     prepared_env(&hub.launches, bridge, &agent_id, owner, &context())
 }
 
+/// Nomi delle variabili che la shell non puo' ricevere (nome o valore non ammessi).
+/// Solo i nomi: i valori possono essere segreti.
+fn rejected_names(vars: &[(String, String)]) -> Vec<&str> {
+    vars.iter()
+        .filter(|(name, value)| !(is_valid_env_name(name) && is_valid_env_value(value)))
+        .map(|(name, _)| name.as_str())
+        .collect()
+}
+
 /// Chiede all'agente di prepararsi. Il tab si ricorda anche se la preparazione
 /// fallisce: l'agente puo' aver avviato qualcosa e a fine tab va fermato. Un
-/// errore non ferma il terminale: parte senza chat.
+/// errore non ferma il terminale: parte senza chat. Lo stesso se l'agente chiede
+/// una variabile non ammessa: senza di essa la riga riscritta fallirebbe, quindi
+/// si ferma cio' che l'agente ha avviato, si dimentica il tab (la riga resta
+/// quella originale), si registra il nome della variabile e la chat riporta il motivo.
 fn prepared_env(
     book: &LaunchBook,
     bridge: &dyn ChatBridge,
@@ -64,15 +79,32 @@ fn prepared_env(
     ctx: &LaunchContext,
 ) -> Vec<(String, String)> {
     book.record_prepared(&ctx.tab_id, agent_id, owner);
-    bridge.prepare_launch(ctx).unwrap_or_else(|e| {
+    let vars = bridge.prepare_launch(ctx).unwrap_or_else(|e| {
         log::warn!("chat: preparazione del lancio del tab {} non riuscita: {e}", ctx.tab_id);
         Vec::new()
-    })
+    });
+    let rejected = rejected_names(&vars);
+    if rejected.is_empty() {
+        return vars;
+    }
+    log::warn!(
+        "chat: {agent_id} ha chiesto per il tab {} variabili non ammesse {rejected:?}: il tab parte senza chat",
+        ctx.tab_id
+    );
+    let reason = format!(
+        "La chat non e' disponibile: il terminale non puo' ricevere le variabili che l'agente ha chiesto ({})",
+        rejected.join(", ")
+    );
+    bridge.release_launch(&ctx.tab_id);
+    book.forget_owned_by(&ctx.tab_id, owner);
+    book.refuse(&ctx.tab_id, owner, reason);
+    Vec::new()
 }
 
 /// La riga di avvio da scrivere nel terminale del tab: quella riscritta
-/// dall'agente che l'ha preparato, o `command` se nessuno l'ha preparato o se
-/// non riesce a riscriverla (il lancio non si blocca mai).
+/// dall'agente che l'ha preparato, o `command` se nessuno l'ha preparato (anche
+/// perche' il core ha scartato la preparazione, vedi `prepared_env`) o se non
+/// riesce a riscriverla (il lancio non si blocca mai).
 pub fn launch_command(app: &AppHandle, tab_id: &str, command: &str) -> String {
     let Some(agent_id) = app.state::<ChatHub>().launches.prepared_by(tab_id) else { return command.to_string() };
     match bridge_of(&agent_id) {
@@ -149,6 +181,62 @@ mod tests {
         let book = LaunchBook::default();
         assert_eq!(prepared_env(&book, &fake, "fake", 1, &ctx("tab-1")), Vec::<(String, String)>::new());
         assert_eq!(rewritten(&fake, "tab-1", "fake --go"), "fake --go");
+    }
+
+    #[test]
+    fn valid_variables_reach_the_shell_and_the_tab_stays_prepared() {
+        let fake = FakeIntegration::full("fake");
+        fake.chat.set_launch_env(&[("FAKE_SERVER_TOKEN", "secret")]);
+        let book = LaunchBook::default();
+        let env = prepared_env(&book, &fake, "fake", 1, &ctx("tab-1"));
+        assert_eq!(env, [("FAKE_SERVER_TOKEN".to_string(), "secret".to_string())]);
+        assert_eq!(book.prepared_by("tab-1").as_deref(), Some("fake"));
+        assert_eq!(book.refusal("tab-1"), None);
+        assert_eq!(fake.chat.launch_release_count(), 0);
+    }
+
+    #[test]
+    fn a_reserved_variable_makes_the_tab_start_without_chat() {
+        let fake = FakeIntegration::full("fake");
+        fake.chat.set_launch_env(&[("FAKE_PORT", "1"), ("CLI_COMPANION_FAKE_TOKEN", "secret-value")]);
+        let book = LaunchBook::default();
+        assert_eq!(prepared_env(&book, &fake, "fake", 1, &ctx("tab-1")), Vec::<(String, String)>::new());
+        // Il tab non e' piu' preparato: la riga di avvio resta quella originale.
+        assert_eq!(book.prepared_by("tab-1"), None);
+        // Cio' che l'agente ha avviato si ferma subito, una volta sola.
+        assert_eq!(fake.chat.launch_release_count(), 1);
+        // La chat riporta il motivo con il nome della variabile, mai il valore.
+        let reason = book.refusal("tab-1").expect("motivo");
+        assert!(reason.contains("CLI_COMPANION_FAKE_TOKEN") && !reason.contains("secret-value"), "{reason}");
+        assert!(!reason.contains("FAKE_PORT"), "{reason}");
+    }
+
+    #[test]
+    fn a_variable_with_an_invalid_value_is_rejected_too() {
+        let fake = FakeIntegration::full("fake");
+        fake.chat.set_launch_env(&[("FAKE_TOKEN", "a\nb")]);
+        let book = LaunchBook::default();
+        assert!(prepared_env(&book, &fake, "fake", 1, &ctx("tab-1")).is_empty());
+        assert_eq!(book.prepared_by("tab-1"), None);
+        assert!(book.refusal("tab-1").is_some_and(|reason| reason.contains("FAKE_TOKEN") && !reason.contains('\n')));
+    }
+
+    #[test]
+    fn the_refusal_ends_with_the_terminal_and_does_not_outlive_a_reopening() {
+        let fake = FakeIntegration::full("fake");
+        fake.chat.set_launch_env(&[("path", "x")]);
+        let book = LaunchBook::default();
+        prepared_env(&book, &fake, "fake", 1, &ctx("tab-1"));
+        // Il terminale di un'altra sessione che finisce non tocca il motivo.
+        assert_eq!(book.forget_owned_by("tab-1", 9), None);
+        assert!(book.refusal("tab-1").is_some());
+        assert_eq!(book.forget_owned_by("tab-1", 1), None);
+        assert_eq!(book.refusal("tab-1"), None);
+        // Riaperto con variabili valide: nessun motivo residuo.
+        fake.chat.set_launch_env(&[("FAKE_TOKEN", "x")]);
+        prepared_env(&book, &fake, "fake", 3, &ctx("tab-1"));
+        assert_eq!(book.refusal("tab-1"), None);
+        assert_eq!(book.prepared_by("tab-1").as_deref(), Some("fake"));
     }
 
     #[test]

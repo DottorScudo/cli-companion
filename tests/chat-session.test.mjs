@@ -108,4 +108,20 @@ describe("stato dell'intestazione", () => {
     assert.equal(sessionDot("busy", "running"), "run");
     assert.equal(sessionDotLabel("wait"), "Aspetta te");
   });
+
+  it("un worker che lavora e' al lavoro anche se il tab e' fermo (il prompt non passa dall'Invio)", () => {
+    for (const status of ["starting", "running", "background", "delivering"]) {
+      assert.equal(sessionDot("idle", status), "run", status);
+    }
+    assert.equal(sessionDotLabel(sessionDot("idle", "running")), "Al lavoro");
+  });
+
+  it("per un worker la richiesta di risposta vince sul lavoro; fermo o chiuso seguono il tab", () => {
+    assert.equal(sessionDot("attention", "running"), "wait");
+    assert.equal(sessionDot("idle", "needs_input"), "wait");
+    assert.equal(sessionDot("idle", "idle"), "idle");
+    assert.equal(sessionDot("done", "closed"), "ok");
+    assert.equal(sessionDot("idle", null), "idle");
+    assert.equal(sessionDot("idle", "sconosciuto"), "idle");
+  });
 });
