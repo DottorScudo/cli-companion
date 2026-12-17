@@ -111,6 +111,34 @@ pub async fn task_move(
     .await
 }
 
+/// Riordina un task `queued` nella coda globale: prima di `before_task_id` di
+/// `before_workspace_id` (un task in coda di qualunque workspace), o in fondo
+/// se mancano. Ritorna la board di `workspace_id`.
+#[tauri::command]
+pub async fn queue_move(
+    app: AppHandle,
+    workspace_id: String,
+    task_id: String,
+    before_workspace_id: Option<String>,
+    before_task_id: Option<String>,
+) -> Result<BoardView, String> {
+    let before = match (before_workspace_id, before_task_id) {
+        (Some(ws), Some(id)) => Some(crate::board::TaskRef { workspace_id: ws, task_id: id }),
+        (None, None) => None,
+        _ => return Err("before_workspace_id e before_task_id vanno passati insieme".to_string()),
+    };
+    crate::blocking(move || {
+        boards::queue_move(
+            &app.state::<AutomationState>(),
+            &TauriHost(app.clone()),
+            &workspace_id,
+            &task_id,
+            before.as_ref(),
+        )
+    })
+    .await
+}
+
 /// Accetta o scarta una proposta dell'Intake; `task_ids` (solo accettando)
 /// limita i task che entrano in coda e `standby` li fa entrare in stand-by.
 #[tauri::command]

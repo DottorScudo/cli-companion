@@ -64,7 +64,7 @@ vecchi si ignorano (niente `deny_unknown_fields`).
   "max_parallel": 3,      // 1..=16: worker in parallelo (vale solo in modalità parallela)
   "paused": false,        // coda in pausa: nessun nuovo avvio
   "updated_at": 0,
-  "tasks": [ /* Task, l'ordine dell'array È l'ordine della coda */ ],
+  "tasks": [ /* Task, l'ordine dell'array È l'ordine della coda del progetto; la coda globale segue `rank` */ ],
   "proposals": [ /* Proposal pendenti */ ]
 }
 ```
@@ -87,6 +87,7 @@ Task:
   "bot": "general",         // Bot che esegue il task (omesso nei task vecchi, che si comportano come prima); agent, model, effort e skill qui sotto sono lo snapshot preso all'accettazione
   "effort": null,           // sforzo del Bot, omesso se assente; all'avvio va in AutomationRequest.effort: un livello non supportato dall'agente è ignorato con una nota sul task
   "skill": null,            // SkillRef del Bot, omessa se assente; il worker la carica per prima (vedi get_task)
+  "rank": 2048,             // posto nella coda globale (più basso = prima), omesso se non ancora assegnato; vedi "Coda globale"
   "status": "queued",       // queued | standby | running | done | failed
   "fail_reason": null,      // solo se failed, omesso se assente: worker_failed | worker_exited | stopped | interrupted | start_failed (scritto dalla transizione che porta il task a failed; si azzera con "Riprova"; i task falliti prima che esistesse restano senza: motivo sconosciuto, la UI non mostra nulla)
   "worker_status": null,    // starting | running | background | needs_input | idle | awaiting_answer | delivering | ... (vedi "Fasi del worker")
@@ -355,11 +356,11 @@ Il file `<app_data>/boards/<workspace_id>.json` usa la busta comune a tutti i fi
 (modulo `store`):
 
 ```jsonc
-{ "schema_version": 5, "data": { /* la board, come in "Modello dati" */ } }
+{ "schema_version": 6, "data": { /* la board, come in "Modello dati" */ } }
 ```
 
 La versione corrente è il numero dei passi di migrazione (`BOARD_MIGRATIONS` in
-`board/persist.rs`); oggi è **5**. Un file senza busta è la versione 0: il formato scritto
+`board/persist.rs`); oggi è **6**. Un file senza busta è la versione 0: il formato scritto
 dall'app fino alla v0.12 e quello della v0.11 (stessi campi, più stati e campi eliminati).
 Il passo 1 → 2 (`board/legacy_settings.rs`) sposta i campi dei worker delle proposte di impostazioni
 in `worker_agents`; il passo 2 → 3 (`v2_to_v3`, `board/legacy_goals.rs`) aggiunge `goals: []` ai file della v0.26 e il passo 3 → 4
@@ -369,7 +370,12 @@ altri task del goal restano task sciolti, con il loro stato. I vecchi file d'arc
 rimasti dai task `deliver` eliminati restano su disco, non più gestiti. Il passo 4 → 5 (`v4_to_v5`, `board/persist.rs`)
 introduce lo stato `standby`: un file v4 non ne ha e passa invariato. Il passo serve solo ad alzare la versione, così
 un'app più vecchia riconosce il file come più recente e lo mette da parte (`Rejection::Newer`, copia di backup e
-avviso) invece di fallire sullo stato che non conosce.
+avviso) invece di fallire sullo stato che non conosce. Il passo 5 → 6 (`v5_to_v6`, stesso file) introduce il rango
+nella coda globale (`rank`): anche lui lascia il file invariato, perché l'ordine dei task di più board dipende dall'ordine
+dei progetti nella sidebar, che un passo su un solo file non conosce. I task in attesa senza rango lo ricevono al
+caricamento di tutte le board (`Registry::rank_unranked`, chiamato da `automation::load_boards` con l'ordine di
+`workspaces.json`): in fondo alla coda, nell'ordine della sidebar e poi in quello dell'array; le board che cambiano si
+salvano al primo giro del timer, che le segna tutte (prima di `frontend_ready` lo scheduler non parte). Alzare la versione evita che un'app più vecchia riscriva il file perdendo i ranghi.
 
 **Migrazione (`v0_to_v1`, `board/legacy.rs`).** Funzione pura sul JSON del file, senza orologio e
 senza stato dell'app; sul formato della v0.12 non cambia nulla. Per i file della v0.11:
@@ -620,7 +626,9 @@ specifiche del progetto e non allentano mai le regole di sicurezza.
 
 ## Scheduler
 
-Funzione pura dopo ogni modifica (come oggi):
+Due modalità, scelte in Impostazioni → App → Orari → "Modalità della coda" (`Schedule::queue_mode`, vedi "Coda globale"):
+**per progetto** (predefinita) e **globale**. Per progetto, funzione pura (`board::schedule`) dopo ogni modifica, su ogni
+board cambiata:
 
 1. Niente se la board è `paused`, se il workspace è archiviato o se usa le fasce (`use_schedule`) e la
    fascia è chiusa.
@@ -648,6 +656,56 @@ quello del task, poi del workspace per l'agente, poi il predefinito dell'agente,
 dall'agente del task.
 
 Nessun evento `plan_completed`: la UI mostra lo stato.
+
+### Coda globale
+
+Con `queue_mode: "global"` i task in coda di **tutti** i progetti formano un'unica coda, eseguita nell'ordine che
+l'utente sceglie, con un **limite globale** di task in corso (`global_max_parallel`, 1..=16, predefinito 1). È una
+preferenza dell'app (`schedule.json`), non del workspace.
+
+- **Ordine: il rango.** Ogni task ha un `rank` (intero, più basso = prima) nel file della sua board. La coda globale è
+  l'insieme dei task `queued` e `standby` di tutte le board ordinati per rango (a parità, o senza rango, in fondo:
+  l'ordine delle board e poi quello dell'array; `board::waiting_queue`). Gli id dei task sono unici solo in una board:
+  un riferimento globale è sempre `(workspace_id, task_id)` (`TaskRef`). Il rango si assegna **sempre**, anche con la
+  coda per progetto, così all'attivazione della modalità Globale l'ordine c'è già: un task nuovo (creato o accettato,
+  anche in stand-by), riprovato o rilasciato non ha rango e il registro gli dà quello in fondo prima di schedulare
+  (`Registry::rank_dirty`). I ranghi hanno un passo largo (`RANK_STEP` = 1024): un riordino prende un valore fra i due
+  vicini e solo quando lo spazio finisce si rinumera tutta la coda (`board::place`), salvando le board cambiate.
+- **Azioni di riordino (in ogni modalità).** "In cima" (`task_action` `to_top`) = in cima alla coda globale; `task_move`
+  (prima di X della stessa board, o in fondo) = subito prima di X, o in fondo, anche nella coda globale; `queue_move`
+  (sezione "Coda globale" della Home) mette un task subito prima di un task in coda di un altro progetto, e l'array della sua board lo
+  segue (`Board::follow_rank`: davanti al primo altro `queued` con rango maggiore). L'array della board si aggiorna
+  sempre come prima. "Riprova" e "Rilascia" vanno in fondo alla coda globale. Le correzioni di un revisore prendono il
+  rango subito prima del primo task in coda dello stesso progetto (lo stesso posto che hanno nell'array).
+- **Scheduler globale** (`board::schedule_global`, puro; l'effetto in `automation/boards/global.rs`): a ogni modifica
+  di una qualsiasi board (fine di un task, task nuovo, rilascio, riordino, gate delle fasce o degli agenti, cambio di
+  impostazione) una passata unica su tutte le board. Candidati: i `queued` con le dipendenze `done`, per rango. Si prende
+  il primo che può partire saltando quelli fermi per la loro board — in pausa, workspace archiviato o rimosso, fuori
+  fascia (`use_schedule`), `max_parallel` della board raggiunto, repository occupato o cartella `no_git` in uso, agente
+  non pronto: le stesse regole della coda per progetto (`scheduler::Lane`) — finché i task in corso di tutte le board,
+  anche quelli partiti prima del cambio di modalità, sono meno del limite globale. Un progetto bloccato non ferma gli
+  altri. I task in stand-by non partono; `depends_on` resta interno a un progetto: un task messo sopra la sua
+  dipendenza aspetta.
+- **Cambio di modalità o di limite**: nessun task in corso si interrompe; `schedule_set` rifà subito il giro di tutte le
+  board (`force`), quindi con un limite più alto partono subito i task successivi.
+- `list_tasks` e gli altri tool MCP restano per workspace; nessun tool nuovo.
+- **Impostazione** (App → Orari, `HoursPage`): "Modalità della coda" ("Per progetto" o "Globale", con la spiegazione
+  della scelta) e "Task in corso in tutto" (il limite globale, modificabile solo con la coda globale; estremi da
+  `ScheduleState.global_max_parallel_limits`). La modalità si salva al cambio, il limite all'uscita dal campo; un
+  limite non valido non si salva e, tornando a "Per progetto", il campo riprende l'ultimo valore salvato
+  (`withQueueMode`): il backend lo rifiuta in qualunque modalità.
+- **UI: sezione "Coda globale" della Home** (`shell/GlobalQueue.tsx`, logica in `lib/globalQueue.ts`), visibile solo con
+  la coda globale: la Home è la vista di tutti i workspace, ed è lì che si sceglie l'ordine fra loro. Titolo "Coda
+  globale · N/M in corso · K in coda" (M = il limite globale) e la lista unica dei task in coda e in stand-by dei
+  workspace non archiviati, nell'ordine della coda globale. Ogni riga: posizione, `#id` e titolo, workspace e cosa
+  aspetta (stand-by, "attende X"/"bloccato da X", agente non pronto, coda del workspace in pausa, fuori fascia oraria);
+  un clic apre il task nella sezione Task del suo workspace; al passaggio del mouse o col fuoco "In cima" (`to_top`,
+  assente sul primo task in coda). Si trascinano solo i task in coda (`queue_move`); rilasciati sopra uno stand-by vanno
+  davanti al task in coda che segue. Da tastiera, col fuoco su una riga in coda, **Alt+↑** / **Alt+↓** la spostano di
+  una posizione (stesso comando e stesse regole: gli stand-by si saltano, agli estremi non succede nulla); il fuoco la
+  segue e una regione `aria-live` annuncia "Task X (workspace) spostato in posizione N di M". Gli stand-by stanno al
+  loro posto con la pausa, non si spostano e non hanno "In cima". Nella Coda di un workspace, sopra "Dopo", un avviso
+  dice che vale la coda globale e porta alla Home; il riordino lì resta (`task_move`) e sposta anche il rango.
 
 ## Ciclo di vita
 
@@ -1468,7 +1526,8 @@ scegliere il Bot; i testi sono **esclusivi**, così ogni richiesta ha un solo Bo
 
 ## Fasce orarie (semplificate)
 
-`schedule.json` invariato (`enabled`, `windows`, `keep_awake`). Per workspace
+`schedule.json`: `enabled`, `windows`, `keep_awake`, più `queue_mode` e `global_max_parallel` della coda globale
+(`#[serde(default)]`: un file precedente vale "per progetto" con limite 1). Per workspace
 `use_schedule: bool` (`#[serde(default)]`; migrazione: `auto_orchestrate.enabled == true` →
 `true`). Comando `set_use_schedule(id, bool) -> Workspace`.
 - Gate dello scheduler: con schedule `enabled` e `use_schedule`, fuori fascia non parte
@@ -1502,7 +1561,11 @@ Argomenti camelCase lato JS.
   first` senza toccare la board; ogni worktree dei task tolti viene ripulito. È solo un'azione
   dell'utente: il tool MCP `delete_task` non la espone.
 - `task_move(workspace_id, task_id, before_id: Option<String>) -> BoardView`: riordina un
-  `queued` (prima di `before_id`, o in fondo).
+  `queued` (prima di `before_id`, o in fondo), nella board e nella coda globale.
+- `queue_move(workspace_id, task_id, before_workspace_id?, before_task_id?) -> BoardView`: riordina un `queued` nella
+  coda globale, subito prima di un `queued` di qualunque workspace non archiviato (i due argomenti `before_*` insieme;
+  assenti = in fondo). Ritorna la board di `workspace_id`; le altre board cambiate arrivano con `board-update`. Errori:
+  quelli di `task_move` ("only queued tasks can be reordered", "a task can only be placed before a queued task").
 - `e2e_run_repo(workspace_id, repo?: String) -> E2eRun`: lancia a mano gli E2E del repository
   (`repo` assente = la root) nella sua cartella; ritorna subito l'esecuzione `running`. Errori
   (italiano): "E2E non configurati per il repository", "esecuzione E2E gia' in corso per questo
@@ -1519,7 +1582,9 @@ Argomenti camelCase lato JS.
   dell'app usa la stessa funzione (`proposal_decide_with`), mai questo comando.
 - `settings_proposal_decide(workspace_id, proposal_id, accept) -> { board, workspace? }`
   (vedi "Proposte di impostazioni").
-- `set_delivery`, `set_use_schedule` (workspace), `schedule_get`/`schedule_set` (invariati).
+- `set_delivery`, `set_use_schedule` (workspace), `schedule_get`/`schedule_set`: lo `Schedule` porta anche `queue_mode`
+  (`per_project` | `global`) e `global_max_parallel` (1..=16, fuori dagli estremi `schedule_set` rifiuta); lo
+  `ScheduleState` anche `global_max_parallel_limits` (`{ min, max }`, letti dalla UI).
 - `workspace_detect_repos(workspace_id)` invariato.
 - `automation_tab_closed(tab_id)`: il frontend ha chiuso un tab automatico (utente, app o shell uscita); il
   backend chiude il worker e, se il task è concluso, avvia la pulizia. `automation_sessions() ->
@@ -1656,8 +1721,8 @@ repository"), Pausa, "+ Nuovo task", "Task Intake". Le proposte pendenti compaio
   l'app esegue il comando nella cartella del task e legge il JUnit, la porta del server di
   sviluppo arriva in `CLI_COMPANION_E2E_PORT`, il blocco vale solo per i task marcati E2E. Nelle
   proposte di impostazioni la card mostra `e2e` prima e dopo, come campo sensibile.
-- Workspace → "Rispetta le fasce orarie" (toggle `use_schedule`); Generale → Fasce orarie
-  invariata (senza riferimenti all'orchestratore).
+- Workspace → "Rispetta le fasce orarie" (toggle `use_schedule`); App → **Orari**: le fasce, lo standby e la
+  **Modalità della coda** con "Task in corso in tutto" (vedi "Coda globale").
 - Rimosse: pagina Orchestratore, pagina Workflow, campo "comando di setup del worktree".
 
 ## UI delle review

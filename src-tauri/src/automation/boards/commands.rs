@@ -4,7 +4,7 @@
 use crate::automation::project::check_task_goals;
 use crate::automation::worktrees::{check_e2e_configured, check_e2e_needs_git, ensure_repos, FolderKinds};
 use crate::automation::*;
-use crate::board::{self, parse_spec, Acceptance, SpecContext, TaskAction, TaskSpec};
+use crate::board::{self, parse_spec, Acceptance, SpecContext, TaskAction, TaskRef, TaskSpec};
 
 pub(in crate::automation) fn workspace_of<H: Host>(host: &H, ws_id: &str) -> Result<Workspace, String> {
     let ws = host.workspace(ws_id).ok_or_else(|| "workspace non trovato".to_string())?;
@@ -131,6 +131,25 @@ pub(in crate::automation) fn task_move<H: Host>(
     workspace_of(host, ws_id)?;
     let now = now_millis();
     st.run(host, |r| r.move_task(ws_id, task_id, before, now))?;
+    st.view(host, ws_id)
+}
+
+/// Riordino nella coda globale (sezione "Coda globale" della Home): il task
+/// in coda `task_id` di `ws_id` va subito prima di `before` (un task in coda
+/// di qualunque workspace non archiviato) o in fondo. Ritorna la board di `ws_id`.
+pub(in crate::automation) fn queue_move<H: Host>(
+    st: &AutomationState,
+    host: &H,
+    ws_id: &str,
+    task_id: &str,
+    before: Option<&TaskRef>,
+) -> Result<BoardView, String> {
+    workspace_of(host, ws_id)?;
+    if let Some(b) = before {
+        workspace_of(host, &b.workspace_id)?;
+    }
+    let now = now_millis();
+    st.run(host, |r| r.move_task_global(ws_id, task_id, before, now))?;
     st.view(host, ws_id)
 }
 

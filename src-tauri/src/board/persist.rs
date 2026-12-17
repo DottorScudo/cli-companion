@@ -13,15 +13,27 @@ use serde_json::Value;
 /// Il passo 0 -> 1 porta alla busta il file storico (v0, anche della v0.11); il
 /// passo 1 -> 2 sposta nelle proposte di impostazioni i campi dei worker che
 /// ora sono per agente; il passo 2 -> 3 aggiunge i goal e il 3 -> 4 li toglie di
-/// nuovo; il 4 -> 5 introduce lo stato `standby`.
-static BOARD_MIGRATIONS: [Migration; 5] =
-    [legacy::v0_to_v1, legacy_settings::v1_to_v2, legacy_goals::v2_to_v3, legacy_goals::v3_to_v4, v4_to_v5];
+/// nuovo; il 4 -> 5 introduce lo stato `standby`, il 5 -> 6 il rango nella
+/// coda globale.
+static BOARD_MIGRATIONS: [Migration; 6] =
+    [legacy::v0_to_v1, legacy_settings::v1_to_v2, legacy_goals::v2_to_v3, legacy_goals::v3_to_v4, v4_to_v5, v5_to_v6];
 
 /// Passo 4 -> 5: arriva lo stato `standby`. Un file v4 non ne ha, quindi passa
 /// invariato: il passo serve ad alzare la versione, cosi' un'app piu' vecchia
 /// riconosce il file come "piu' recente" e lo mette da parte invece di fallire
 /// sullo stato che non conosce.
 fn v4_to_v5(board: Value) -> Result<Value, String> {
+    Ok(board)
+}
+
+/// Passo 5 -> 6: arriva il rango dei task nella coda globale (`Task::rank`).
+/// L'ordine dei task di un file v5 dipende anche dalle altre board (ordine dei
+/// progetti nella sidebar, poi quello dell'array), che un passo su un solo file
+/// non conosce: i task restano senza rango e lo ricevono al caricamento di
+/// tutte le board (`automation`, con `rank_unranked`). Il passo alza la
+/// versione: un'app piu' vecchia, che perderebbe i ranghi riscrivendo il file,
+/// lo mette da parte invece.
+fn v5_to_v6(board: Value) -> Result<Value, String> {
     Ok(board)
 }
 

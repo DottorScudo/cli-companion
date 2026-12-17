@@ -8,8 +8,11 @@ import { trackSave } from "../../app/actions/settingsSave";
 import { useTauriEvent } from "../../hooks/useTauriEvent";
 import {
   MAX_WINDOWS,
+  QUEUE_MODES,
   addWindow,
   crossesMidnight,
+  globalLimitError,
+  isGlobalQueue,
   normalizeSchedule,
   removeWindow,
   sameSchedule,
@@ -18,14 +21,17 @@ import {
   updateWindow,
   windowDescription,
   windowError,
+  withQueueMode,
 } from "../../lib/schedule";
 import type { Schedule, ScheduleState } from "../../lib/schedule";
 import { shouldPersist } from "../../lib/settingsSave";
+import SegmentedControl from "../git/SegmentedControl";
 import { SettingRow } from "./shared";
 
 /**
- * App › Orari: interruttore, fasce e “tieni sveglio il computer”. Gli interruttori e le fasce aggiunte o tolte
- * si salvano al cambio, gli orari quando esci dal campo; una bozza non valida non si salva.
+ * App › Orari: interruttore, fasce, “tieni sveglio il computer” e modalità della coda (per progetto o globale, con
+ * il limite dei task in corso in tutto). Interruttori, scelte e fasce aggiunte o tolte si salvano al cambio, orari
+ * e limite quando esci dal campo; una bozza non valida non si salva.
  */
 export default function HoursPage() {
   const [state, setState] = useState<ScheduleState | null>(null);
@@ -71,11 +77,14 @@ export default function HoursPage() {
     );
   }
 
+  const bounds = state.global_max_parallel_limits;
   const problem = scheduleError(draft);
+  const globalQueue = isGlobalQueue(draft);
+  const limitProblem = globalQueue ? globalLimitError(draft.global_max_parallel, bounds) : null;
 
   /** Salva `next` se è valida e diversa da quella salvata. */
   const persist = (next: Schedule) => {
-    if (!shouldPersist(scheduleError(next) === null, !sameSchedule(next, state.schedule))) return;
+    if (!shouldPersist(scheduleError(next, bounds) === null, !sameSchedule(next, state.schedule))) return;
     void trackSave("salvataggio degli orari", async () => {
       const saved = await api.scheduleSet(normalizeSchedule(next));
       setState(saved);
@@ -178,6 +187,41 @@ export default function HoursPage() {
           onCheckedChange={(keep_awake) => change({ ...draft, keep_awake })}
           label="Impedisci lo standby"
         />
+      </SettingRow>
+
+      <SettingRow title="Modalità della coda" help={QUEUE_MODES.find((m) => m.mode === draft.queue_mode)?.description}>
+        <SegmentedControl
+          ariaLabel="Modalità della coda"
+          items={QUEUE_MODES.map((m) => ({ value: m.mode, label: m.label }))}
+          value={draft.queue_mode}
+          // Lasciando Globale un limite non valido nel campo torna all'ultimo salvato: il salvataggio non fallisce.
+          onChange={(mode) => change(withQueueMode(draft, mode, state.schedule.global_max_parallel, bounds))}
+        />
+      </SettingRow>
+
+      <SettingRow
+        title="Task in corso in tutto"
+        help={
+          globalQueue
+            ? `In tutti i workspace insieme, da ${bounds.min} a ${bounds.max}. Vale anche il limite di ogni workspace; cambiarlo non ferma i task in corso.`
+            : "Vale solo con la coda globale."
+        }
+      >
+        <div className="flex flex-col items-end gap-1">
+          <Input
+            type="number"
+            min={bounds.min}
+            max={bounds.max}
+            step={1}
+            value={Number.isNaN(draft.global_max_parallel) ? "" : draft.global_max_parallel}
+            disabled={!globalQueue}
+            onChange={(e) => setDraft({ ...draft, global_max_parallel: e.target.valueAsNumber })}
+            onBlur={() => persist(draft)}
+            className="h-8 w-20 font-mono text-[12px]"
+            aria-label="Task in corso al massimo in tutti i workspace"
+          />
+          {limitProblem && <p className="text-[11px] text-destructive">{limitProblem}</p>}
+        </div>
       </SettingRow>
 
       <p className="mt-4 rounded-md bg-surface-2 px-2.5 py-1.5 text-xs" aria-live="polite">

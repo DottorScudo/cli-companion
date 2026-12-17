@@ -20,15 +20,15 @@ fn temp_dir(name: &str) -> PathBuf {
 }
 
 #[test]
-fn the_current_schema_version_is_five() {
-    assert_eq!(board_store("ws-1.json".into()).schema_version(), 5);
-    assert_eq!(BOARD_FORMAT.schema_version(), 5);
+fn the_current_schema_version_is_six() {
+    assert_eq!(board_store("ws-1.json".into()).schema_version(), 6);
+    assert_eq!(BOARD_FORMAT.schema_version(), 6);
 }
 
 // --- stand-by (versione 5) ---
 
 #[test]
-fn a_v4_board_migrates_unchanged_and_is_saved_as_v5() {
+fn a_v4_board_migrates_unchanged_and_is_saved_in_the_current_version() {
     let data = json!({"workspace_id": "ws-1", "tasks": [{"id": "a", "title": "A", "task": "t", "status": "queued"}]});
     let raw = json!({"schema_version": 4, "data": data}).to_string();
     let dir = temp_dir("v4");
@@ -39,7 +39,7 @@ fn a_v4_board_migrates_unchanged_and_is_saved_as_v5() {
     assert_eq!(loaded.value.task("a").unwrap().status(), TaskStatus::Queued);
     store.save(&dir, &loaded.value).unwrap();
     let on_disk: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("ws-1.json")).unwrap()).unwrap();
-    assert_eq!(on_disk["schema_version"], 5);
+    assert_eq!(on_disk["schema_version"], 6);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -54,6 +54,28 @@ fn a_standby_task_is_saved_and_reloaded() {
     assert_eq!((a.status(), a.previous_attempt().and_then(|p| p.note.as_deref())), (TaskStatus::Standby, Some("n")));
     let saved = serde_json::to_value(&b).unwrap();
     assert_eq!(saved["tasks"][0]["status"], "standby");
+}
+
+// --- rango nella coda globale (versione 6) ---
+
+#[test]
+fn a_v5_board_keeps_its_tasks_without_a_rank_and_a_rank_is_saved_and_reloaded() {
+    let data = json!({"workspace_id": "ws-1", "tasks": [
+        {"id": "a", "title": "A", "task": "t", "status": "queued"},
+        {"id": "b", "title": "B", "task": "t", "status": "standby"}
+    ]});
+    let raw = json!({"schema_version": 5, "data": data}).to_string();
+    let mut b = Board::from_json(&raw, NOW).unwrap();
+    // Il rango lo decide chi conosce tutte le board (ordine della sidebar).
+    assert!(b.tasks.iter().all(|t| t.rank.is_none()));
+    let saved = serde_json::to_value(&b).unwrap();
+    assert!(saved["tasks"][0].get("rank").is_none(), "nessun rango: il campo non si scrive");
+
+    b.task_mut("a").unwrap().rank = Some(-2048);
+    let raw = json!({"schema_version": 6, "data": serde_json::to_value(&b).unwrap()}).to_string();
+    let reloaded = Board::from_json(&raw, NOW).unwrap();
+    assert_eq!(reloaded.task("a").unwrap().rank, Some(-2048));
+    assert_eq!(reloaded.task("b").unwrap().rank, None);
 }
 
 // --- il file reale di oggi (versione 0) ---
@@ -145,7 +167,7 @@ fn a_real_file_is_saved_inside_the_current_envelope_and_reloads_identically() {
     store.save(&dir, &board).unwrap();
     let saved = std::fs::read_to_string(dir.join("ws-1.json")).unwrap();
     let on_disk: Value = serde_json::from_str(&saved).unwrap();
-    assert_eq!(on_disk["schema_version"], 5);
+    assert_eq!(on_disk["schema_version"], 6);
     assert_eq!(on_disk["data"], serde_json::to_value(&board).unwrap());
     // La forma salvata si rilegge uguale, dal file e dal testo.
     let loaded = store.load(&dir);
@@ -204,7 +226,7 @@ fn a_v011_file_saved_in_the_envelope_has_no_removed_fields_and_is_stable() {
     store.save(&dir, &board).unwrap();
     let saved = std::fs::read_to_string(dir.join("ws-1.json")).unwrap();
     let on_disk: Value = serde_json::from_str(&saved).unwrap();
-    assert_eq!(on_disk["schema_version"], 5);
+    assert_eq!(on_disk["schema_version"], 6);
     for gone in [
         "owner",
         "requests",

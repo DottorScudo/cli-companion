@@ -328,6 +328,29 @@ impl Board {
         Ok(())
     }
 
+    /// Il task `id` si puo' riordinare adesso (e' `queued`).
+    pub fn check_reorder(&self, id: &str) -> Result<(), String> {
+        self.require(id, Op::Reorder)?;
+        Ok(())
+    }
+
+    /// Dopo un riordino nella coda globale: il `queued` `id` passa, nell'array,
+    /// davanti al primo altro `queued` con un rango maggiore (in fondo se non ce
+    /// ne sono), cosi' la coda della board segue l'ordine globale.
+    pub fn follow_rank(&mut self, id: &str, now: i64) -> Result<(), String> {
+        let key = |rank: Option<i64>| (rank.is_none(), rank.unwrap_or(0));
+        let rank = key(self.require(id, Op::Reorder)?.rank);
+        let t = self.take_task(id)?;
+        let at = self
+            .tasks
+            .iter()
+            .position(|x| x.status() == TaskStatus::Queued && key(x.rank) > rank)
+            .unwrap_or(self.tasks.len());
+        self.tasks.insert(at, t);
+        self.updated_at = now;
+        Ok(())
+    }
+
     pub fn check_stop(&self, id: &str) -> Result<(), String> {
         self.require(id, Op::Action(TaskAction::Stop))?;
         Ok(())

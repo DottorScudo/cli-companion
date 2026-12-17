@@ -138,6 +138,11 @@ pub struct Task {
     /// Solo organizzativo: l'esecuzione non lo guarda. Che esista e sia aperto
     /// lo verifica `automation` quando il task nasce o lo cambia.
     pub goal: Option<String>,
+    /// Posto nella coda globale (vedi `rank`): piu' basso = prima. Lo assegna
+    /// `automation` a ogni task nuovo o tornato in coda, in qualunque modalita'
+    /// della coda; `None` = non ancora assegnato (task di un file precedente,
+    /// o appena rimesso in fondo dalla board).
+    pub rank: Option<i64>,
     pub(in crate::board) state: TaskState,
     pub(in crate::board) attempts: u32,
     pub(in crate::board) last_report: Option<String>,

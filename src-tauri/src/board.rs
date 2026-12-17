@@ -10,7 +10,8 @@
 //! l'unico posto che scrive lo stato), `record` (formato sul filo del task),
 //! `task` (accessi), `question` (domande del worker all'utente), `agent` (agente di un task), `queue` (specifiche, proposte,
 //! modifiche e riordino),
-//! `cascade` (dipendenze inverse), `scheduler`, `view` (vista per frontend e
+//! `cascade` (dipendenze inverse), `scheduler`, `rank` e `global_queue` (ordine
+//! e scheduler della coda globale di tutte le board), `view` (vista per frontend e
 //! MCP), `worker` (stati del worker e tabella degli hook), `persist` (busta e
 //! schema del file, riga dell'archivio), `legacy` (migrazioni dello schema),
 //! `recovery` (recupero dopo un riavvio), `archive` (task conclusi da archiviare),
@@ -23,6 +24,7 @@ mod agent_gate;
 mod archive;
 mod cascade;
 mod e2e;
+mod global_queue;
 mod handoff;
 mod legacy;
 mod legacy_goals;
@@ -34,6 +36,7 @@ mod phase;
 mod plan;
 mod question;
 mod queue;
+mod rank;
 mod record;
 mod recovery;
 mod relocation;
@@ -61,6 +64,7 @@ pub use e2e::{
     check_gate, strip_ansi, CodeFingerprint, E2eFailure, E2eOutcome, E2eRun, E2eStatus, E2eTotals, GateOutcome,
     E2E_ERROR_MAX, E2E_GATE_SKIPPED_NOTE, E2E_OUTPUT_TAIL_MAX,
 };
+pub use global_queue::{schedule_global, GlobalLane};
 pub use handoff::Handoff;
 pub use lifecycle::{permits, LifecycleError, Op, Outcome, TaskAction, TaskEvent};
 pub use model::{
@@ -72,6 +76,7 @@ pub use persist::{archive_line, board_store};
 pub use phase::TaskPhase;
 pub use plan::{check_kind_input, check_plan_report, check_plan_spec, PLAN_KIND_RESERVED};
 pub use question::{parse_question, TaskQuestion, OPTIONS_MAX, OPTION_MAX, QUESTIONS_KEPT, QUESTION_MAX};
+pub use rank::{place, rank_unranked, waiting_queue, QueueEntry, RankPlan, TaskRef, RANK_STEP};
 pub use relocation::{relocation_blockers, relocation_refusal};
 pub use report::{build_report, parse_report_fields, ReportFields, TaskReport, TestRun, DIFFSTAT_MAX};
 pub use review::{check_review_deps, check_verdict, reviewed_tasks, TaskKind, Verdict};

@@ -1,11 +1,14 @@
 import { memo, useCallback } from "react";
 import { focusTerminal, goInbox, openWorkspace } from "../../app/actions/view";
 import { useInboxCounts } from "../../hooks/useInbox";
+import { useScheduleState } from "../../hooks/useScheduleState";
 import { useAllSessions } from "../../hooks/useSessions";
 import { useStore } from "../../hooks/useStore";
 import { displayStatus, queuedTasks, runningTasks, standbyTasks } from "../../lib/board";
 import type { BoardView } from "../../lib/board";
+import { globalQueue } from "../../lib/globalQueue";
 import { homeLead, nextText, overviewStats, waitingText } from "../../lib/overview";
+import { isGlobalQueue } from "../../lib/schedule";
 import type { StatusTone } from "../../lib/status";
 import { runningElapsed } from "../../lib/taskPanel";
 import type { Workspace } from "../../lib/tauri";
@@ -15,6 +18,7 @@ import { visibleWorkspaces, workspacesStore } from "../../stores/workspaces";
 import StatusDot from "../StatusDot";
 import StatusState from "../StatusState";
 import { usePanelNow } from "../tasks/usePanelNow";
+import GlobalQueue from "./GlobalQueue";
 
 const SECTION_TITLE = "mb-2.5 text-[11px] font-medium uppercase tracking-[0.07em] text-faint";
 
@@ -118,7 +122,8 @@ function SessionsTable({ sessions, names }: { sessions: SidebarTerminal[]; names
 /**
  * Home, la vista con cui si apre l'app: in testa una frase ("3 cose aspettano te. 2 agenti al lavoro in 2
  * workspace."), poi i workspace con i task in corso e il prossimo in coda, e le sessioni aperte di tutti i
- * workspace (un clic porta alla sessione). Sostituisce la vista Globale.
+ * workspace (un clic porta alla sessione). Con la coda globale (App › Orari) anche la coda unica di tutti i
+ * workspace, da riordinare qui. Sostituisce la vista Globale.
  */
 function HomeView() {
   const workspaces = useStore(workspacesStore, visibleWorkspaces);
@@ -126,6 +131,7 @@ function HomeView() {
   const sessions = useAllSessions();
   const counts = useInboxCounts();
   const now = usePanelNow(true);
+  const schedule = useScheduleState();
   const busyOf = useCallback(
     (id: string) => sessions.some((s) => s.workspaceId === id && s.tone === "run"),
     [sessions],
@@ -175,6 +181,17 @@ function HomeView() {
           </div>
         )}
       </section>
+
+      {schedule && isGlobalQueue(schedule.schedule) && (
+        <GlobalQueue
+          entries={globalQueue(workspaces, boards)}
+          running={workspaces.reduce((n, ws) => {
+            const board = boards[ws.id];
+            return n + (board ? runningTasks(board).length : 0);
+          }, 0)}
+          limit={schedule.schedule.global_max_parallel}
+        />
+      )}
 
       <section>
         <h2 className={SECTION_TITLE}>Sessioni attive</h2>
