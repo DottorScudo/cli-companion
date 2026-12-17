@@ -12,6 +12,11 @@ pub enum TaskState {
         /// Esito del tentativo precedente (dopo un "Riprova").
         previous_attempt: Option<PreviousAttempt>,
     },
+    /// Come `Queued`, ma lo scheduler non lo avvia finche' l'utente non lo rilascia.
+    Standby {
+        /// Esito del tentativo precedente (dopo un "Riprova in stand-by").
+        previous_attempt: Option<PreviousAttempt>,
+    },
     Running(Run),
     Done(Finished),
     Failed {
@@ -32,6 +37,7 @@ impl TaskState {
     pub fn status(&self) -> TaskStatus {
         match self {
             TaskState::Queued { .. } => TaskStatus::Queued,
+            TaskState::Standby { .. } => TaskStatus::Standby,
             TaskState::Running(_) => TaskStatus::Running,
             TaskState::Done(_) => TaskStatus::Done,
             TaskState::Failed { .. } => TaskStatus::Failed,
@@ -114,6 +120,7 @@ impl TaskState {
         let finished = || Finished { started_at: None, finished_at: 0, report: None };
         match status {
             TaskStatus::Queued => TaskState::default(),
+            TaskStatus::Standby => TaskState::Standby { previous_attempt: None },
             TaskStatus::Running => TaskState::Running(Run {
                 started_at: 0,
                 previous_attempt: None,

@@ -1,9 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { EMPTY_LAYOUT, openTab, setActivePane } from "../src/lib/layout.ts";
+import { homeLead, overviewStats } from "../src/lib/overview.ts";
 import {
   allSessions,
   attentionCount,
+  manualFirst,
   sameSidebarTerminals,
   sidebarTerminals,
   tabLabel,
@@ -120,6 +122,22 @@ describe("sidebarTerminals", () => {
     assert.equal("pinned" in byKey.a, false);
   });
 
+  it("il tono viene dal tab; per un worker dal suo stato (il prompt arriva dalla riga di comando)", () => {
+    const tabs = TABS.map((t) => (t.key === "a" || t.key === "b" ? { ...t, automated: true } : t));
+    const worker = (status) => ({ busy: false, automation: { title: "Task", status, agentId: "x" } });
+    const tones = (runtime) => Object.fromEntries(derive("w1", { tabs, runtime }).map((t) => [t.key, t.tone]));
+    assert.deepEqual(tones({ a: worker("running"), b: worker("completed"), c: { busy: true } }), {
+      a: "run",
+      b: "ok",
+      c: "run",
+    });
+    assert.equal(tones({ a: worker("failed") }).a, "err");
+    assert.equal(tones({ a: worker("needs_input") }).a, "wait");
+    assert.equal(tones({ a: worker("starting") }).a, "run");
+    // Il tab fermo senza stato del worker resta fermo, come una sessione dell'utente.
+    assert.deepEqual(tones({}), { a: "idle", b: "idle", c: "idle" });
+  });
+
   it("il nome interno della sessione (bot) non si mostra", () => {
     const [terminal] = derive("w2");
     assert.equal("bot" in terminal, false);
@@ -154,6 +172,16 @@ describe("sameSidebarTerminals", () => {
     assert.ok(!sameSidebarTerminals(base, base.slice(1)));
   });
 
+  it("cambia con il tono del worker, anche a stato del tab invariato", () => {
+    const tabs = TABS.map((t) => (t.key === "a" ? { ...t, automated: true } : t));
+    const worker = (status) => ({ a: { busy: false, automation: { title: "Task", status, agentId: "x" } } });
+    const of = (runtime) => sidebarTerminals("w1", layout(), tabs, runtime, WORKSPACES, BUILTINS);
+    assert.ok(sameSidebarTerminals(of(worker("running")), of(worker("running"))));
+    assert.ok(sameSidebarTerminals(of(worker("running")), of(worker("background"))));
+    assert.ok(!sameSidebarTerminals(of(worker("running")), of(worker("completed"))));
+    assert.ok(!sameSidebarTerminals(of(worker("running")), of({})));
+  });
+
   it("cambia con attivo, worker e apertura", () => {
     const base = list();
     assert.ok(
@@ -174,6 +202,52 @@ describe("sameSidebarTerminals", () => {
         base.map((t, i) => (i === 0 ? { ...t, openedAt: 5 } : t)),
       ),
     );
+  });
+});
+
+describe("manualFirst", () => {
+  it("prima le sessioni dell'utente, poi i worker, ciascun gruppo nel suo ordine", () => {
+    const tabs = TABS.map((t) => (t.key === "a" ? { ...t, automated: true } : t));
+    const list = sidebarTerminals("w1", layout(), tabs, {}, WORKSPACES, BUILTINS);
+    assert.deepEqual(
+      list.map((t) => t.key),
+      ["a", "b", "c"],
+    );
+    const ordered = manualFirst(list);
+    assert.deepEqual(
+      ordered.map((t) => [t.key, t.worker]),
+      [
+        ["b", false],
+        ["c", false],
+        ["a", true],
+      ],
+    );
+    // Non tocca l'elenco originale e non perde nessuna sessione (il conteggio delle Sessioni include i worker).
+    assert.equal(list.length, ordered.length);
+    assert.deepEqual(manualFirst([]), []);
+  });
+});
+
+describe("worker al lavoro nei conteggi", () => {
+  const tabs = TABS.map((t) => (t.key === "a" ? { ...t, automated: true } : t));
+  const worker = (status) => ({ a: { busy: false, automation: { title: "Task", status, agentId: "x" } } });
+  const stats = (runtime) => overviewStats(allSessions(layout(), tabs, runtime, WORKSPACES, BUILTINS), 0);
+
+  it("un worker che lavora conta come agente al lavoro, in Home e nella barra Adesso", () => {
+    assert.deepEqual(stats(worker("running")), { running: 1, runningWorkspaces: 1, waiting: 0 });
+    assert.equal(homeLead(stats(worker("running"))).working, "1 agente al lavoro in 1 workspace.");
+  });
+
+  it("insieme a una sessione dell'utente al lavoro in un altro workspace", () => {
+    const runtime = { ...worker("delivering"), d: { busy: true } };
+    assert.deepEqual(stats(runtime), { running: 2, runningWorkspaces: 2, waiting: 0 });
+  });
+
+  it("un worker completato, fallito o in attesa non conta come al lavoro", () => {
+    for (const status of ["completed", "failed", "needs_input", "awaiting_answer", "idle"]) {
+      assert.equal(stats(worker(status)).running, 0, status);
+    }
+    assert.equal(homeLead(stats({})).working, "Nessun agente al lavoro.");
   });
 });
 

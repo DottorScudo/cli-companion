@@ -1,6 +1,8 @@
-//! Accettazione parziale di una proposta: entrano in coda solo i task scelti.
+//! Accettazione parziale di una proposta (entrano in coda solo i task scelti)
+//! e accettazione in stand-by.
 
 use super::*;
+use crate::board::Acceptance;
 
 fn ids_of(ids: &[&str]) -> Vec<String> {
     ids.iter().map(|s| s.to_string()).collect()
@@ -13,7 +15,8 @@ fn propose(st: &AutomationState, h: &FakeHost, tasks: Vec<Value>) -> String {
 }
 
 fn decide(st: &AutomationState, h: &FakeHost, proposal: &str, ids: &[&str]) -> Result<BoardView, String> {
-    boards::proposal_decide_selected(st, h, "ws-1", proposal, true, Some(&ids_of(ids)))
+    let ids = ids_of(ids);
+    boards::proposal_decide_selected(st, h, "ws-1", proposal, true, Acceptance { task_ids: Some(&ids), standby: false })
 }
 
 fn queued_ids(st: &AutomationState, h: &FakeHost) -> Vec<String> {
@@ -72,8 +75,34 @@ fn an_empty_selection_is_refused() {
 #[test]
 fn without_task_ids_the_whole_proposal_is_accepted() {
     let (st, h, pid) = fixture();
-    boards::proposal_decide_selected(&st, &h, "ws-1", &pid, true, None).unwrap();
+    boards::proposal_decide_selected(&st, &h, "ws-1", &pid, true, Acceptance::default()).unwrap();
     assert_eq!(queued_ids(&st, &h), ["a", "b", "c"]);
+}
+
+fn statuses(st: &AutomationState, h: &FakeHost) -> Vec<(String, TaskStatus)> {
+    view(st, h).tasks.iter().map(|t| (t.task.id.clone(), t.task.status())).collect()
+}
+
+#[test]
+fn accepting_on_standby_holds_the_whole_proposal_and_nothing_starts() {
+    let (st, h, pid) = fixture();
+    let how = Acceptance { task_ids: None, standby: true };
+    let v = boards::proposal_decide_selected(&st, &h, "ws-1", &pid, true, how).unwrap();
+    assert!(v.proposals.is_empty());
+    let all_standby = ["a", "b", "c"].map(|id| (id.to_string(), TaskStatus::Standby));
+    // Lo scheduler ha girato con l'accettazione e i posti liberi: non ne avvia nessuno.
+    assert_eq!(statuses(&st, &h), all_standby);
+    assert!(h.spawns().is_empty());
+}
+
+#[test]
+fn accepting_a_selection_on_standby_holds_only_the_chosen_tasks() {
+    let (st, h, pid) = fixture();
+    let ids = ids_of(&["a", "c"]);
+    let how = Acceptance { task_ids: Some(&ids), standby: true };
+    boards::proposal_decide_selected(&st, &h, "ws-1", &pid, true, how).unwrap();
+    assert_eq!(statuses(&st, &h), [("a".to_string(), TaskStatus::Standby), ("c".to_string(), TaskStatus::Standby)]);
+    assert_eq!(task(&st, &h, "b"), Value::Null);
 }
 
 #[test]

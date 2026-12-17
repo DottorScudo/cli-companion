@@ -71,6 +71,8 @@ import type { StoreWarning } from "../bindings/StoreWarning.ts";
 import type { TargetKind } from "../bindings/TargetKind.ts";
 import type { UsageLimitsReply } from "../bindings/UsageLimitsReply.ts";
 import type { Workspace } from "../bindings/Workspace.ts";
+import type { WorkspaceDefaults } from "../bindings/WorkspaceDefaults.ts";
+import type { WorkspaceFavicon } from "../bindings/WorkspaceFavicon.ts";
 import type { BoardView, E2eRun, NewTaskSpec, TaskAction, TaskNotifyEvent, TaskPatch } from "./board.ts";
 import type { ChosenLocation } from "./workspaceLocation.ts";
 
@@ -116,6 +118,8 @@ export type {
   TurnOutcome,
   UsageLimitsReply,
   Workspace,
+  WorkspaceDefaults,
+  WorkspaceFavicon,
 };
 export type { DeliveryMode } from "../bindings/DeliveryMode.ts";
 // fase 4a: chat
@@ -191,6 +195,13 @@ export const api = {
   setWorkspaceArchived: (workspaceId: string, archived: boolean) =>
     invoke<Workspace>("set_workspace_archived", { workspaceId, archived }),
 
+  /** Favicon salvata del workspace, senza cercarla. */
+  workspaceFavicon: (workspaceId: string) => invoke<WorkspaceFavicon | null>("workspace_favicon", { workspaceId }),
+
+  /** Cerca la favicon nel progetto e restituisce quella che vale da ora (`null` = nessuna). */
+  refreshWorkspaceFavicon: (workspaceId: string) =>
+    invoke<WorkspaceFavicon | null>("refresh_workspace_favicon", { workspaceId }),
+
   addLaunch: (workspaceId: string, name: string, command: string, isDefault: boolean) =>
     invoke<Workspace>("add_launch", { workspaceId, name, command, isDefault }),
 
@@ -219,6 +230,11 @@ export const api = {
   /** Prepara l'ambiente Headroom di un tab con avvio integrato (anche al ripristino); restituisce l'avviso, se c'è. */
   headroomStageEnv: (workspaceId: string, agentId: string, tabId: string) =>
     invoke<string | null>("headroom_stage_env", { workspaceId, agentId, tabId }),
+
+  getWorkspaceDefaults: () => invoke<WorkspaceDefaults>("get_workspace_defaults"),
+  setDefaultWorkerPermission: (mode: PermissionMode) =>
+    invoke<WorkspaceDefaults>("set_default_worker_permission", { mode }),
+  setDefaultDelivery: (delivery: Delivery) => invoke<WorkspaceDefaults>("set_default_delivery", { delivery }),
 
   getLaunchSettings: () => invoke<LaunchSettings>("get_launch_settings"),
 
@@ -472,16 +488,29 @@ export const api = {
   taskAction: (workspaceId: string, taskId: string, action: TaskAction) =>
     invoke<BoardView>("task_action", { workspaceId, taskId, action }),
 
+  /**
+   * Riordina un task Da fare nella coda globale: prima di `before` (un task in coda di qualunque workspace),
+   * o in fondo se assente. Ritorna la board di `workspaceId`.
+   */
+  queueMove: (workspaceId: string, taskId: string, before: { workspaceId: string; taskId: string } | null) =>
+    invoke<BoardView>("queue_move", {
+      workspaceId,
+      taskId,
+      beforeWorkspaceId: before?.workspaceId ?? null,
+      beforeTaskId: before?.taskId ?? null,
+    }),
+
   /** Riordina un task Da fare: prima di `beforeId`, o in fondo se assente. */
   taskMove: (workspaceId: string, taskId: string, beforeId?: string | null) =>
     invoke<BoardView>("task_move", { workspaceId, taskId, beforeId: beforeId ?? null }),
 
   /**
    * Accetta o scarta una proposta di Task Intake. `taskIds` (solo accettando)
-   * porta in coda soltanto quei task; assente = tutti.
+   * porta in coda soltanto quei task; assente = tutti. Con `standby`
+   * ("Accetta in stand-by") i task entrano in stand-by e partono solo al rilascio.
    */
-  proposalDecide: (workspaceId: string, proposalId: string, accept: boolean, taskIds?: string[]) =>
-    invoke<BoardView>("proposal_decide", { workspaceId, proposalId, accept, taskIds: taskIds ?? null }),
+  proposalDecide: (workspaceId: string, proposalId: string, accept: boolean, taskIds?: string[], standby = false) =>
+    invoke<BoardView>("proposal_decide", { workspaceId, proposalId, accept, taskIds: taskIds ?? null, standby }),
 
   /** Applica o scarta una proposta di modifica alle impostazioni. */
   settingsProposalDecide: (workspaceId: string, proposalId: string, accept: boolean) =>
@@ -490,7 +519,7 @@ export const api = {
   // Avvisi di persistenza (backend: src-tauri/src/store/warnings.rs); evento "store-warning".
   storeWarnings: () => invoke<StoreWarning[]>("store_warnings"),
 
-  // Fasce orarie globali (solo come gate dello scheduler, docs/BOARD.MD).
+  // Fasce orarie globali (gate dello scheduler) e modalità della coda (docs/BOARD.MD).
   scheduleGet: () => invoke<ScheduleState>("schedule_get"),
 
   scheduleSet: (schedule: Schedule) => invoke<ScheduleState>("schedule_set", { schedule }),

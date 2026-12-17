@@ -79,6 +79,11 @@ export function acceptLabel(selected: number, total: number): string {
   return selected >= total ? "Accetta" : `Accetta ${selected} di ${total}`;
 }
 
+/** Testo di "Accetta in stand-by": i task entrano da fare ma partono solo quando li rilasci. */
+export function acceptStandbyLabel(selected: number, total: number): string {
+  return `${acceptLabel(selected, total)} in stand-by`;
+}
+
 /** `taskIds` di `proposalDecide`: `undefined` se sono scelti tutti (si accetta la proposta intera). */
 export function decisionTaskIds(tasks: readonly ProposalTask[], selected: ReadonlySet<string>): string[] | undefined {
   const chosen = selectedTaskIds(tasks, selected);

@@ -23,6 +23,7 @@ import {
   positionsOf,
   queueHeadline,
   queueNowSummary,
+  standbyRows,
   queueNote,
   queueRows,
   queueSlots,
@@ -242,6 +243,31 @@ describe("Dopo", () => {
     assert.equal(holdText({ status: "running", waiting_on: ["b"], blocked_by: [] }, list, positionsOf(list)), null);
   });
 
+  it("stand-by: fuori dalla coda numerata, con il motivo dell'attesa e chi lo aspetta lo dice", () => {
+    const tasks = [
+      task("q", "queued"),
+      task("s", "standby", { title: "Migrazione" }),
+      task("w", "queued", { waiting_on: ["s"] }),
+      task("t", "standby", { waiting_on: ["q"] }),
+    ];
+    assert.deepEqual(
+      queueRows(tasks).map((r) => [r.task.id, r.position]),
+      [
+        ["q", 1],
+        ["w", 2],
+      ],
+    );
+    assert.equal(queueRows(tasks)[1].hold, "dopo Migrazione (in stand-by)");
+    assert.deepEqual(
+      standbyRows(tasks).map((r) => [r.task.id, r.hold]),
+      [
+        ["s", null],
+        ["t", "dopo #1"],
+      ],
+    );
+    assert.equal(firstReady(tasks.filter((t) => t.status !== "queued")), null, "uno stand-by non è mai pronto");
+  });
+
   it("righe: posizione, pronto e primo pronto", () => {
     const rows = queueRows(list);
     assert.deepEqual(
@@ -420,6 +446,11 @@ describe("coda a colpo d'occhio per la barra Adesso", () => {
     const blocked = board([task("2", "queued", { blocked_by: ["1"] })]);
     assert.deepEqual(queueNowSummary(blocked), { counts: "0/3", hint: "nessun task pronto" });
     assert.deepEqual(queueNowSummary(board([running("1")])), { counts: "1/3", hint: "coda vuota" });
+  });
+
+  it("con soli task in stand-by dice quanti sono: non partono da soli", () => {
+    const held = board([running("1"), task("2", "standby"), task("3", "standby")]);
+    assert.deepEqual(queueNowSummary(held), { counts: "1/3", hint: "2 in stand-by" });
   });
 
   it("in pausa niente numeri; fuori fascia oraria i numeri restano", () => {

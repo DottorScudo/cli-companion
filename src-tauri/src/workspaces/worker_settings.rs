@@ -90,7 +90,7 @@ fn default_permission() -> PermissionMode {
 
 /// Il permesso nel JSON e' il testo storico; un valore sconosciuto vale il
 /// default (non rende illeggibile l'intero workspace).
-mod permission_format {
+pub(super) mod permission_format {
     use super::{PermissionMode, DEFAULT_WORKER_PERMISSION};
     use serde::{Deserialize, Deserializer, Serializer};
 

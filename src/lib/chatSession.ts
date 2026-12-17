@@ -90,13 +90,22 @@ const DOT_LABELS: Record<SessionDot, string> = {
 };
 
 /**
+ * Stati in cui un worker sta lavorando. Un worker riceve il prompt dalla riga di comando, quindi
+ * l'agente del suo tab non passa mai da "Invio" e il tono resta fermo: lo dice solo il suo stato.
+ */
+const WORKER_WORKING = new Set(["starting", "running", "background", "delivering"]);
+
+/**
  * Lo stato della sessione dal tono del tab e, per un worker, dal suo stato: un
- * worker fallito o completato lo dice anche se l'agente e' fermo.
+ * worker fallito o completato lo dice anche se l'agente e' fermo, e uno che lavora
+ * e' "al lavoro" anche se l'agente del tab non l'ha mai segnalato. Una richiesta
+ * di risposta dell'agente vince sul lavoro.
  */
 export function sessionDot(tone: "busy" | "idle" | "done" | "attention", workerStatus?: string | null): SessionDot {
   if (workerStatus === "failed") return "err";
   if (workerStatus === "completed") return "ok";
   if (workerStatus === "needs_input" || workerStatus === "awaiting_answer") return "wait";
+  if (tone !== "attention" && workerStatus && WORKER_WORKING.has(workerStatus)) return "run";
   switch (tone) {
     case "busy":
       return "run";

@@ -45,8 +45,12 @@ pub enum TaskEvent {
     Finish { session: Option<String>, outcome: Outcome, report: Option<Box<TaskReport>>, note: Option<String> },
     /// Archiviazione del workspace: `running` -> `queued`.
     Requeue { note: String },
-    /// "Riprova": `failed` -> `queued`.
-    Retry,
+    /// "Riprova": `failed` -> `queued`; con `standby` ("Riprova in stand-by") `failed` -> `standby`.
+    Retry { standby: bool },
+    /// "Metti in stand-by": `queued` -> `standby`.
+    Hold,
+    /// "Rilascia": `standby` -> `queued`.
+    Release,
     /// "Segna come fatto": `failed` -> `done`.
     MarkDone,
     /// Il worker `session` del tentativo `attempt`, la cui sessione era finita
@@ -140,7 +144,9 @@ impl Task {
             }
             TaskEvent::Finish { session, outcome, report, note } => self.finish(session, outcome, report, note, now),
             TaskEvent::Requeue { note } => self.requeue(note, now),
-            TaskEvent::Retry => self.retry(now),
+            TaskEvent::Retry { standby } => self.retry(standby, now),
+            TaskEvent::Hold => self.hold(now),
+            TaskEvent::Release => self.release(now),
             TaskEvent::MarkDone => self.mark_done(now),
             TaskEvent::Reopen { session, attempt, note } => self.reopen(session, attempt, note, now),
             TaskEvent::QuestionAsked { session, text, options } => self.question_asked(&session, text, options, now),
@@ -236,14 +242,34 @@ impl Task {
         Ok(())
     }
 
-    fn retry(&mut self, now: i64) -> Result<(), LifecycleError> {
+    fn retry(&mut self, standby: bool, now: i64) -> Result<(), LifecycleError> {
         let TaskState::Failed { finished, .. } = &mut self.state else {
-            return self.not_allowed(Op::Action(TaskAction::Retry));
+            let action = if standby { TaskAction::RetryStandby } else { TaskAction::Retry };
+            return self.not_allowed(Op::Action(action));
         };
         let previous = PreviousAttempt { summary: finished.report.take().map(|r| r.summary), note: self.note.take() };
+        let previous_attempt = (previous != PreviousAttempt::default()).then_some(previous);
         self.state =
-            TaskState::Queued { previous_attempt: (previous != PreviousAttempt::default()).then_some(previous) };
+            if standby { TaskState::Standby { previous_attempt } } else { TaskState::Queued { previous_attempt } };
         self.last_report = None;
+        self.updated_at = now;
+        Ok(())
+    }
+
+    fn hold(&mut self, now: i64) -> Result<(), LifecycleError> {
+        let TaskState::Queued { previous_attempt } = &mut self.state else {
+            return self.not_allowed(Op::Action(TaskAction::Standby));
+        };
+        self.state = TaskState::Standby { previous_attempt: previous_attempt.take() };
+        self.updated_at = now;
+        Ok(())
+    }
+
+    fn release(&mut self, now: i64) -> Result<(), LifecycleError> {
+        let TaskState::Standby { previous_attempt } = &mut self.state else {
+            return self.not_allowed(Op::Action(TaskAction::Release));
+        };
+        self.state = TaskState::Queued { previous_attempt: previous_attempt.take() };
         self.updated_at = now;
         Ok(())
     }
@@ -304,7 +330,7 @@ impl Task {
             TaskState::Done(f) | TaskState::Failed { finished: f, .. } => {
                 f.report.as_mut().and_then(|r| r.e2e.as_mut())
             }
-            TaskState::Queued { .. } | TaskState::Running(_) => None,
+            TaskState::Queued { .. } | TaskState::Standby { .. } | TaskState::Running(_) => None,
         };
         self.e2e_run.iter_mut().chain(in_report)
     }
@@ -314,7 +340,7 @@ impl Task {
     pub(crate) fn report_mut(&mut self) -> Option<&mut TaskReport> {
         match &mut self.state {
             TaskState::Done(f) | TaskState::Failed { finished: f, .. } => f.report.as_mut(),
-            TaskState::Queued { .. } | TaskState::Running(_) => None,
+            TaskState::Queued { .. } | TaskState::Standby { .. } | TaskState::Running(_) => None,
         }
     }
 }

@@ -22,11 +22,12 @@ progetto, [CONTRIBUTING.md](../CONTRIBUTING.md).
   (`conpty.dll` + `OpenConsole.exe` accanto all'eseguibile, vedi `src-tauri/windows/conpty/README.md`), non quello
   di sistema: su Windows 10 quest'ultimo ridisegna male le interfacce a schermo intero dei coding agent
 - Persistenza: **JSON** nella app-data dir di Tauri. Tutti i file strutturati (`workspaces.json`,
-  `launch_settings.json`, `bots.json`, `notify_sounds.json`, `schedule.json`, `boards/<workspace_id>.json`) passano
-  da `store/` (busta `{schema_version, data}`, migrazioni, backup datati, avvisi). Fanno eccezione `session.json` e
-  `scrollback/<tab_id>.txt` (blob del frontend, `session.rs`), gli archivi dei task conclusi
-   (`boards/archive/<workspace_id>.jsonl`, una riga per task), scritti con `write_atomic` / in coda al file, e i WAV dei
-  suoni di notifica personalizzati (`sounds/<ding|attention>.wav`, `write_atomic_bytes`).
+  `workspace_defaults.json`, `launch_settings.json`, `bots.json`, `notify_sounds.json`, `schedule.json`,
+  `boards/<workspace_id>.json`) passano da `store/` (busta `{schema_version, data}`, migrazioni, backup datati,
+  avvisi). Fanno eccezione `session.json` e `scrollback/<tab_id>.txt` (blob del frontend, `session.rs`), gli archivi
+  dei task conclusi (`boards/archive/<workspace_id>.jsonl`, una riga per task), scritti con `write_atomic` / in coda al
+  file, la cache delle favicon dei progetti (`favicons/<workspace_id>.json`, `favicon/cache.rs`), scritta con
+  `write_atomic`, e i WAV dei suoni di notifica personalizzati (`sounds/<ding|attention>.wav`, `write_atomic_bytes`).
 - Log: **tauri-plugin-log** (file nella cartella dei log dell'app, vedi `store/` più sotto)
 - Board dei task: **React Flow** (`@xyflow/react`) + **dagre** (`@dagrejs/dagre`) per il layout a grafo
 - Contratto Rust ↔ TypeScript: **ts-rs** (vedi "Tipi TypeScript generati")
@@ -113,6 +114,7 @@ test esclusi) sono queste:
 | `automation` | `board`, `workspaces`, `agents`, `ipc` (tipi e trait), `platform`, `validate`, `wsl`, `schedule`, `user_skills`, `store`, `awake`, `project` (tool MCP del Progetto, obiettivo dei task ed esiti dei task conclusi; `TauriHost` lo legge e vi registra le proposte e gli esiti; `lib.rs` registra `goal_tasks` come sorgente dei task collegati), `pty` (solo `workspace_of_tab`, in `TauriHost`) | — |
 | `mcp` | `automation` (`Role`, `Gates`, `lock`, nomi dei metodi), `agents`, `workspaces`, `project` (nomi delle operazioni e limiti, nello schema di `propose_project_changes`), `ipc` (client RPC) | `tauri` |
 | `project` | `store`, `validate` (errori tipizzati, `valid_workspace_id`), `board` (`valid_id`, `ID_MAX` e `id_from_title`: la regola degli id dei task; `TaskStatus` dei task collegati), `workspaces` (`Workspace` per l'interruttore, `WorkspaceStore` nei comandi per sapere se il workspace esiste, `now_millis`, `de_double_option`); i task collegati agli obiettivi arrivano da una sorgente `TaskSource` registrata da `lib.rs` (`automation::goal_tasks`) | `automation`, `agents`, `ipc`, `pty`, `mcp`; dipendono da `project` solo `lib.rs`, `workspaces/commands.rs` (`project::forget_workspace` alla rimozione di un workspace), `automation` (tool MCP e obiettivo dei task, `automation/project.rs`) e `mcp` (schema dei tool) |
+| `favicon` | `files` (`FileSystem`, `LocalFileSystem`, `Root`, `rel_path`, `segments_within`, `run_script`: legge dentro la radice con le stesse regole della tab File), `workspaces` (`Workspace`, `WorkspaceStore`), `store` (`data_dir`, `write_atomic`), `validate`, `platform`, `ttl_cache`, `automation` (solo `OutputCap`) | `board`, `ipc`, `pty`, `project`; dipendono da `favicon` solo `lib.rs` e i comandi di `workspaces` (`favicon::invalidate` alla rimozione e al cambio di cartella) |
 
 Le regole che questa tabella racchiude, e come sono garantite:
 
@@ -142,7 +144,9 @@ Le regole che questa tabella racchiude, e come sono garantite:
 Cicli che esistono davvero (e perché): `workspaces/commands.rs` e `pty/mod.rs` chiamano `AutomationState`
 perché cambiare consegna, fasce o archiviazione di un workspace, o aprire una shell, riguarda anche
 lo scheduler e i segreti di sessione; `automation::TauriHost` chiede a `pty` il workspace di un tab.
-Restano confinati ai comandi Tauri e all'host reale; la logica pura non li attraversa.
+Restano confinati ai comandi Tauri e all'host reale; la logica pura non li attraversa. Dello stesso tipo è
+`workspaces/commands.rs` e `workspaces/location.rs` → `favicon::invalidate` (rimozione e cambio di cartella cancellano
+la favicon salvata; `workspaces` non dipende da `files`, la ricerca sta in `favicon/`).
 
 ### Dove sta cosa
 
@@ -154,6 +158,7 @@ Restano confinati ai comandi Tauri e all'host reale; la logica pura non li attra
 | `store/` | persistenza JSON comune: busta versionata, migrazioni, backup, avvisi (`StoreWarning`), `write_atomic` |
 | `workspaces/` | il `Workspace` (target, avvii, impostazioni dei worker, consegna, repository, archiviazione), il suo store in memoria e `workspaces.json`, i comandi Tauri, le patch di impostazioni proposte dagli agenti |
 | `files/` | esplora risorse (tab File) con il salvataggio dell'editor sul checkout di un repository o sul worktree di un task: un repository e' la root (`.`) o uno configurato o rilevato del workspace, mai `.git`/`.worktrees`, e la sua cartella reale deve stare dentro quella del workspace (`root.rs`); `files_list`, `files_read`, `files_git_status`, `files_open` (Esplora risorse, senza allargare le capability). Percorsi validati (`path.rs`: niente `..`, assoluti, backslash, caratteri di controllo; `.git` e `.worktrees` irraggiungibili) e poi risolti con i symlink e verificati dentro la radice (`root.rs`). Il disco passa dal trait `FileSystem` (`fs.rs`): `std::fs` su Windows, script `sh` costanti con i percorsi come argomenti in una distro WSL (`wsl.rs`); elenco ordinato e tagliato a 10.000 voci, ignorati secondo `git ls-files` o, fuori da un repository, cartelle nascoste e `node_modules` (`list.rs`, `ignored.rs`), lettura fino a 1 MiB classificata testo/binario (`content.rs`), `git status --porcelain=v1 -z` (`status.rs`), si aprono con l'app predefinita solo i tipi visualizzabili di un'allowlist (testo, immagini, PDF, documenti senza macro, audio e video: `viewable.rs`), ogni altro file si puo' solo mostrare nella cartella (`open.rs`). `files_write` (`write.rs`, `text.rs`) e' l'unico che scrive: percorso risolto dentro la radice come la lettura (link che escono o rotti rifiutati), sostituzione solo se il file ha ancora l'impronta SHA-256 letta all'apertura (`FilesContent.hash`; altrimenti risponde `conflict` con lo stato attuale, e il controllo si ripete subito prima di scrivere), fine riga e BOM del file conservati, tetto di 1 MiB, file nuovo solo con `create`; scrittura atomica (`store::write_atomic_bytes` in locale, script `sh` con il contenuto su stdin di `wsl.exe` in WSL) |
+| `favicon/` | favicon del progetto per la riga del workspace nella sidebar e la sua intestazione: candidati fissi dentro il progetto con priorità documentata (`candidates.rs`), icone dichiarate da `index.html`/`public/index.html` con `href` solo relativo (`html.rs`), formato dai primi byte e tetto di 256 KB (`image.rs`), scelta pura (`search.rs`), lettura con `FileSystem` e `Root::locate` in locale (`local.rs`) o con un solo `wsl.exe` (`wsl.rs`), copia in `favicons/<workspace_id>.json` (`cache.rs`), ricerche recenti e generazioni della cache (`state.rs`); comandi `workspace_favicon`, `refresh_workspace_favicon` |
 | `agents/` | contratti (`contracts/`), registro, rilevamento, pacchetti/plugin, preset, regole dei worker; `claude_code/` è l'unica integrazione |
 | `headroom/` | proxy Headroom di compressione del contesto: impostazioni globali (`headroom.json`), controllo `/health` con cache breve, `process` (il proxy avviato dall'app con `auto_start`: un solo figlio condiviso (lock mai tenuto durante l'attesa di `/health`, fino a 120 s per i worker; i terminali interattivi non attendono), log in `logs/headroom-proxy.log`, fermato all'uscita o alla disattivazione, mai un proxy altrui), `launch_env` (la decisione che, su Windows, aggiunge ai lanci le variabili del contratto `ProxyRouting` dell'agente, senza conoscerne nessuna; l'impostazione `openai_upstream` diventa `--openai-api-url` del proxy) e comandi Tauri |
 | `board/` | la coda dei task di un workspace: modello, ciclo di vita, scheduler, vista, formato su disco, recupero, archivio (pura) |
@@ -183,8 +188,9 @@ Restano confinati ai comandi Tauri e all'host reale; la logica pura non li attra
    `AutomationState`).
 2. `setup`, in quest'ordine: `store::install_emitter` (da qui un avviso dello store diventa un evento
    `store-warning`), `store::legacy::migrate_legacy_data` (copia dei vecchi identifier), caricamento di
-   `workspaces.json`, `launch_settings.json`, `notify_sounds.json`, `bots.json`, la pulizia dei dati dell'Agents HUB e dei connettori lasciati
-   dalla 0.31 (vedi "Dati dell'Agents HUB e dei connettori" in `store/`), `launch_migration::reconcile_at_startup`
+   `workspaces.json`, `workspace_defaults.json`, `launch_settings.json`, `notify_sounds.json`, `bots.json`, la pulizia
+   dei dati dell'Agents HUB e dei connettori lasciati dalla 0.31 (vedi "Dati dell'Agents HUB e dei connettori" in
+   `store/`), `launch_migration::reconcile_at_startup`
    (dopo workspace, impostazioni degli avvii e bot:
    crea una volta sola, in modo idempotente, il “Bot derivato” `<bot>-<agente>` a cui punta un avvio predefinito
    migrato, copia del Bot del preset con l'agente fissato e nome tipo “Intake (OpenCode)”, adattato a 24 caratteri e
@@ -195,7 +201,8 @@ Restano confinati ai comandi Tauri e all'host reale; la logica pura non li attra
    e infine `ipc::start_listener` (apre il socket in modo sincrono: la porta è nota prima del primo terminale).
 3. Il frontend (`App.tsx`) avvia gli hook di fondo: `useInitialData` legge workspace, profili degli agenti, avvii
    integrati e impostazioni; `useBoardsSync` carica le board e ascolta `board-update`; `useGitSync` tiene in `gitStore` lo stato Git dei
-   workspace visibili (ogni 15 s, al focus e dopo un `board-update`; le PR aperte ogni 2 minuti); `useSessionPersistence`
+   workspace visibili (ogni 15 s, al focus e dopo un `board-update`; le PR aperte ogni 2 minuti); `useFaviconSync`
+   tiene in `faviconsStore` le favicon dei progetti visibili (vedi "Favicon dei progetti"); `useSessionPersistence`
    ripristina i tab quando workspace e profili sono pronti; `useAppEvents` registra i listener degli eventi.
 4. Quando sessione ripristinata e listener sono pronti, `useFrontendReady` chiama `frontend_ready`. Solo allora
    il timer di `automation::auto` fa il primo giro (con un tetto di 30 s se il frontend non risponde): rivaluta
@@ -246,7 +253,9 @@ ChatSession::send  ◀──── ChatHub ◀──── chat_send / chat_inte
    agente a cui si collega anche il suo TUI), il lancio ha tre passi in più, neutri per il core
    (`chat/launch.rs`): il frontend annuncia il lancio (`chat_stage_launch`, i Bot lo annunciano dal backend);
    `pty_spawn` chiede all'agente di prepararsi (`ChatBridge::prepare_launch`, con l'ambiente che avrà la shell: il
-   processo di supporto lo eredita) e mette nella shell le variabili che restituisce; `TerminalView` fa riscrivere
+   processo di supporto lo eredita) e mette nella shell le variabili che restituisce (se una non è ammessa, nome
+   riservato o valore non valido, il core la registra con `log::warn!`, ferma il processo e fa partire il tab senza
+   chat con la riga originale; `chat_open` riporta il motivo); `TerminalView` fa riscrivere
    la riga di avvio all'agente (`chat_launch_command`) prima di scriverla nella shell. A fine terminale, o
    all'uscita, `release_launch` ferma il processo. Per OpenCode: server privato per tab e TUI con `--server`
    (wiki, sezione 16 di OpenCode). Per Codex: `app-server` privato per tab (WebSocket su `127.0.0.1`, token nell'ambiente
@@ -289,9 +298,13 @@ ChatSession::send  ◀──── ChatHub ◀──── chat_send / chat_inte
    coda come `queued`. Ogni specifica proposta nomina un Bot (`bot`, obbligatorio in `propose_tasks`): all'accettazione
    `Board::check_specs` lo risolve e copia agente, modello, effort e skill nel task (snapshot; cambiare il Bot dopo non
    tocca i task in coda). I task senza `bot` si comportano come prima.
-3. **Scheduler.** Dopo ogni modifica (e a ogni giro del timer) `board::schedule` (pura) sceglie i task avviabili:
-   coda non in pausa, fascia aperta, dipendenze `done`, agente del task pronto (`AgentGate`), slot libero. Ogni scelto
-   passa a `running` e il registro emette `Effect::StartTask`.
+3. **Scheduler.** Dopo ogni modifica (e a ogni giro del timer) il registro dà il rango in fondo alla coda globale ai
+   task in attesa che non l'hanno (`Registry::rank_dirty`), poi sceglie i task avviabili. Con la coda **per progetto**
+   (predefinita) `board::schedule` (pura) su ogni board cambiata: coda non in pausa, fascia aperta, dipendenze `done`,
+   agente del task pronto (`AgentGate`), slot libero. Con la coda **globale** (`Schedule::queue_mode`) una passata unica
+   su tutte le board appena una cambia (`Registry::flush_global`): `board::schedule_global` (pura) prende i candidati di
+   tutte le board per rango, con le stesse regole per board (`scheduler::Lane`) e un limite globale di task in corso
+   (BOARD.MD, "Coda globale"). Ogni scelto passa a `running` e il registro emette `Effect::StartTask`.
 4. **Avvio.** Fuori dal lock (`automation/worktrees/start.rs`, thread dell'host): base del branch, `git fetch`, worktree
    `task/<id>` in `<repo>/.worktrees/<id>` (solo con consegna a worktree), file da copiare e comandi `setup` del
    repository, poi `emit_spawn` (`automation-spawn`) con il comando di avvio costruito dal contratto
@@ -315,6 +328,38 @@ ChatSession::send  ◀──── ChatHub ◀──── chat_send / chat_inte
 7. **Dopo.** I task conclusi oltre i 200 più recenti escono dalla board nell'archivio `.jsonl`; a ogni avvio e ogni 5
    minuti il riallineamento delle worktree ripulisce ciò che la pulizia normale ha perso. Gli stati e le transizioni sono
    in [BOARD.MD](BOARD.MD), "Ciclo di vita".
+
+### Favicon dei progetti
+
+1. **Quando.** `hooks/useFaviconSync.ts` (montato da `App.tsx`) chiama `app/favicons.ts`: all'avvio e quando un
+   progetto entra fra i visibili (anche appena aggiunto: `add_workspace` non cerca nulla e non rallenta), alla
+   selezione di un progetto (`viewWorkspaceId`), dopo il cambio di cartella (`changeWorkspaceLocation`) e, solo per i
+   progetti ancora senza favicon, ogni 5 minuti (`faviconChecksDue` in `lib/favicons.ts`). Gli archiviati non si
+   cercano. Le chiamate per lo stesso workspace non si sovrappongono (`createCoalescedRunner`).
+2. **Copia salvata, poi ricerca.** La prima volta si legge la copia salvata (`workspace_favicon`, risponde subito),
+   poi `refresh_workspace_favicon` cerca nel progetto, dentro `crate::blocking`. Un workspace cercato da meno di 15 s
+   (`FaviconState`, `TtlCache`) o archiviato risponde con la copia salvata.
+3. **Dove si cerca.** Solo dentro il progetto, mai in rete: per la radice e poi per ogni repository configurato, le
+   icone dichiarate da `index.html` e `public/index.html` (`href` relativo, senza schema, `//`, `/` iniziale, `..` o
+   `%`, risolto rispetto alla cartella della pagina), poi `favicon.svg|png|ico` in `public/`, `static/`, `app/`,
+   `src/app/`, `src/`, `assets/` e nella base, poi `src-tauri/icons/32x32.png` e `icon.png`. Vince il primo file che
+   è un'immagine PNG, ICO, JPEG, GIF, WebP o SVG riconosciuta dai primi byte e di al massimo 256 KB.
+4. **Come si legge.** Su Windows (e su Linux, per i workspace locali) ogni candidato passa da `rel_path` e
+   `Root::locate` con il `FileSystem` locale (un symlink che esce dalla radice o entra in `.git` non si legge). Su WSL
+   un solo `wsl.exe` per ricerca: uno script `sh` costante riceve radice e candidati come argomenti, restituisce i
+   file esistenti dentro la radice e si ferma alla prima icona; gli `href` delle pagine li estrae per anticipare la
+   lettura, ma scelta e verifiche (percorso reale dentro la radice, `href` accettato, formato) le rifà il Rust.
+5. **Cache.** La favicon trovata va in `favicons/<workspace_id>.json` (origine, tipo, impronta SHA-256 che fa da
+   marcatore di cambiamento, byte in base64), mai in `workspaces.json`; si riscrive solo se cambia impronta o origine,
+   si cancella se il file non c'è più. Se il progetto non si raggiunge (disco scollegato, distro che non parte) resta
+   quella salvata. `remove_workspace` e `set_workspace_location` chiamano `favicon::invalidate`: cancella la copia e
+   alza la generazione, così una ricerca partita prima non la riscrive.
+6. **Visualizzazione.** `stores/favicons.ts` tiene l'URL `data:` (solo tipi immagine noti, `faviconSrc`) per
+   workspace visibile; `components/WorkspaceFavicon.tsx` lo mostra 16px soltanto con un `<img>` (un SVG non entra mai
+   nel DOM come markup). Sta prima del nome nella riga del workspace della sidebar (`sidebar/WorkspaceRow.tsx`; senza
+   favicon l'icona `Folder` attenuata nello stesso riquadro, così le righe restano allineate) e nell'intestazione del
+   workspace (`shell/WorkspaceHeader.tsx`; senza favicon resta solo il nome). Un'immagine che il browser non decodifica
+   vale come nessuna favicon.
 
 ### Persistenza e migrazioni
 
@@ -410,6 +455,14 @@ riportato senza far perdere gli altri).
   `workspaces.json` v3 come più recente e lo mette da parte (vedi "File su disco").
 - `store.rs`: `WorkspaceStore` (un `JsonStore<Vec<Workspace>>`). Ogni modifica passa da `update` / `modify`: si
   applica a una copia, si salva e solo poi si pubblica.
+- `defaults.rs`: predefiniti dei nuovi workspace, preferenza dell'app in `workspace_defaults.json` (su `store/`, schema
+  versione 1): `WorkspaceDefaults { worker_permission, delivery }`, di fabbrica `"accept-edits"` e la consegna di
+  default; un file assente o illeggibile vale la fabbrica. Comandi `get_workspace_defaults`,
+  `set_default_worker_permission`, `set_default_delivery` (validano e normalizzano come i setter del workspace).
+  Regole allow/deny, istruzioni, modello e agente dei worker restano solo per workspace. Da non confondere con
+  l'avvio predefinito (`default_launch`, che `bots/launch_refs.rs` azzera quando un Bot sparisce): quello è un
+  riferimento che eredita, questi una copia. Interfaccia: Impostazioni › App › Workspace, gruppo “Nuovi workspace”
+  (`settings/NewWorkspaceDefaults.tsx`, `stores/workspaceDefaults.ts`, `app/actions/workspaceDefaults.ts`).
 - `validate.rs`, `delivery.rs`, `repo_config.rs`, `e2e.rs`: validazione e normalizzazione dei valori (errori
   tipizzati). `settings_patch.rs` (+ `settings_patch/`) applica in modo tutto-o-niente le modifiche proposte dagli
   agenti (`propose_settings`), con le stesse funzioni di validazione dei comandi dell'interfaccia
@@ -428,7 +481,8 @@ riportato senza far perdere gli altri).
 - `add_workspace` valida tutto prima di salvare: Windows, il path deve esistere ed essere una cartella; WSL, distro
   non vuota, path assoluto (accetta anche `C:\...` o `\\wsl$\...` convertendoli) e cartella esistente nella distro;
   niente duplicati a parità di `kind + path + distro`; nome vuoto → ultimo segmento del percorso. La verifica e il
-  controllo dei duplicati sono in `location.rs` (`Location::resolve`, `ensure_free`).
+  controllo dei duplicati sono in `location.rs` (`Location::resolve`, `ensure_free`). Il nuovo workspace riceve una
+  **copia** dei predefiniti (`WorkspaceDefaults::new_workspace`): cambiarli dopo non tocca i workspace già aggiunti.
 - `set_workspace_location(id, kind, path, distro)` ("Cambia cartella…" nel menu ⋯) cambia solo `kind`, `path` e
   `distro` del workspace, con la stessa verifica di `add_workspace`; la posizione di un altro workspace si rifiuta,
   la propria si accetta senza cambi. Cambiando `kind` la `shell` torna `None`. Si rifiuta se un task è `running` o ha
@@ -885,12 +939,13 @@ Il contratto con il frontend e con i tool MCP è [BOARD.MD](BOARD.MD). File:
 
 | File | Contenuto |
 |---|---|
-| `model.rs` | `Board`, `Task`, `Proposal`, `TaskStatus` (`queued|running|done|failed`), `WorktreeInfo`, costanti (limiti, note standard) |
+| `model.rs` | `Board`, `Task`, `Proposal`, `TaskStatus` (`queued|standby|running|done|failed`), `WorktreeInfo`, costanti (limiti, note standard) |
 | `state.rs` | `TaskState`: `Queued`, `Running(Run)` con fase `Preparing` (l'app prepara worktree e setup, nessun worker) o `Live` (il tab del worker e la sua attività), `Done(Finished)`, `Failed { finished, cause }` |
 | `lifecycle.rs`, `lifecycle/` | **l'unico posto che scrive lo stato del task**: `TaskEvent` applicato con `Task::apply`; `actions.rs` ha la tabella `permits(stato, operazione)` e `TaskAction`; `ops.rs` i metodi di `Board` (ferma, riprova, segna come fatto, archiviazione del workspace) |
 | `queue.rs`, `cascade.rs` | specifiche, proposte (accetta/scarta), modifica, riordino, eliminazione anche a cascata (indice delle dipendenze inverse) |
 | `spec.rs` | `TaskSpec`/`TaskPatch`, id (anche generati dal titolo), repository, grafo delle dipendenze, parsing di proposte e limiti |
-| `scheduler.rs`, `scheduler/tests.rs` | `schedule(board, ctx)`: quali task avviare adesso (funzione pura) |
+| `scheduler.rs`, `scheduler/tests.rs` | `schedule(board, ctx)`: quali task avviare adesso (funzione pura); `Lane`: le regole di una board (posti, repository occupati, agenti non pronti), usate anche dalla coda globale |
+| `rank.rs`, `global_queue.rs` | coda globale: ordine dei task in attesa di tutte le board per `rank`, piani dei ranghi (`rank_unranked`, `place`, rinumerazione) e `schedule_global` (funzioni pure; li applica `automation`) |
 | `agent.rs`, `agent_gate.rs` | `resolve_spec_agent` (l'agente e il modello di una specifica, via `registry::resolve_agent`) e `AgentGate`/`AgentUnavailableView` (i task in coda con l'agente non pronto, che lo scheduler salta e la vista spiega) |
 | `view.rs` | `BoardView` / `TaskView` per il frontend (`waiting_on`, `attention`, `allowed_actions`, `can_edit`, `can_reorder`, `cascade`, `limits`) e righe compatte di `list_tasks` |
 | `worker.rs` | `WorkerStatus`/`WorkerActivity`/`WorkerEnd` e la tabella di transizione pura applicata agli hook e ai segnali di consegna |
@@ -902,14 +957,16 @@ Il contratto con il frontend e con i tool MCP è [BOARD.MD](BOARD.MD). File:
 | `persist.rs`, `legacy.rs`, `legacy_settings.rs`, `legacy_goals.rs` (passi 2→3 e 3→4), `recovery.rs`, `archive.rs` | formato su disco (busta, migrazioni, righe degli archivi), migrazioni dei file (v0.11, impostazioni per agente), recupero dopo un riavvio, selezione dei task da archiviare |
 
 - **Scheduler.** `schedule` non fa nulla con la coda in pausa o con il gate chiuso (workspace archiviato, oppure con
-  fasce attive e fuori fascia); sceglie i `queued` con tutte le dipendenze `done`, nell'ordine dell'array. In modalità
+  fasce attive e fuori fascia); sceglie i `queued` con tutte le dipendenze `done`, nell'ordine dell'array (mai uno `standby`, che aspetta il rilascio dell'utente); con la coda globale l'ordine è il `rank` dei task di tutte le board (`schedule_global`). In modalità
   parallela (`pr`/`local_merge` con `parallel`) fino a `max_parallel` running, altrimenti uno per repository, comunque
   entro `max_parallel` (un task `plan`, nel suo worktree, non occupa il repository). Salta anche i task il cui agente è nel `AgentGate` del contesto (non pronto nel target del
   workspace): restano `queued` e non occupano slot (vedi “Integrazioni: stato, risolutore e prontezza”).
 - **Azioni.** `permits` è la sola tabella di cosa si può fare a un task per stato; la usano le guardie delle operazioni,
   i messaggi di errore e `allowed_actions` della vista (BOARD.MD, "Azioni consentite").
 - **Persistenza.** `<app_data>/boards/<workspace_id>.json` su `store/` (`board_store`, una `JsonFile` per workspace;
-  `BOARD_MIGRATIONS`, oggi quattro passi: `v0_to_v1`, `v1_to_v2`, `v2_to_v3`, `v3_to_v4` che toglie goal, task `deliver` e relativi campi). Al caricamento
+  `BOARD_MIGRATIONS`, oggi sei passi: `v0_to_v1`, `v1_to_v2`, `v2_to_v3`, `v3_to_v4` che toglie goal, task `deliver` e relativi campi,
+  `v4_to_v5` (stato `standby`) e `v5_to_v6` (rango della coda globale, assegnato dopo il caricamento di tutte le board
+  nell'ordine della sidebar: `Registry::rank_unranked`). Al caricamento
   `Board::from_json` migra, applica `sanitize` (limiti di `max_parallel`, un agente per ogni task)
   e `recover_after_restart` (i `running` diventano `failed`). Archivio dei conclusi: `MAX_FINISHED_KEPT` = 200, i più
   vecchi vanno in `boards/archive/<workspace_id>.jsonl`. Il tutto è descritto in BOARD.MD ("File su disco" e "Archivio dei task
@@ -938,9 +995,13 @@ dati, consegna, scheduler, tool, UI): [BOARD.MD](BOARD.MD). Struttura a strati, 
 - `host.rs`: trait `Host` (eventi Tauri, git, file, timer, workspace) e `TauriHost`; i test usano
   un host finto con i timer in linea.
 - `boards.rs`: parte del `Registry` che tiene le board (proposte, modifiche dei task, scheduler).
+  `boards/ranks.rs`: il rango nella coda globale (il registro è l'unico che vede tutte le board: applica i piani puri
+  di `board::rank` e segna da salvare le board cambiate). `boards/global.rs`: la passata dello scheduler con la coda
+  globale.
   `boards/lifecycle.rs`: avvio dei task, guardiano degli avvii, archiviazione del workspace e pulizia
   nel `Registry`. `boards/commands.rs`: logica dei comandi Tauri della UI. `boards/session.rs`: tool
-  MCP delle sessioni (Intake, revisore e pianificatore).
+  MCP delle sessioni (Intake, revisore e pianificatore). `boards/task_actions.rs`: azioni dell'utente su un task
+  (riprova, stand-by, rilascio, segna come fatto, riordino, stop).
 - `worktrees.rs`: tipi e helper condivisi di git (percorsi, `git`, verifica dei repository) e file
   della board.
   `worktrees/start.rs`: avvio di un task (base, `git fetch`, worktree, setup, spawn); `start/setup.rs`: hook del worktree appena creato.
@@ -1058,8 +1119,8 @@ istruzioni, ambiente e passi di consegna in `board/texts.rs`, `board/prompts/wor
 `board/prompts/engineering_standard.md`, descrizioni dei tool MCP, errori delle RPC). UI e commenti restano in italiano.
 
 ```text
-Intake: propose_tasks --RPC--> board.proposals --board-update--> UI: Accetta --> coda (queued)
-scheduler (dopo ogni modifica) --> running --> thread: base, worktree, setup --> emit automation-spawn
+Intake: propose_tasks --RPC--> board.proposals --board-update--> UI: Accetta --> coda (queued; Accetta in stand-by --> standby)
+scheduler (dopo ogni modifica; per progetto o coda globale) --> running --> thread: base, worktree, setup --> emit automation-spawn
 W: claude "<bootstrap>" --> get_task --> lavora, consegna (commit/push/PR/merge) --> complete_task
                                                           dopo 1,5 s: automation-close; chiuso il tab: pulizia
 ```
@@ -1073,21 +1134,23 @@ si perde (crash, chiusura dell'app) la rifa il riallineamento delle worktree (BO
 Eventi Tauri verso il frontend: `automation-spawn`, `automation-close`, `automation-update`,
 `board-update`, `task-notify`, `schedule-state`. Comandi: `automation_tab_closed`,
 `automation_sessions`, `board_get`, `board_set`, `task_create`, `task_update`, `task_action`,
-`task_move`, `proposal_decide`, `settings_proposal_decide`, `workspace_detect_repos`, `e2e_run_repo`,
+`task_move`, `queue_move`, `proposal_decide`, `settings_proposal_decide`, `workspace_detect_repos`, `e2e_run_repo`,
 `e2e_last_result`, `e2e_open_report`, `schedule_get`, `schedule_set`, `frontend_ready`. Comando di avvio del worker:
 `agents::automation_command`; permessi = `Workspace.worker_permission`, modello = `task.model`
 poi `worker_agents[<agente del task>].model`, poi il predefinito dell'agente.
 
 ### Fasce orarie e standby (`schedule.rs`, `automation/auto.rs`)
 
-`<app_data>/schedule.json` (`{enabled, windows:[{start,end}], keep_awake}`, ora locale `HH:MM`,
+`<app_data>/schedule.json` (`{enabled, windows:[{start,end}], keep_awake, queue_mode, global_max_parallel}`, ora locale `HH:MM`,
 finestra `[start, end)` che puo' attraversare la mezzanotte, max 12). Logica pura testata
 (`window_open`, `next_change`). Sono solo un **gate dello scheduler**: con schedule abilitato,
 un workspace con `use_schedule` non avvia task fuori fascia (quelli in corso finiscono);
 `BoardView.schedule_blocked` lo espone. Un thread dell'app fa un giro ogni 30 s (guardiano degli
 avvii, `schedule-state` se cambia, le board il cui gate e' cambiato ripartono). `keep_awake`: con
 il flag attivo l'app impedisce lo standby (Windows `SetThreadExecutionState`, thread dedicato)
-finche' c'e' un task `running` in un workspace non archiviato. Comandi: `schedule_get`,
+finche' c'e' un task `running` in un workspace non archiviato. Nello stesso file la modalità della coda
+(`queue_mode`: `per_project` o `global`) e il limite globale dei task in corso (`global_max_parallel`, 1..=16, default 1):
+`schedule_set` li valida e rifà subito il giro di tutte le board, senza fermare i task in corso. Comandi: `schedule_get`,
 `schedule_set`.
 
 ### `mcp.rs`, `mcp/` — server MCP stdio (`cli-companion --mcp`)
@@ -1111,9 +1174,10 @@ finche' c'e' un task `running` in un workspace non archiviato. Comandi: `schedul
 
 ### `store/` — persistenza JSON comune
 
-Componente unico per tutti i file strutturati dell'app: `workspaces.json`, `launch_settings.json`,
-`bots.json`, `notify_sounds.json`, `schedule.json`, una board per workspace (`boards/<workspace_id>.json`) e il Progetto di un workspace
-(`projects/<workspace_id>.json`, solo se il Progetto e' stato acceso e modificato). Un file e'
+Componente unico per tutti i file strutturati dell'app: `workspaces.json`, `workspace_defaults.json`,
+`launch_settings.json`, `bots.json`, `notify_sounds.json`, `schedule.json`, una board per workspace
+(`boards/<workspace_id>.json`) e il Progetto di un workspace (`projects/<workspace_id>.json`, solo se il Progetto e'
+stato acceso e modificato). Un file e'
 descritto da un `JsonFile<T>` statico (nome + catena di migrazioni, e opzionalmente
 `.validated(check)` per il controllo semantico e `.decoded_with(f)` per leggere un elenco voce per
 voce); `JsonFile::named` ne crea uno il cui nome e' noto solo a runtime (una istanza per file, con
@@ -1479,6 +1543,10 @@ src/
   accent se c'e' un update) e versione (`getVersion()`). Fino alla 0.31 c'erano anche il pulsante "Ufficio" e, con
   l'Agents HUB acceso, la barra dei mondi (Terminali e HUB, Ctrl+Maiusc+H): nella 0.32 sono stati tolti con l'HUB e
   l'Ufficio (vedi [design/piano-ui-essenziale.html](design/piano-ui-essenziale.html)).
+- `components/WorkspaceFavicon.tsx`: la favicon del progetto (16px, solo `<img>` da un URL `data:`) prima del nome
+  nella riga del workspace della sidebar ad albero (`sidebar/WorkspaceRow.tsx`, senza favicon l'icona della cartella
+  attenuata; l'azione "apri la cartella" al passaggio del mouse usa `FolderSearch`, come "Mostra nella cartella" della
+  tab File) e nell'intestazione del workspace (`shell/WorkspaceHeader.tsx`). Vedi "Favicon dei progetti".
 - `components/PaneHeader.tsx` (30px): stato, etichetta mono (prefisso "workspace /" nella vista
   globale), parola di stato dell'agente, pin / massimizza / chiudi. Area dei pannelli su
   `--pane-area` con 6px di margine; pannello attivo col bordo accent; bersaglio di
@@ -1500,17 +1568,21 @@ src/
   Il percorso incollato, scelto o lasciato nel campo passa da `toWslPath` (`lib/wslPath.ts`, `tests/wsl-path.test.mjs`):
   backslash → slash, `\\wsl.localhost\<distro>\...` → percorso Linux e distro selezionata, `C:\...` → `/mnt/c/...`.
 - `components/SettingsDialog.tsx`: un dialogo con l'interruttore App · Workspace e le pagine dell'ambito scelto
-  (definite in `lib/settingsPages.ts`, testato da `tests/settings-pages.test.mjs`). Pagina e workspace richiesti stanno
-  in `uiStore.settings` (`openSettings(tab, workspaceId)`). App: Generale (avvio predefinito, limiti di utilizzo, suoni
-  delle notifiche: vedi "`notify_sounds/`"), Agenti (`settings/IntegrationsPage.tsx`: un riquadro per agente con attivo,
-  predefinito e, per ambiente, Installa/Aggiorna; sotto "Avanzate" Headroom e la prova delle notifiche), Ruoli (`settings/bots/`), Orari, Workspace (anche gli archiviati),
-  Aggiornamenti. Workspace: Generale (nome, cartella, shell, archivia, rimuovi), Sessioni, Automazione, Consegna (con il
-  Piano), Repository. Salvataggio unico: ogni modifica si salva da sola (interruttori e scelte al cambio, campi di testo
-  all'uscita dal campo con `settings/SaveFields.tsx`) e passa da `trackSave` (`app/actions/settingsSave.ts`, stato in
-  `stores/settingsSave.ts`, regole in `lib/settingsSave.ts`, test `tests/settings-save.test.mjs`): una sola conferma
-  "Salvato" (`settings/SaveStatus.tsx`) in cima alla pagina, che mostra anche l'errore. Nessuna pagina ha un bottone
-  Salva (l'unica conferma esplicita è "Usa questa registrazione" di un suono registrato dal microfono, da ascoltare
-  prima); gli interruttori sono `ui/switch.tsx`.
+  (definite in `lib/settingsPages.ts`, testato da `tests/settings-pages.test.mjs`). Pagina e workspace richiesti
+  stanno in `uiStore.settings` (`openSettings(tab, workspaceId)`). App: Generale (avvio predefinito, limiti di
+  utilizzo, suoni delle notifiche: vedi "`notify_sounds/`"), Agenti (`settings/IntegrationsPage.tsx`: un riquadro per
+  agente con attivo, predefinito e, per ambiente, Installa/Aggiorna; sotto "Avanzate" Headroom e la prova delle
+  notifiche), Ruoli (`settings/bots/`), Orari (con la modalità della coda e il limite globale), Workspace (anche gli
+  archiviati; in fondo il gruppo “Nuovi workspace” con i predefiniti di permessi dei worker e consegna,
+  `settings/NewWorkspaceDefaults.tsx`), Aggiornamenti. Workspace: Generale (nome, cartella, shell, archivia, rimuovi),
+  Sessioni, Automazione, Consegna (con il Piano), Repository. Le righe dei permessi dei worker e delle opzioni di
+  consegna (worktree per task, metodo di merge) sono componenti condivisi tra Automazione/Consegna e i predefiniti
+  (`settings/WorkerPermissionRow.tsx`, `settings/DeliveryOptionRows.tsx`). Salvataggio unico: ogni modifica si salva
+  da sola (interruttori e scelte al cambio, campi di testo all'uscita dal campo con `settings/SaveFields.tsx`) e passa
+  da `trackSave` (`app/actions/settingsSave.ts`, stato in `stores/settingsSave.ts`, regole in `lib/settingsSave.ts`,
+  test `tests/settings-save.test.mjs`): una sola conferma "Salvato" (`settings/SaveStatus.tsx`) in cima alla pagina,
+  che mostra anche l'errore. Nessuna pagina ha un bottone Salva (l'unica conferma esplicita è "Usa questa
+  registrazione" di un suono registrato dal microfono, da ascoltare prima); gli interruttori sono `ui/switch.tsx`.
 - `lib/agents.ts`: logica pura zero-dep (etichette degli env, macchina a
   stati dell'agente per tab, testi delle notifiche), testata da
   `tests/agents.test.mjs`; `lib/integrations.ts` (etichette dei contratti, stato e azioni per env,
@@ -1534,7 +1606,7 @@ src/
   scrollback e non vengono ripristinati.
 - **Tasks Manager** (`components/tasks/`, `lib/board.ts`, `lib/boardLayout.ts`, `hooks/useBoards.ts`, `stores/boards.ts`):
   `lib/board.ts` (zero-dep, testato) ha i tipi del contratto (`BoardView`, `Task`, `Proposal`,
-  `Delivery`), i quattro stati (+ "Richiede attenzione" e "In attesa di risposta", per un task con una domanda
+  `Delivery`), i cinque stati (+ "Richiede attenzione" e "In attesa di risposta", per un task con una domanda
   pendente: stato `question` di `displayStatus`, distinto dall'attenzione) con etichette e colori, selettori, ricerca/filtri,
   formati di durata e consegna, `mergeBoard` per `rev`. `useBoardsSync` (montato da `App`) carica `board_get`
   e ascolta `board-update`, `useTaskNotify` ascolta `task-notify` (notifica di sistema); i componenti chiamano `api` e

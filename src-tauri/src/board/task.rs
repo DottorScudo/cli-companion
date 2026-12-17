@@ -125,7 +125,7 @@ impl Task {
     /// Inizio dell'ultimo tentativo.
     pub fn started_at(&self) -> Option<i64> {
         match &self.state {
-            TaskState::Queued { .. } => None,
+            TaskState::Queued { .. } | TaskState::Standby { .. } => None,
             TaskState::Running(run) => Some(run.started_at),
             TaskState::Done(f) | TaskState::Failed { finished: f, .. } => f.started_at,
         }
@@ -134,7 +134,7 @@ impl Task {
     pub fn finished_at(&self) -> Option<i64> {
         match &self.state {
             TaskState::Done(f) | TaskState::Failed { finished: f, .. } => Some(f.finished_at),
-            TaskState::Queued { .. } | TaskState::Running(_) => None,
+            TaskState::Queued { .. } | TaskState::Standby { .. } | TaskState::Running(_) => None,
         }
     }
 
@@ -142,7 +142,7 @@ impl Task {
     pub fn report(&self) -> Option<&TaskReport> {
         match &self.state {
             TaskState::Done(f) | TaskState::Failed { finished: f, .. } => f.report.as_ref(),
-            TaskState::Queued { .. } | TaskState::Running(_) => None,
+            TaskState::Queued { .. } | TaskState::Standby { .. } | TaskState::Running(_) => None,
         }
     }
 
@@ -154,10 +154,12 @@ impl Task {
         }
     }
 
-    /// Esito del tentativo precedente, finche' il task e' in coda o in corso.
+    /// Esito del tentativo precedente, finche' il task e' in coda, in stand-by o in corso.
     pub fn previous_attempt(&self) -> Option<&PreviousAttempt> {
         match &self.state {
-            TaskState::Queued { previous_attempt } => previous_attempt.as_ref(),
+            TaskState::Queued { previous_attempt } | TaskState::Standby { previous_attempt } => {
+                previous_attempt.as_ref()
+            }
             TaskState::Running(run) => run.previous_attempt.as_ref(),
             TaskState::Done(_) | TaskState::Failed { .. } => None,
         }

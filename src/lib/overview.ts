@@ -4,7 +4,7 @@
 import type { StatusTone } from "./status.ts";
 import { queueNowSummary } from "./taskQueue.ts";
 import type { QueueNowSummary } from "./taskQueue.ts";
-import type { BoardView } from "./board.ts";
+import type { BoardView, Task } from "./board.ts";
 
 /** Una sessione aperta, per contare chi lavora. */
 export interface OverviewSession {
@@ -41,6 +41,17 @@ export function homeLead(stats: OverviewStats): { waiting: string; working: stri
       ? "Nessun agente al lavoro."
       : `${running} ${running === 1 ? "agente" : "agenti"} al lavoro in ${runningWorkspaces} workspace.`;
   return { waiting: wait, working: work, text: `${wait} ${work}`, waits: waiting > 0 };
+}
+
+/**
+ * Piede della scheda di un workspace nella Home: il prossimo in coda ("Poi: #7 Titolo · altri 2") e quanti
+ * aspettano il rilascio ("· 1 in stand-by"); "Niente in coda" se non c'è nulla.
+ */
+export function nextText(queued: readonly Pick<Task, "id" | "title">[], standby: number): string {
+  const held = standby > 0 ? `${standby} in stand-by` : "";
+  if (queued.length === 0) return held ? `Niente in coda · ${held}` : "Niente in coda";
+  const others = queued.length > 1 ? ` · altri ${queued.length - 1}` : "";
+  return `Poi: #${queued[0].id} ${queued[0].title}${others}${held ? ` · ${held}` : ""}`;
 }
 
 export interface NowBarModel extends OverviewStats {

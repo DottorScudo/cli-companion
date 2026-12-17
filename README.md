@@ -141,7 +141,8 @@ terminali aperti restano aperti, ma l'agente non è più riconosciuto; alla riap
 suoi tab tornano come shell, con un avviso, senza riprendere la sessione. Un avvio predefinito
 che puntava all'integrazione non si cancella: finché non scegli un altro avvio, o la riabiliti,
 parte una shell vuota con un avviso (segnalato anche nelle pagine Avvii). I task in coda con
-quell'agente restano fermi e ripartono quando la riabiliti o ne scegli un altro; le impostazioni
+quell'agente restano fermi e ripartono quando la riabiliti o ne scegli un altro; anche quelli in
+stand-by, se li rilasci, restano fermi fino ad allora. Le impostazioni
 dei worker per quell'agente si conservano. Il pacchetto installato negli ambienti non viene
 toccato (“Rimuovi dagli ambienti” lo toglie).
 
@@ -319,7 +320,8 @@ completo in [docs/BOARD.MD](docs/BOARD.MD)):
   suite E2E, aggiunge alle specifiche dei task con flussi visibili degli scenari in linguaggio
   naturale: i worker li trasformano in test e il reviewer esegue la suite. Gli E2E restano
   opzionali: senza suite non cambia nulla.
-- **App**: lo scheduler deterministico avvia i task "Da fare" in ordine, rispettando
+- **App**: lo scheduler deterministico avvia i task "Da fare" in ordine (della coda del workspace o di quella
+  globale), rispettando
   dipendenze, slot, fasce orarie e modalità di consegna; prepara e pulisce i worktree e
   raccoglie l'esito.
 - **Worker**: un tab marcato **AUTO** che legge il task (`get_task`), lavora e **consegna da
@@ -330,9 +332,19 @@ Setup: reinstalla il plugin da **Impostazioni → Generale → Integrazioni** (p
 distro WSL). Il plugin dichiara il server MCP `cli-companion` (`cli-companion --mcp`); fuori dai
 terminali di cli-companion, o con l'app chiusa, non espone alcun tool.
 
-Stati di un task: **Da fare** (`queued`), **In corso** (`running`, con "Richiede attenzione" se il
+Stati di un task: **Da fare** (`queued`), **Stand-by** (`standby`: pronto ma trattenuto, parte solo quando lo
+rilasci con "Rilascia" e allora va in fondo alla coda; ci entra con "Metti in stand-by", "Accetta in stand-by" su una
+proposta o "Riprova in stand-by" su un fallito), **In corso** (`running`, con "Richiede attenzione" se il
 worker aspetta te), **Fatto** (`done`, già consegnato) e **Fallito** (`failed`, "Riprova" lo rimette
 in fondo alla coda riusando worktree e branch). Al riavvio dell'app i task in corso risultano falliti.
+
+**Coda per progetto o globale.** Di default ogni workspace esegue la sua coda. In **Impostazioni → App → Orari →
+Modalità della coda** puoi scegliere **Globale**: i task in coda di tutti i workspace formano un'unica coda, eseguita
+nell'ordine che scegli nella sezione **Coda globale** della Home trascinandoli, con "In cima" o, col focus su una riga,
+con **Alt+↑** / **Alt+↓** (per ogni task il workspace e cosa sta aspettando), con un limite di task in corso per tutta
+l'app (da 1 a 16, di default 1). Un workspace in pausa, fuori fascia, con il repository occupato o l'agente non pronto
+non ferma gli altri; i task già in corso non si interrompono quando cambi modalità o limite. Dettagli in
+[docs/BOARD.MD](docs/BOARD.MD), "Coda globale".
 
 ### Consegna
 

@@ -2,20 +2,18 @@ import { api } from "../../lib/tauri";
 import type { Workspace } from "../../lib/tauri";
 import {
   DELIVERY_MODES,
-  MERGE_METHODS,
   deliveryFlow,
   deliveryHelp,
   deliveryLabel,
   effectiveDelivery,
-  mergeMethodLabel,
   normalizeDelivery,
-  usesBranches,
 } from "../../lib/board";
-import type { Delivery, DeliveryMode, MergeMethod } from "../../lib/board";
+import type { Delivery, DeliveryMode } from "../../lib/board";
 import { cn } from "../../lib/utils";
 import { workspacesStore } from "../../stores/workspaces";
 import { Switch } from "../ui/switch";
-import { SettingRow, rowSelectClass, useWorkspaceOp } from "./shared";
+import DeliveryOptionRows from "./DeliveryOptionRows";
+import { SettingRow, useWorkspaceOp } from "./shared";
 
 interface Props {
   workspace: Workspace;
@@ -70,35 +68,7 @@ export default function DeliveryPage({ workspace }: Props) {
         })}
       </div>
 
-      {usesBranches(delivery.mode) && (
-        <SettingRow
-          title="Un worktree per task"
-          help="Acceso: ogni task lavora in un worktree dedicato e più task girano insieme (fino al numero di worker in Automazione). Spento: un solo worker per repository, nel checkout del repository."
-        >
-          <Switch
-            checked={delivery.parallel}
-            onCheckedChange={(parallel) => save({ parallel })}
-            label="Un worktree per task"
-          />
-        </SettingRow>
-      )}
-
-      {delivery.mode === "pr" && (
-        <SettingRow title="Metodo di merge" help="Come la pull request viene unita alla branch base.">
-          <select
-            aria-label="Metodo di merge"
-            value={delivery.merge_method}
-            onChange={(e) => save({ merge_method: e.target.value as MergeMethod })}
-            className={rowSelectClass}
-          >
-            {MERGE_METHODS.map((m) => (
-              <option key={m} value={m}>
-                {mergeMethodLabel(m)}
-              </option>
-            ))}
-          </select>
-        </SettingRow>
-      )}
+      <DeliveryOptionRows delivery={delivery} onChange={save} />
 
       <SettingRow
         title="Piano"

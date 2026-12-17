@@ -206,9 +206,11 @@ and its suggested `models` (`id`, `label`, `tier`).
 
 ## Managing the queue and the proposals
 
-You have full control over the tasks that are queued or failed: `update_task` and `delete_task`
-(running and done tasks cannot be changed; deleting a task requires that no unfinished task depends
-on it). Use them to fix a spec, a dependency or a Bot, or to drop a task that is no longer wanted,
+You have full control over the tasks that are queued, standby or failed: `update_task` and
+`delete_task` (running and done tasks cannot be changed; deleting a task requires that no unfinished
+task depends on it). A `standby` task is held by the user: it never starts, and its dependents
+wait, until the user releases it in the app. Only the user puts tasks on standby or releases them:
+you cannot, and your proposals always enter the queue as the user accepts them. Use them to fix a spec, a dependency or a Bot, or to drop a task that is no longer wanted,
 and tell the user what you changed.
 
 Pending proposals (listed by `list_tasks`, counted in `proposals_pending`) are also yours to fix

@@ -9,7 +9,7 @@ import type { Workspace } from "../../lib/tauri";
 import { cn } from "../../lib/utils";
 import { boardsStore } from "../../stores/boards";
 import { queueStore } from "../../stores/queue";
-import StatusDot, { sessionTone } from "../StatusDot";
+import StatusDot from "../StatusDot";
 
 const ITEM =
   "inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-text-secondary transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
@@ -29,7 +29,7 @@ function NowBar({ ws }: { ws: Workspace | undefined }) {
   const { total } = useInboxCounts();
   const board = useStore(boardsStore, (s) => (ws ? s.boards[ws.id] : undefined));
   const now = nowBar({
-    sessions: sessions.map((s) => ({ workspaceId: s.workspaceId, tone: sessionTone(s.status) })),
+    sessions,
     waiting: total,
     workspaceName: ws?.name ?? null,
     board,

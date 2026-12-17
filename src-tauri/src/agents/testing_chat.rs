@@ -1,7 +1,7 @@
 //! Chat finta: lo stato condiviso fra `FakeIntegration` e i test, che pilotano
 //! la sorgente (eventi dal sink catturato) e osservano i comandi ricevuti.
 
-use crate::agents::contracts::{ChatBridge, ChatContext, ChatSession, ChatSink};
+use crate::agents::contracts::{ChatBridge, ChatContext, ChatSession, ChatSink, LaunchContext};
 use crate::chat::{ChatCommand, ChatEvent, ChatFeatures, ChatItem};
 use serde_json::Value;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -31,6 +31,10 @@ pub struct FakeChat {
     pub opens: AtomicUsize,
     /// Quante volte e' stata chiusa una sessione.
     pub closes: AtomicUsize,
+    /// Variabili restituite da `prepare_launch`.
+    pub launch_env: Mutex<Vec<(String, String)>>,
+    /// Quante volte il core ha chiamato `release_launch`.
+    pub launch_releases: AtomicUsize,
 }
 
 impl Default for FakeChat {
@@ -46,6 +50,8 @@ impl Default for FakeChat {
             snapshot_error: Mutex::default(),
             opens: AtomicUsize::new(0),
             closes: AtomicUsize::new(0),
+            launch_env: Mutex::default(),
+            launch_releases: AtomicUsize::new(0),
         }
     }
 }
@@ -79,6 +85,15 @@ impl FakeChat {
 
     pub fn close_count(&self) -> usize {
         self.closes.load(Ordering::SeqCst)
+    }
+
+    /// Le variabili che `prepare_launch` restituira' da ora in poi.
+    pub fn set_launch_env(&self, env: &[(&str, &str)]) {
+        *lock(&self.launch_env) = env.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect();
+    }
+
+    pub fn launch_release_count(&self) -> usize {
+        self.launch_releases.load(Ordering::SeqCst)
     }
 }
 
@@ -124,5 +139,13 @@ impl ChatBridge for super::testing::FakeIntegration {
         *lock(&self.chat.sink) = Some(sink);
         self.chat.opens.fetch_add(1, Ordering::SeqCst);
         Ok(Box::new(FakeSession(Arc::clone(&self.chat))))
+    }
+
+    fn prepare_launch(&self, _ctx: &LaunchContext) -> Result<Vec<(String, String)>, String> {
+        Ok(lock(&self.chat.launch_env).clone())
+    }
+
+    fn release_launch(&self, _tab_id: &str) {
+        self.chat.launch_releases.fetch_add(1, Ordering::SeqCst);
     }
 }

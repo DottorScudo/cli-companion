@@ -538,7 +538,7 @@ fn delete_cascade_removes_dependents_and_cleans_the_worktree() {
     assert!(git.contains(&"C:\\p|branch -D task/a".to_string()), "{git:?}");
     assert!(boards::task_action(&st, &h, "ws-1", "d", TaskAction::DeleteCascade)
         .unwrap_err()
-        .contains("only queued or failed"));
+        .contains("only queued, standby or failed"));
 }
 
 #[test]
@@ -554,7 +554,7 @@ fn delete_removes_failed_tasks_and_cleans_their_worktree() {
     // Running non si elimina.
     assert!(boards::task_action(&st, &h, "ws-1", "c", TaskAction::Delete)
         .unwrap_err()
-        .contains("only queued or failed"));
+        .contains("only queued, standby or failed"));
     // Eliminato b (queued), poi a (failed con worktree): pulizia senza forzare.
     boards::task_action(&st, &h, "ws-1", "b", TaskAction::Delete).unwrap();
     let v = boards::task_action(&st, &h, "ws-1", "a", TaskAction::Delete).unwrap();
@@ -641,7 +641,7 @@ fn update_move_and_to_top_through_the_ui_commands() {
     let running = view(&st, &h).tasks.iter().find(|t| t.task.status() == TaskStatus::Running).unwrap().task.id.clone();
     assert!(boards::task_update(&st, &h, "ws-1", &running, &json!({"title": "x"}))
         .unwrap_err()
-        .contains("only queued or failed"));
+        .contains("only queued, standby or failed"));
     assert!(boards::task_move(&st, &h, "ws-1", &running, None).is_err());
     assert!(boards::task_action(&st, &h, "ws-1", &running, TaskAction::ToTop).is_err());
     assert!(boards::task_action(&st, &h, "ws-1", &running, TaskAction::Retry).unwrap_err().contains("only failed"));
@@ -653,7 +653,7 @@ fn intake_tools_inspect_and_fix_the_queue() {
     queue(&st, &h, vec![spec("a", &[]), spec("b", &["a"]), spec("c", &["a"])]);
     finish(&st, &h, &session_of(&st, &h, "a"), "completed");
     let list = call(&st, &h, INTAKE, "list_tasks", json!({})).unwrap();
-    assert_eq!(list["counts"], json!({"queued": 1, "running": 1, "done": 1, "failed": 0}));
+    assert_eq!(list["counts"], json!({"queued": 1, "standby": 0, "running": 1, "done": 1, "failed": 0}));
     assert_eq!(list["tasks"].as_array().unwrap().len(), 3);
     let only = call(&st, &h, INTAKE, "list_tasks", json!({"status": ["done"]})).unwrap();
     assert_eq!(only["tasks"][0]["id"], "a");
@@ -669,12 +669,14 @@ fn intake_tools_inspect_and_fix_the_queue() {
     assert!(u["task"].get("task").is_none());
     assert!(call(&st, &h, INTAKE, "update_task", json!({"id": "b", "title": "x"}))
         .unwrap_err()
-        .contains("only queued or failed"));
+        .contains("only queued, standby or failed"));
     assert!(call(&st, &h, INTAKE, "update_task", json!({"title": "x"})).unwrap_err().contains("id is missing"));
     // delete_task: queued senza dipendenti.
     let del = call(&st, &h, INTAKE, "delete_task", json!({"id": "c"})).unwrap();
     assert_eq!(del, json!({"deleted": "c"}));
-    assert!(call(&st, &h, INTAKE, "delete_task", json!({"id": "b"})).unwrap_err().contains("only queued or failed"));
+    assert!(call(&st, &h, INTAKE, "delete_task", json!({"id": "b"}))
+        .unwrap_err()
+        .contains("only queued, standby or failed"));
     assert!(call(&st, &h, INTAKE, "delete_task", json!({"id": "c"})).is_err());
 }
 

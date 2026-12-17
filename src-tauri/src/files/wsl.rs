@@ -65,13 +65,19 @@ impl<'a> WslFileSystem<'a> {
     }
 
     fn run(&self, script: &str, args: &[&str], cap: OutputCap) -> Result<String, String> {
-        let argv = sh_argv(script, args);
-        let out = run_program_with(self.ws, SCRIPT_CWD, "sh", &argv, SCRIPT_TIMEOUT, cap)?;
-        if out.ok {
-            Ok(out.stdout)
-        } else {
-            Err(failure("wsl", &out))
-        }
+        run_script(self.ws, script, args, cap)
+    }
+}
+
+/// Esegue lo script costante `script` nella distro del workspace con `args` come
+/// argomenti posizionali (un solo `wsl.exe`, tetto di `SCRIPT_TIMEOUT`); lo stdout se riesce.
+pub fn run_script(ws: &Workspace, script: &str, args: &[&str], cap: OutputCap) -> Result<String, String> {
+    let argv = sh_argv(script, args);
+    let out = run_program_with(ws, SCRIPT_CWD, "sh", &argv, SCRIPT_TIMEOUT, cap)?;
+    if out.ok {
+        Ok(out.stdout)
+    } else {
+        Err(failure("wsl", &out))
     }
 }
 

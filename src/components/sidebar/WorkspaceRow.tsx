@@ -1,11 +1,12 @@
 import { memo } from "react";
-import { ChevronRight, Folder, Plus } from "lucide-react";
+import { ChevronRight, FolderSearch, Plus } from "lucide-react";
 import { cn } from "../../lib/utils";
 import type { Workspace } from "../../lib/tauri";
 import { OPEN_IN_FILE_MANAGER, workspaceFolderPath } from "../../lib/platform";
 import { openWorkspace, toggleExpanded } from "../../app/actions/view";
 import { spawnTab } from "../../app/actions/tabs";
 import { useWorkspaceInboxCount } from "../../hooks/useInbox";
+import WorkspaceFavicon from "../WorkspaceFavicon";
 import { ArchiveConfirm, RemoveConfirm } from "./ConfirmBars";
 import RenameForm from "./RenameForm";
 import SessionRow from "./SessionRow";
@@ -20,9 +21,10 @@ import { useWorkspaceReorder } from "./useWorkspaceReorder";
 const HOVER_ACTION = "opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100";
 
 /**
- * Un workspace nell'albero della sidebar: freccia per aprirlo o chiuderlo (anche più d'uno insieme), nome
- * (apre il workspace), contatore ambra di ciò che aspetta l'utente, cartella e menu ⋯ al passaggio del mouse;
- * aperto, le sue sessioni (senza i worker). Legge dagli archivi solo ciò che gli serve.
+ * Un workspace nell'albero della sidebar: freccia per aprirlo o chiuderlo (anche più d'uno insieme), favicon
+ * del progetto (o l'icona della cartella) e nome (apre il workspace), contatore ambra di ciò che aspetta
+ * l'utente, "apri la cartella" e menu ⋯ al passaggio del mouse; aperto, le sue sessioni (prima le tue, poi i
+ * worker). Legge dagli archivi solo ciò che gli serve.
  */
 function WorkspaceRow({ ws, now }: { ws: Workspace; now: number }) {
   const view = useRowView(ws.id);
@@ -75,6 +77,7 @@ function WorkspaceRow({ ws, now }: { ws: Workspace; now: number }) {
             place === null && "text-text-secondary group-hover/line:text-foreground",
           )}
         >
+          <WorkspaceFavicon workspaceId={ws.id} placeholder />
           <span className="min-w-0 flex-1 truncate">{ws.name}</span>
           {waiting > 0 ? (
             <WaitCount count={waiting} />
@@ -89,7 +92,7 @@ function WorkspaceRow({ ws, now }: { ws: Workspace; now: number }) {
           aria-label={`${OPEN_IN_FILE_MANAGER}: ${ws.name}`}
           className={cn(ICON_BTN, HOVER_ACTION)}
         >
-          <Folder />
+          <FolderSearch />
         </button>
         <span className={cn("mr-1 flex", HOVER_ACTION, "has-[[data-state=open]]:opacity-100")}>
           <WorkspaceMenu ws={ws} />

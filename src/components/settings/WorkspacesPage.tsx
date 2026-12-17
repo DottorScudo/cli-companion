@@ -8,9 +8,13 @@ import { errorMessage } from "../../lib/errors";
 import { useStore } from "../../hooks/useStore";
 import { uiStore } from "../../stores/ui";
 import { workspacesStore } from "../../stores/workspaces";
+import NewWorkspaceDefaults from "./NewWorkspaceDefaults";
 import { SettingRow, SettingsGroup, workspaceWhere } from "./shared";
 
-/** App › Workspace: tutti i workspace, archiviati compresi, con il collegamento alle loro impostazioni. */
+/**
+ * App › Workspace: tutti i workspace, archiviati compresi, con il collegamento alle loro impostazioni, e i predefiniti
+ * dei nuovi workspace.
+ */
 export default function WorkspacesPage() {
   const list = useStore(workspacesStore, (s) => s.list);
   const active = useMemo(() => list.filter((w) => !w.archived), [list]);
@@ -100,6 +104,8 @@ export default function WorkspacesPage() {
         </SettingRow>
       ))}
       {error && <p className="pt-2 text-xs text-destructive">{error}</p>}
+
+      <NewWorkspaceDefaults />
     </div>
   );
 }

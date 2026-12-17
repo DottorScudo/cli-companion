@@ -1,14 +1,17 @@
-// Fasce orarie globali (gate dello scheduler dei task, docs/BOARD.MD). Tipi del
-// contratto, validazione, normalizzazione e testi di stato. Funzioni pure a
+// Fasce orarie globali (gate dello scheduler dei task, docs/BOARD.MD) e modalità
+// della coda (per progetto o globale). Tipi del contratto, validazione,
+// normalizzazione e testi di stato. Funzioni pure a
 // zero dipendenze, importabili sia dall'app sia dai test `node --test`.
 // La logica "finestra aperta / prossimo cambio" e' del backend (schedule.rs):
 // qui si mostra soltanto ciò che comunica (`window_open`, `next_change_at`).
 
+import type { Bounds } from "../bindings/Bounds.ts";
+import type { QueueMode } from "../bindings/QueueMode.ts";
 import type { Schedule } from "../bindings/Schedule.ts";
 import type { ScheduleState } from "../bindings/ScheduleState.ts";
 import type { ScheduleWindow } from "../bindings/ScheduleWindow.ts";
 
-export type { Schedule, ScheduleState, ScheduleWindow };
+export type { QueueMode, Schedule, ScheduleState, ScheduleWindow };
 
 /** Numero massimo di fasce. */
 export const MAX_WINDOWS = 12;
@@ -16,7 +19,33 @@ export const MAX_WINDOWS = 12;
 /** Fascia proposta da "Aggiungi": la notte, fuori dalle ore di punta. */
 export const DEFAULT_WINDOW: ScheduleWindow = { start: "20:00", end: "13:00" };
 
-export const EMPTY_SCHEDULE: Schedule = { enabled: false, windows: [], keep_awake: true };
+export const EMPTY_SCHEDULE: Schedule = {
+  enabled: false,
+  windows: [],
+  keep_awake: true,
+  queue_mode: "per_project",
+  global_max_parallel: 1,
+};
+
+/** Le modalità della coda, con il testo dell'interfaccia. */
+export const QUEUE_MODES: readonly { mode: QueueMode; label: string; description: string }[] = [
+  {
+    mode: "per_project",
+    label: "Per progetto",
+    description: "Ogni workspace esegue la sua coda, con il suo limite di task in parallelo.",
+  },
+  {
+    mode: "global",
+    label: "Globale",
+    description:
+      "I task in coda di tutti i workspace formano una coda sola, nell'ordine che scegli nella Home, con un limite di task in corso per tutta l'app.",
+  },
+];
+
+/** La coda è globale? */
+export function isGlobalQueue(s: Pick<Schedule, "queue_mode"> | null | undefined): boolean {
+  return s?.queue_mode === "global";
+}
 
 const TIME_RE = /^(\d{1,2}):(\d{2})$/;
 
@@ -71,8 +100,33 @@ export function windowDescription(w: ScheduleWindow): string {
   return crossesMidnight(w) ? `${base} (fino al giorno dopo)` : base;
 }
 
-/** Errore dell'intera configurazione (primo problema trovato) o null. */
-export function scheduleError(s: Schedule): string | null {
+/** Errore del limite globale dei task in corso (testo italiano) o null se è negli estremi. */
+export function globalLimitError(limit: number, bounds: Bounds): string | null {
+  if (!Number.isInteger(limit) || limit < bounds.min || limit > bounds.max) {
+    return `Il limite dei task in corso deve essere tra ${bounds.min} e ${bounds.max}`;
+  }
+  return null;
+}
+
+/**
+ * Bozza con la modalità della coda cambiata. Lasciando la coda globale, un limite non valido (campo vuoto, NaN
+ * o fuori dagli estremi) torna a `saved`, l'ultimo limite salvato: il campo si disattiva e l'utente non potrebbe
+ * più correggerlo, mentre il backend lo rifiuta in qualunque modalità.
+ */
+export function withQueueMode(s: Schedule, mode: QueueMode, saved: number, bounds: Bounds): Schedule {
+  const keepLimit = mode === "global" || globalLimitError(s.global_max_parallel, bounds) === null;
+  return { ...s, queue_mode: mode, global_max_parallel: keepLimit ? s.global_max_parallel : saved };
+}
+
+/**
+ * Errore dell'intera configurazione (primo problema trovato) o null. `bounds`: estremi del limite globale
+ * (dal backend); il limite conta solo con la coda globale.
+ */
+export function scheduleError(s: Schedule, bounds?: Bounds): string | null {
+  if (bounds && isGlobalQueue(s)) {
+    const err = globalLimitError(s.global_max_parallel, bounds);
+    if (err) return err;
+  }
   if (s.windows.length > MAX_WINDOWS) return `Al massimo ${MAX_WINDOWS} fasce`;
   for (let i = 0; i < s.windows.length; i++) {
     const err = windowError(s.windows[i]);
@@ -88,6 +142,8 @@ export function normalizeSchedule(s: Schedule): Schedule {
     enabled: s.enabled,
     keep_awake: s.keep_awake,
     windows: s.windows.map(normalizeWindow),
+    queue_mode: s.queue_mode,
+    global_max_parallel: s.global_max_parallel,
   };
 }
 

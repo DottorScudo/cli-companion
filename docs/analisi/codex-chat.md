@@ -38,7 +38,7 @@ Codex»; DESIGN: «Chat di un tab»). Il codice è stato scritto **senza poterlo
   --listen ws://127.0.0.1:<porta> --ws-auth capability-token --ws-token-sha256 <digest> -c ...`, avviato **in un
   thread a parte** (versione controllata, sonda degli hook, spawn); `wait_ready` su `GET /readyz`; arresto con
   `taskkill /T /F`.
-- **Riga di avvio** (`command.rs`): `--no-daemon` → `--remote <url> --remote-auth-token-env CLI_COMPANION_CODEX_REMOTE_TOKEN`;
+- **Riga di avvio** (`command.rs`): `--no-daemon` → `--remote <url> --remote-auth-token-env CODEX_CLI_COMPANION_TOKEN`;
   per le riprese le opzioni vanno dopo l'id.
 - **Override `-c`** (`overrides.rs`, `trust.rs`): server MCP e quattro hook uguali a quelli del profilo (un test li
   confronta con `package::profile`), più `hooks.state` con le impronte lette da una sonda (`hooks/list`), in memoria per

@@ -1,16 +1,8 @@
-import type { TabStatus } from "../lib/agents";
 import { statusWord } from "../lib/status";
 import type { StatusTone } from "../lib/status";
 import { cn } from "../lib/utils";
 
 export type { StatusTone };
-
-/** Tono del pallino per lo stato di una sessione. */
-export function sessionTone(status: Pick<TabStatus, "icon" | "tone">): StatusTone {
-  if (status.icon === "alert") return "wait";
-  if (status.icon === "check") return "ok";
-  return status.tone === "busy" ? "run" : "idle";
-}
 
 /**
  * Pallino di stato: pulsa al lavoro, ha un alone quando aspetta te, pieno per fatto e fallito, vuoto se

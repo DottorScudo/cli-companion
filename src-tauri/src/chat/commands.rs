@@ -44,6 +44,10 @@ fn open(app: &AppHandle, tab_id: &str, agent_id: &str, on_event: Channel<ChatEve
     let workspace_id = crate::pty::workspace_of_tab(app, tab_id).ok_or("Il terminale di questo tab non e' attivo")?;
     let target = app.state::<WorkspaceStore>().find(&workspace_id).ok_or("workspace non trovato")?.target()?;
     let hub = app.state::<ChatHub>();
+    // Il core ha scartato il lancio con la chat di questo terminale: il motivo e' il suo, non dell'agente.
+    if let Some(reason) = hub.launches.refusal(tab_id) {
+        return Err(reason);
+    }
     let ctx = ChatContext {
         tab_id: tab_id.to_string(),
         target,
