@@ -169,7 +169,7 @@ fn task_outcome(task: &Task) -> Option<TaskOutcome> {
         TaskStatus::Done if report.and_then(|r| r.verdict) == Some(Verdict::Issues) => TaskResult::ReviewIssues,
         TaskStatus::Done => TaskResult::Done,
         TaskStatus::Failed => TaskResult::Failed,
-        TaskStatus::Queued | TaskStatus::Running => return None,
+        TaskStatus::Queued | TaskStatus::Standby | TaskStatus::Running => return None,
     };
     Some(TaskOutcome {
         task_id: task.id.clone(),

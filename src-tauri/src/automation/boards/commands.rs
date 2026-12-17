@@ -4,7 +4,7 @@
 use crate::automation::project::check_task_goals;
 use crate::automation::worktrees::{check_e2e_configured, check_e2e_needs_git, ensure_repos, FolderKinds};
 use crate::automation::*;
-use crate::board::{self, parse_spec, SpecContext, TaskAction, TaskSpec};
+use crate::board::{self, parse_spec, Acceptance, SpecContext, TaskAction, TaskSpec};
 
 pub(in crate::automation) fn workspace_of<H: Host>(host: &H, ws_id: &str) -> Result<Workspace, String> {
     let ws = host.workspace(ws_id).ok_or_else(|| "workspace non trovato".to_string())?;
@@ -108,7 +108,10 @@ pub(in crate::automation) fn task_action<H: Host>(
     workspace_of(host, ws_id)?;
     let now = now_millis();
     st.run(host, |r| match action {
-        TaskAction::Retry => r.retry_task(ws_id, task_id, now),
+        TaskAction::Retry => r.retry_task(ws_id, task_id, false, now),
+        TaskAction::RetryStandby => r.retry_task(ws_id, task_id, true, now),
+        TaskAction::Standby => r.hold_task(ws_id, task_id, now),
+        TaskAction::Release => r.release_task(ws_id, task_id, now),
         TaskAction::MarkDone => r.mark_task_done(ws_id, task_id, now),
         TaskAction::Stop => r.stop_task(ws_id, task_id, now),
         TaskAction::Delete => r.delete_task(ws_id, task_id, now),
@@ -131,21 +134,22 @@ pub(in crate::automation) fn task_move<H: Host>(
     st.view(host, ws_id)
 }
 
-/// Accetta o scarta una proposta; con `task_ids` accettando entrano in coda solo quei
-/// task e le rivalidazioni di repository ed E2E riguardano solo loro.
+/// Accetta o scarta una proposta; con `how.task_ids` accettando entrano in coda solo
+/// quei task e le rivalidazioni di repository ed E2E riguardano solo loro. Con
+/// `how.standby` ("Accetta in stand-by") i task accettati entrano in stand-by.
 pub(in crate::automation) fn proposal_decide_selected<H: Host>(
     st: &AutomationState,
     host: &H,
     ws_id: &str,
     proposal_id: &str,
     accept: bool,
-    task_ids: Option<&[String]>,
+    how: Acceptance<'_>,
 ) -> Result<BoardView, String> {
     let ws = workspace_of(host, ws_id)?;
     let mut kinds = FolderKinds::new();
     if accept {
         // Nuova validazione: la modalita' di consegna o i repository possono essere cambiati.
-        let specs = st.run(host, |r| r.proposal_specs(ws_id, proposal_id, task_ids))?;
+        let specs = st.run(host, |r| r.proposal_specs(ws_id, proposal_id, how.task_ids))?;
         kinds = ensure_repos(host, &ws, specs.iter().map(|s| s.repo.as_deref()))?;
         check_e2e_needs_git(&ws, &specs, &kinds)?;
         check_e2e_configured(&ws, &specs)?;
@@ -155,7 +159,7 @@ pub(in crate::automation) fn proposal_decide_selected<H: Host>(
     let bots = host.agent_bots();
     let ctx = SpecContext { workspace_agent: ws.agent.as_deref(), bots: &bots };
     st.run(host, |r| {
-        r.decide_proposal(ws_id, proposal_id, accept, task_ids, ctx, now)?;
+        r.decide_proposal(ws_id, proposal_id, accept, how, ctx, now)?;
         r.note_no_git(ws_id, &kinds);
         Ok::<(), String>(())
     })?;

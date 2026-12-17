@@ -43,6 +43,7 @@ mod second_agent;
 mod session_end;
 mod settings;
 mod skills;
+mod standby;
 mod task_agent;
 mod worker;
 mod worker_model;
@@ -594,7 +595,7 @@ fn proposal_decide(
     proposal_id: &str,
     accept: bool,
 ) -> Result<BoardView, String> {
-    boards::proposal_decide_selected(st, h, ws_id, proposal_id, accept, None)
+    boards::proposal_decide_selected(st, h, ws_id, proposal_id, accept, crate::board::Acceptance::default())
 }
 
 /// Un task `plan` in coda nella radice, pianificato dal Bot `bot`.

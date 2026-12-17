@@ -46,15 +46,35 @@ impl Board {
         n
     }
 
-    /// "Riprova": `failed` -> `queued` in fondo alla coda. Worktree e branch
-    /// restano; l'esito precedente passa al prossimo worker (`previous_attempt`).
-    pub fn retry_task(&mut self, id: &str, now: i64) -> Result<(), String> {
-        self.apply_touching(id, TaskEvent::Retry, now)?;
+    /// "Riprova": `failed` -> `queued` in fondo alla coda; con `standby`
+    /// ("Riprova in stand-by") il task resta in stand-by finche' non si rilascia.
+    /// Worktree e branch restano; l'esito precedente passa al prossimo worker
+    /// (`previous_attempt`).
+    pub fn retry_task(&mut self, id: &str, standby: bool, now: i64) -> Result<(), String> {
+        self.apply_touching(id, TaskEvent::Retry { standby }, now)?;
+        self.move_to_back(id);
+        Ok(())
+    }
+
+    /// "Metti in stand-by": `queued` -> `standby`, al suo posto. Lo scheduler
+    /// non lo avvia e chi dipende da lui aspetta.
+    pub fn hold_task(&mut self, id: &str, now: i64) -> Result<(), String> {
+        self.apply_touching(id, TaskEvent::Hold, now)?;
+        Ok(())
+    }
+
+    /// "Rilascia": `standby` -> `queued` in fondo alla coda, come un "Riprova".
+    pub fn release_task(&mut self, id: &str, now: i64) -> Result<(), String> {
+        self.apply_touching(id, TaskEvent::Release, now)?;
+        self.move_to_back(id);
+        Ok(())
+    }
+
+    fn move_to_back(&mut self, id: &str) {
         if let Some(pos) = self.tasks.iter().position(|x| x.id == id) {
             let t = self.tasks.remove(pos);
             self.tasks.push(t);
         }
-        Ok(())
     }
 
     /// "Segna come fatto": `failed` -> `done` a mano, per un lavoro consegnato

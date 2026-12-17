@@ -9,6 +9,7 @@ import { TaskE2eBadge } from "./E2eBadges";
 import { isReview } from "../../lib/review";
 import { isPlan } from "../../lib/plan";
 import { PlanBadge } from "./PlanBadge";
+import { StandbyBadge } from "./StandbyBadge";
 import GoalChip from "../project/GoalChip";
 import { blockedByLabel, displayStatus, failReasonLabel, queueHoldLabel, workerSubStatus } from "../../lib/board";
 import type { Task } from "../../lib/board";
@@ -42,7 +43,7 @@ const EDGE_SHADOW: Record<"before" | "after", string> = {
   after: "shadow-[0_4px_0_0_var(--primary)]",
 };
 
-/** Card di un task nel Kanban: titolo (2 righe), meta, "attende X", "Aspetta te". */
+/** Card di un task nel Kanban: titolo (2 righe), meta, "attende X", "Aspetta te", "Stand-by". */
 function KanbanCard({
   task,
   tasks,
@@ -76,7 +77,13 @@ function KanbanCard({
       onDragOver={onDragOver ? (e) => onDragOver(e, task) : undefined}
       className={cn(
         "flex w-full flex-shrink-0 flex-col gap-2 rounded-lg border bg-surface px-3 py-[11px] text-left text-foreground transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        attention ? "border-status-attention/50" : task.status === "failed" ? "border-destructive/40" : "border-border",
+        attention
+          ? "border-status-attention/50"
+          : task.status === "failed"
+            ? "border-destructive/40"
+            : task.status === "standby"
+              ? "border-dashed border-border-strong"
+              : "border-border",
         selected && "bg-surface-2 ring-1 ring-primary",
         draggable && "cursor-grab active:cursor-grabbing",
         dragging && "opacity-40",
@@ -91,6 +98,7 @@ function KanbanCard({
             Aspetta te
           </span>
         )}
+        {task.status === "standby" && <StandbyBadge />}
         {isReview(task) && <ReviewBadge />}
         {isPlan(task) && <PlanBadge />}
         <FixOriginBadge task={task} tasks={tasks} />

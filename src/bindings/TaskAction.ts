@@ -3,4 +3,4 @@
 /**
  * Azione dell'utente su un task (comando `task_action`).
  */
-export type TaskAction = "retry" | "mark_done" | "stop" | "delete" | "delete_cascade" | "to_top";
+export type TaskAction = "retry" | "mark_done" | "stop" | "delete" | "delete_cascade" | "to_top" | "standby" | "release" | "retry_standby";

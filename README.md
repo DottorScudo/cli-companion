@@ -141,7 +141,8 @@ terminali aperti restano aperti, ma l'agente non è più riconosciuto; alla riap
 suoi tab tornano come shell, con un avviso, senza riprendere la sessione. Un avvio predefinito
 che puntava all'integrazione non si cancella: finché non scegli un altro avvio, o la riabiliti,
 parte una shell vuota con un avviso (segnalato anche nelle pagine Avvii). I task in coda con
-quell'agente restano fermi e ripartono quando la riabiliti o ne scegli un altro; le impostazioni
+quell'agente restano fermi e ripartono quando la riabiliti o ne scegli un altro; anche quelli in
+stand-by, se li rilasci, restano fermi fino ad allora. Le impostazioni
 dei worker per quell'agente si conservano. Il pacchetto installato negli ambienti non viene
 toccato (“Rimuovi dagli ambienti” lo toglie).
 
@@ -326,7 +327,9 @@ Setup: reinstalla il plugin da **Impostazioni → Generale → Integrazioni** (p
 distro WSL). Il plugin dichiara il server MCP `cli-companion` (`cli-companion --mcp`); fuori dai
 terminali di cli-companion, o con l'app chiusa, non espone alcun tool.
 
-Stati di un task: **Da fare** (`queued`), **In corso** (`running`, con "Richiede attenzione" se il
+Stati di un task: **Da fare** (`queued`), **Stand-by** (`standby`: pronto ma trattenuto, parte solo quando lo
+rilasci con "Rilascia" e allora va in fondo alla coda; ci entra con "Metti in stand-by", "Accetta in stand-by" su una
+proposta o "Riprova in stand-by" su un fallito), **In corso** (`running`, con "Richiede attenzione" se il
 worker aspetta te), **Fatto** (`done`, già consegnato) e **Fallito** (`failed`, "Riprova" lo rimette
 in fondo alla coda riusando worktree e branch). Al riavvio dell'app i task in corso risultano falliti.
 

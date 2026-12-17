@@ -131,6 +131,19 @@ describe("inboxItems: fonti", () => {
     assert.equal(item.at, 90);
   });
 
+  it("task fallito: blocca anche i task in stand-by che ne dipendono", () => {
+    const failed = task("4", { status: "failed", finished_at: 90 });
+    const queued = task("5", { blocked_by: ["4"] });
+    const held = task("6", { status: "standby", blocked_by: ["4"] });
+    const [item] = inboxItems(input({ boards: { w1: board({ tasks: [failed, queued, held] }) } }));
+    assert.match(item.subtitle, /blocca 2 task/);
+  });
+
+  it("un task in stand-by non è una voce: aspetta il rilascio, non una decisione", () => {
+    const held = task("6", { status: "standby" });
+    assert.deepEqual(inboxItems(input({ boards: { w1: board({ tasks: [held] }) } })), []);
+  });
+
   it("proposte di task, di impostazioni e di Piano si decidono qui", () => {
     const items = inboxItems(
       input({
