@@ -60,6 +60,14 @@ con installer firmato, `latest.json` e checksum. Controlla l'avanzamento con
 Il `tag_name` deve corrispondere alla versione nei file (`v` iniziale opzionale per
 l'updater, ma la CI crea la Release solo su tag `v*`).
 
+### Dal sito di GitHub
+
+Il commit con `npm run bump` deve essere gia' su `main`. Poi, da *Releases* ›
+*Draft a new release*, scegli un tag nuovo `vX.Y.Z` con target `main` e pubblica la
+Release (con *Generate release notes*). La pubblicazione crea il tag, il tag fa
+partire la CI e la CI aggiunge i file alla Release esistente. Per qualche minuto la
+Release resta senza file e l'updater non trova `latest.json`.
+
 ## 3. Cosa fa la CI (`.github/workflows/build-windows.yml`)
 
 Il job Linux usa Ubuntu 24.04 e verifica la versione del binario e del pacchetto Debian.

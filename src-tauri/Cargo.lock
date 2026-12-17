@@ -592,7 +592,7 @@ dependencies = [
 
 [[package]]
 name = "cli-companion"
-version = "0.31.2"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
