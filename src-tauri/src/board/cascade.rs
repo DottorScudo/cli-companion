@@ -25,7 +25,7 @@ pub(super) struct Waiters<'a> {
     by_dep: HashMap<&'a str, Vec<usize>>,
 }
 
-/// Id di un task `queued` -> i task `failed` che lo bloccano.
+/// Id di un task `queued` o `standby` -> i task `failed` che lo bloccano.
 pub(super) type Blockers<'a> = HashMap<&'a str, Vec<String>>;
 
 impl Board {
@@ -56,12 +56,12 @@ impl<'a> Waiters<'a> {
         seen.into_iter().filter_map(|i| self.tasks.get(i)).filter(|t| t.id != id).collect()
     }
 
-    /// Per ogni task `queued` bloccato, i task `failed` da cui dipende (anche
+    /// Per ogni task `queued` o `standby` bloccato, i task `failed` da cui dipende (anche
     /// indirettamente), in ordine di coda. Un task `done` nel mezzo spezza la catena.
     pub(super) fn blockers(&self) -> Blockers<'a> {
         let mut blocked = Blockers::new();
         for failed in self.tasks.iter().filter(|t| t.status() == TaskStatus::Failed) {
-            for waiting in self.dependents_of(&failed.id).into_iter().filter(|t| t.status() == TaskStatus::Queued) {
+            for waiting in self.dependents_of(&failed.id).into_iter().filter(|t| t.status().is_waiting()) {
                 blocked.entry(waiting.id.as_str()).or_default().push(failed.id.clone());
             }
         }

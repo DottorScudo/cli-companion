@@ -6,6 +6,7 @@ import {
   acceptsDrop,
   dragIntent,
   isTasksView,
+  kanbanColumnOf,
   kanbanColumns,
   kanbanMeta,
   reorderTarget,
@@ -72,6 +73,15 @@ describe("kanban", () => {
       ["f2", "f1"],
     );
   });
+  it("lo stand-by sta in Da fare, dopo la coda che parte", () => {
+    const withStandby = [task("s1", { status: "standby" }), ...tasks];
+    assert.deepEqual(
+      kanbanColumns(withStandby, NOW).queued.map((t) => t.id),
+      ["q1", "q2", "s1"],
+    );
+    assert.equal(kanbanColumnOf("standby"), "queued");
+    assert.equal(kanbanColumnOf("failed"), "failed");
+  });
   it("trascinare: il backend dice se si riordina, si riprova o niente", () => {
     assert.equal(dragIntent({ can_reorder: true, allowed_actions: ["to_top", "delete"] }), "reorder");
     assert.equal(dragIntent({ can_reorder: false, allowed_actions: ["retry", "mark_done"] }), "retry");
@@ -104,6 +114,7 @@ describe("kanban", () => {
   it("meta: modello, tempo o esito", () => {
     assert.deepEqual(kanbanMeta(task("a", { model: "opus" }), NOW), ["opus"]);
     assert.deepEqual(kanbanMeta(task("a", { attempts: 1 }), NOW), ["tentativo 2"]);
+    assert.deepEqual(kanbanMeta(task("a", { status: "standby", attempts: 1 }), NOW), ["tentativo 2"]);
     assert.deepEqual(
       kanbanMeta(task("a", { status: "running", model: "sonnet", started_at: NOW - 12 * 60_000 }), NOW),
       ["sonnet", "12m"],

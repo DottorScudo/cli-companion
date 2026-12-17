@@ -131,6 +131,13 @@ impl AutomationState {
         self.registry().load_board(board);
     }
 
+    /// Dopo il caricamento: i task in attesa senza rango (file precedenti alla
+    /// coda globale) lo ricevono nell'ordine dei workspace `order` (la sidebar),
+    /// poi dell'array. Le board si salvano al primo giro del timer.
+    pub fn rank_unranked(&self, order: &[String]) {
+        self.registry().rank_unranked(order);
+    }
+
     /// Esegue `f` sui task della board del workspace (nessuno se non ha una
     /// board) tenendo il registro: finche' `f` non torna lo scheduler non
     /// avvia nulla. `f` puo' prendere il lock dei workspace: l'ordine e' lo

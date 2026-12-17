@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   acceptLabel,
+  acceptStandbyLabel,
   allTaskIds,
   decisionTaskIds,
   reconcileProposalSelection,
@@ -115,5 +116,9 @@ describe("acceptLabel", () => {
   it("una parte: Accetta N di M", () => {
     assert.equal(acceptLabel(4, 5), "Accetta 4 di 5");
     assert.equal(acceptLabel(0, 2), "Accetta 0 di 2");
+  });
+  it("in stand-by: stesso testo con la destinazione", () => {
+    assert.equal(acceptStandbyLabel(5, 5), "Accetta in stand-by");
+    assert.equal(acceptStandbyLabel(2, 5), "Accetta 2 di 5 in stand-by");
   });
 });

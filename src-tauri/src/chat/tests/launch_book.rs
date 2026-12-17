@@ -112,3 +112,30 @@ fn unstaging_drops_the_request_but_not_the_preparation() {
     assert_eq!(book.take_staged("tab-1"), None);
     assert_eq!(book.prepared_by("tab-1").as_deref(), Some("agent-a"));
 }
+
+#[test]
+fn a_refusal_is_kept_until_the_owner_ends_or_the_tab_is_prepared_or_staged_again() {
+    let book = LaunchBook::default();
+    assert_eq!(book.refusal("tab-1"), None);
+    book.refuse("tab-1", 1, "motivo".to_string());
+    assert_eq!(book.refusal("tab-1").as_deref(), Some("motivo"));
+    // Un altro terminale che finisce non lo tocca; quello che l'ha causato si'.
+    assert_eq!(book.forget_owned_by("tab-1", 2), None);
+    assert_eq!(book.refusal("tab-1").as_deref(), Some("motivo"));
+    assert_eq!(book.forget_owned_by("tab-1", 1), None);
+    assert_eq!(book.refusal("tab-1"), None);
+    book.refuse("tab-1", 1, "motivo".to_string());
+    book.record_prepared("tab-1", "agent-a", 2);
+    assert_eq!(book.refusal("tab-1"), None);
+    book.refuse("tab-1", 2, "motivo".to_string());
+    book.stage("tab-1", "agent-a");
+    assert_eq!(book.refusal("tab-1"), None);
+}
+
+#[test]
+fn draining_also_forgets_the_refusals() {
+    let book = LaunchBook::default();
+    book.refuse("tab-1", 1, "motivo".to_string());
+    assert!(book.drain().is_empty());
+    assert_eq!(book.refusal("tab-1"), None);
+}

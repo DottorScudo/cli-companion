@@ -9,6 +9,7 @@ import {
   failedTasks,
   hasPendingQuestion,
   isParallel,
+  isWaiting,
   prUrl,
   runningTasks,
   shortReport,
@@ -186,21 +187,25 @@ export function positionsOf(tasks: readonly Pick<Task, "id" | "status">[]): Map<
 }
 
 /**
- * Perché un task in coda aspetta: "dopo 2, 3" (le posizioni dei task in coda da cui dipende), il titolo se
- * da cui dipende è già in corso, o "bloccato da X" se un task da cui dipende è fallito; `null` se può partire.
+ * Perché un task in coda (o in stand-by) aspetta: "dopo 2, 3" (le posizioni dei task in coda da cui
+ * dipende), il titolo se da cui dipende è già in corso, "X (in stand-by)" se aspetta un task trattenuto
+ * (non partirà da solo), o "bloccato da X" se un task da cui dipende è fallito; `null` se non aspetta nessuno.
  */
 export function holdText(
   task: Pick<Task, "status" | "waiting_on" | "blocked_by">,
-  tasks: Pick<Task, "id" | "title">[],
+  tasks: Pick<Task, "id" | "title" | "status">[],
   positions: ReadonlyMap<string, number>,
 ): string | null {
-  if (task.status !== "queued") return null;
+  if (!isWaiting(task.status)) return null;
   const blocked = blockedByLabel(task, tasks);
   if (blocked) return blocked;
   if (task.waiting_on.length === 0) return null;
   const parts = task.waiting_on.map((id) => {
     const pos = positions.get(id);
-    return pos !== undefined ? `#${pos}` : (tasks.find((t) => t.id === id)?.title ?? id);
+    if (pos !== undefined) return `#${pos}`;
+    const dep = tasks.find((t) => t.id === id);
+    if (!dep) return id;
+    return dep.status === "standby" ? `${dep.title} (in stand-by)` : dep.title;
   });
   return `dopo ${parts.join(", ")}`;
 }
@@ -229,6 +234,22 @@ export function queueRows(tasks: Task[]): QueueRow[] {
     first: task === first,
     hold: holdText(task, tasks, positions),
   }));
+}
+
+/** Riga di un task in stand-by: cosa aspetta oltre al rilascio, se aspetta qualcosa. */
+export interface StandbyRow {
+  task: Task;
+  /** "dopo #2" / "bloccato da X"; `null` se partirebbe appena rilasciato. */
+  hold: string | null;
+}
+
+/** Testo di un task in stand-by che non aspetta altro: parte solo quando l'utente lo rilascia. */
+export const STANDBY_HINT = "Parte quando lo rilasci, in fondo alla coda";
+
+/** I task in stand-by nell'ordine della board, con ciò che aspettano oltre al rilascio. */
+export function standbyRows(tasks: Task[]): StandbyRow[] {
+  const positions = positionsOf(tasks);
+  return tasks.filter((t) => t.status === "standby").map((task) => ({ task, hold: holdText(task, tasks, positions) }));
 }
 
 /** Cosa dice l'etichetta del primo task pronto: parte adesso (c'è un worker libero), prossimo o in pausa. */
@@ -411,5 +432,8 @@ export function queueNowSummary(
   if (board.schedule_blocked) return { counts, hint: "fuori fascia oraria" };
   const queued = board.tasks.filter((t) => t.status === "queued");
   const next = firstReady(queued);
-  return { counts, hint: next ? `prossimo #${next.id}` : queued.length > 0 ? "nessun task pronto" : "coda vuota" };
+  if (next) return { counts, hint: `prossimo #${next.id}` };
+  if (queued.length > 0) return { counts, hint: "nessun task pronto" };
+  const held = board.tasks.filter((t) => t.status === "standby").length;
+  return { counts, hint: held > 0 ? `${held} in stand-by` : "coda vuota" };
 }

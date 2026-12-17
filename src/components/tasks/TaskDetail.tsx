@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { X } from "lucide-react";
+import { Pause, X } from "lucide-react";
 import AgentBadge from "./AgentBadge";
 import BotBadge from "./BotBadge";
 import DetailActions from "./DetailActions";
@@ -115,7 +115,11 @@ export default function TaskDetail({
               statusTextClass(status),
             )}
           >
-            <span className={cn("h-1.5 w-1.5 rounded-full", statusDotClass(status))} aria-hidden="true" />
+            {status === "standby" ? (
+              <Pause className="h-3 w-3" aria-hidden="true" />
+            ) : (
+              <span className={cn("h-1.5 w-1.5 rounded-full", statusDotClass(status))} aria-hidden="true" />
+            )}
             {statusLabel(status)}
           </span>
           <KindBadge task={task} className="text-xs" />

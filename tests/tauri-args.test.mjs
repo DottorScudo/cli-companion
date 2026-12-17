@@ -27,6 +27,7 @@ function rustCommands() {
     "git/commands.rs",
     "git/publish.rs",
     "files/commands.rs",
+    "favicon/commands.rs",
     "chat/commands.rs",
     "chat/launch.rs",
     "attachments/commands.rs",

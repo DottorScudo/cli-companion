@@ -36,7 +36,13 @@ export interface TasksManagerIntent {
 
 // ---------------------------------------------------------------- Bacheca
 
-export type KanbanColumnKey = TaskStatus;
+/** Le colonne: i task in stand-by stanno in "Da fare", con il loro segno. */
+export type KanbanColumnKey = Exclude<TaskStatus, "standby">;
+
+/** La colonna di un task nella Bacheca. */
+export function kanbanColumnOf(status: TaskStatus): KanbanColumnKey {
+  return status === "standby" ? "queued" : status;
+}
 
 /** Una colonna per stato (i Fatti sono quelli degli ultimi 7 giorni, dal più recente). */
 export interface KanbanColumns extends Record<KanbanColumnKey, Task[]> {
@@ -44,12 +50,15 @@ export interface KanbanColumns extends Record<KanbanColumnKey, Task[]> {
   doneOlder: number;
 }
 
-/** Colonne della Bacheca; "Da fare" resta nell'ordine di partenza. */
+/**
+ * Colonne della Bacheca; "Da fare" resta nell'ordine di partenza, con in fondo i task in stand-by (non
+ * partono finché non si rilasciano).
+ */
 export function kanbanColumns(tasks: Task[], now: number): KanbanColumns {
   const done = doneTasks({ tasks }, now);
   const doneAll = tasks.filter((t) => t.status === "done").length;
   return {
-    queued: tasks.filter((t) => t.status === "queued"),
+    queued: [...tasks.filter((t) => t.status === "queued"), ...tasks.filter((t) => t.status === "standby")],
     running: tasks.filter((t) => t.status === "running"),
     done,
     failed: tasks.filter((t) => t.status === "failed").sort((a, b) => b.updated_at - a.updated_at),
@@ -97,6 +106,7 @@ export function kanbanMeta(task: Task, now: number): string[] {
   if (task.model) parts.push(task.model);
   switch (task.status) {
     case "queued":
+    case "standby":
       if (task.attempts > 0) parts.push(`tentativo ${task.attempts + 1}`);
       break;
     case "running": {

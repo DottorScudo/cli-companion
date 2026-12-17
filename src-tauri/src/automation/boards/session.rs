@@ -5,7 +5,7 @@ use super::commands::update_checked;
 use crate::automation::project::check_task_goals;
 use crate::automation::worktrees::{check_e2e_configured, check_e2e_needs_git, ensure_repos};
 use crate::automation::*;
-use crate::board::{parse_proposal, SpecContext, TaskSpec, TaskStatus};
+use crate::board::{parse_proposal, Acceptance, SpecContext, TaskSpec, TaskStatus};
 use serde_json::json;
 
 /// Workspace del tab che chiama un tool di sessione.
@@ -118,7 +118,7 @@ fn discard_proposal<H: Host>(st: &AutomationState, host: &H, ws: &Workspace, par
     let now = now_millis();
     let bots = host.agent_bots();
     let ctx = SpecContext { workspace_agent: ws.agent.as_deref(), bots: &bots };
-    st.run(host, |r| r.decide_proposal(&ws.id, &id, false, None, ctx, now))?;
+    st.run(host, |r| r.decide_proposal(&ws.id, &id, false, Acceptance::default(), ctx, now))?;
     Ok(json!({ "discarded": id }))
 }
 

@@ -47,11 +47,11 @@ export interface Progress {
 }
 
 /** Stati in cui un task collegato conta ancora come lavoro da fare (come `TaskLinks::progress` del backend). */
-const OPEN_TASK_STATUSES: readonly TaskStatus[] = ["queued", "running"];
+const OPEN_TASK_STATUSES: readonly TaskStatus[] = ["queued", "standby", "running"];
 
 /**
  * Avanzamento di un obiettivo, con la stessa regola del backend: `done` sono i completamenti registrati, `total` è
- * `done` più i task collegati della board ancora da fare (in coda o in corso) e non già registrati. Un task fallito
+ * `done` più i task collegati della board ancora da fare (in coda, in stand-by o in corso) e non già registrati. Un task fallito
  * non conta finché non riparte.
  */
 export function goalProgress(goal: Pick<ProjectGoal, "id" | "completions">, tasks: readonly LinkedTask[]): Progress {

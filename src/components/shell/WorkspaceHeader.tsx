@@ -8,6 +8,7 @@ import { useStore } from "../../hooks/useStore";
 import { branchLabelOf } from "../../lib/gitInfo";
 import type { Workspace } from "../../lib/tauri";
 import { cn } from "../../lib/utils";
+import WorkspaceFavicon from "../WorkspaceFavicon";
 import { boardsStore, taskCountsOf } from "../../stores/boards";
 import { gitStatusOf, gitStore } from "../../stores/git";
 import { navStore } from "../../stores/nav";
@@ -51,9 +52,9 @@ const Count = ({ children, wait = false }: { children: ReactNode; wait?: boolean
 );
 
 /**
- * Intestazione del workspace: nome, branch del checkout principale (con i commit da spingere) e WSL se
- * serve; le sezioni Sessioni · Task · Codice con i loro contatori; a destra "Nuova sessione", "Apri in" e
- * le impostazioni del workspace.
+ * Intestazione del workspace: favicon del progetto (se c'è) e nome, branch del checkout principale (con i
+ * commit da spingere) e WSL se serve; le sezioni Sessioni · Task · Codice con i loro contatori; a destra
+ * "Nuova sessione", "Apri in" e le impostazioni del workspace.
  */
 function WorkspaceHeader({ ws }: { ws: Workspace }) {
   const section = useStore(navStore, (s) => s.section);
@@ -68,6 +69,7 @@ function WorkspaceHeader({ ws }: { ws: Workspace }) {
   return (
     <header className="flex min-h-[52px] flex-shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b px-4">
       <div className="flex min-w-0 items-center gap-2.5">
+        <WorkspaceFavicon workspaceId={ws.id} />
         <h1 className="m-0 truncate text-[15px] font-semibold tracking-tight">{ws.name}</h1>
         {branch && (
           <span className={CHIP} title={branch.title}>

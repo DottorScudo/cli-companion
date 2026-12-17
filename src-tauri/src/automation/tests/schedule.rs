@@ -8,7 +8,12 @@ fn hhmm(s: &str) -> u16 {
 }
 
 fn evening() -> Schedule {
-    Schedule { enabled: true, windows: vec![Window { start: "20:00".into(), end: "23:00".into() }], keep_awake: true }
+    Schedule {
+        enabled: true,
+        windows: vec![Window { start: "20:00".into(), end: "23:00".into() }],
+        keep_awake: true,
+        ..Schedule::default()
+    }
 }
 
 /// Host con consegna in place (un worker per repository) e la fascia 20-23.

@@ -122,6 +122,25 @@ fn running_done_and_failed_tasks_are_never_rewired() {
 }
 
 #[test]
+fn standby_tasks_wait_for_the_fixes_like_queued_ones() {
+    use TaskStatus::{Done, Queued, Running, Standby};
+    let mut b = board(&[
+        (work("a", &[]), Done),
+        (spec("r", TaskKind::Review, &["a"]), Running),
+        (work("held", &["r"]), Standby),
+        (work("other", &[]), Standby),
+        (work("q", &[]), Queued),
+    ]);
+    let out = queue(&mut b, fixes(), &["other"]).unwrap();
+    assert_eq!(deps(&b, "held"), ["r", "r2"]);
+    assert_eq!(deps(&b, "other"), ["r2"]);
+    assert_eq!(out.waiting, ["held", "other"]);
+    // Le correzioni vanno davanti al primo `queued`, non a uno in stand-by.
+    assert_eq!(ids(&b), ["a", "r", "held", "other", "f", "r2", "q"]);
+    assert_eq!(b.task("held").unwrap().status(), Standby, "lo stand-by resta");
+}
+
+#[test]
 fn a_proposal_without_a_review_gates_on_every_proposed_task() {
     let mut b = scenario();
     let out = queue(&mut b, vec![work("f1", &["a"]), work("f2", &["a"])], &[]).unwrap();
@@ -149,7 +168,7 @@ fn blocks_make_unrelated_queued_tasks_wait() {
 fn invalid_blocks_are_rejected_and_the_board_is_unchanged() {
     let cases: [(&str, &str); 5] = [
         ("ghost", "blocks: unknown task 'ghost'"),
-        ("a", "blocks: task 'a' is done, only queued tasks can be made to wait"),
+        ("a", "blocks: task 'a' is done, only queued or standby tasks can be made to wait"),
         ("r", "blocks cannot contain the review itself ('r')"),
         ("f", "blocks cannot contain a task of this proposal ('f')"),
         ("r2", "blocks cannot contain a task of this proposal ('r2')"),

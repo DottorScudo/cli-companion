@@ -3,7 +3,7 @@
 //! ciclo di vita (vedi `lifecycle`).
 
 use super::agent::{check_bot_kind, resolve_spec, SpecContext};
-use super::selection::select_specs;
+use super::selection::{select_specs, Acceptance};
 use super::{
     check_plan_spec, check_review_deps, parse_spec, permits, valid_id, validate_graph, Board, LifecycleError, Op,
     Proposal, Task, TaskAction, TaskSpec, TaskStatus, MAX_PENDING_PROPOSALS, MAX_TASKS_PER_BOARD,
@@ -29,9 +29,9 @@ fn touches_agent(patch: &Value) -> bool {
 impl Board {
     // --- task nuovi e proposte ---
 
-    /// Task ancora da concludere (`queued` o `running`): quelli che contano nel limite.
+    /// Task ancora da concludere (`queued`, `standby` o `running`): quelli che contano nel limite.
     fn unfinished_count(&self) -> usize {
-        self.tasks.iter().filter(|t| matches!(t.status(), TaskStatus::Queued | TaskStatus::Running)).count()
+        self.tasks.iter().filter(|t| t.status().is_waiting() || t.status() == TaskStatus::Running).count()
     }
 
     /// Verifica i task nuovi contro la board: id validi e unici (anche rispetto
@@ -50,7 +50,7 @@ impl Board {
         }
         if self.unfinished_count() + specs.len() > MAX_TASKS_PER_BOARD {
             return Err(format!(
-                "too many unfinished tasks on the board (max {MAX_TASKS_PER_BOARD} queued or running)"
+                "too many unfinished tasks on the board (max {MAX_TASKS_PER_BOARD} queued, standby or running)"
             ));
         }
         let mut seen: HashSet<&str> = self.tasks.iter().map(|t| t.id.as_str()).collect();
@@ -170,23 +170,31 @@ impl Board {
     /// coda, nell'ordine della proposta. Se la validazione fallisce la
     /// proposta resta pendente.
     pub fn accept_proposal(&mut self, id: &str, ctx: SpecContext<'_>, now: i64) -> Result<Vec<String>, String> {
-        self.accept_selected(id, None, ctx, now)
+        self.accept_selected(id, Acceptance::default(), ctx, now)
     }
 
-    /// Come `accept_proposal`, ma con `task_ids` entrano in coda solo quei
+    /// Come `accept_proposal`, ma con `how.task_ids` entrano in coda solo quei
     /// task (nell'ordine della proposta) e gli altri vanno scartati con lei.
-    /// Un errore di selezione e' gia' scritto per l'interfaccia.
+    /// Con `how.standby` ("Accetta in stand-by") i task entrano in stand-by e
+    /// partono solo quando l'utente li rilascia. Un errore di selezione e' gia'
+    /// scritto per l'interfaccia.
     pub fn accept_selected(
         &mut self,
         id: &str,
-        task_ids: Option<&[String]>,
+        how: Acceptance<'_>,
         ctx: SpecContext<'_>,
         now: i64,
     ) -> Result<Vec<String>, String> {
-        let specs = self.selected_specs(id, task_ids)?;
+        let specs = self.selected_specs(id, how.task_ids)?;
         let specs = self.check_specs(&specs, &HashSet::new(), ctx)?;
         self.proposals.retain(|p| p.id != id);
-        Ok(self.push_specs(specs, now))
+        let ids = self.push_specs(specs, now);
+        if how.standby {
+            for task in &ids {
+                self.hold_task(task, now)?;
+            }
+        }
+        Ok(ids)
     }
 
     pub fn discard_proposal(&mut self, id: &str, now: i64) -> Result<(), String> {
@@ -198,7 +206,7 @@ impl Board {
 
     // --- modifiche dei task ---
 
-    /// Modifica parziale di un task `queued` o `failed` (`patch` = campi di
+    /// Modifica parziale di un task `queued`, `standby` o `failed` (`patch` = campi di
     /// `TaskSpec`); `repo` solo senza worktree. Chi esegue il task si
     /// ricontrolla solo se il patch contiene `agent`, `model` o `bot` (`agent:
     /// null` = quello del workspace o il predefinito globale, risolto adesso):
@@ -237,7 +245,7 @@ impl Board {
         Ok(())
     }
 
-    /// Toglie un task `queued` o `failed` che nessun task non `done` aspetta.
+    /// Toglie un task `queued`, `standby` o `failed` che nessun task non `done` aspetta.
     /// Ritorna il task rimosso (il suo worktree va ripulito da chi chiama).
     pub fn delete_task(&mut self, id: &str, now: i64) -> Result<Task, String> {
         self.require(id, Op::Action(TaskAction::Delete))?;
@@ -259,7 +267,7 @@ impl Board {
         Ok(removed)
     }
 
-    /// Toglie un task `queued` o `failed` insieme a tutti i task non `done` che
+    /// Toglie un task `queued`, `standby` o `failed` insieme a tutti i task non `done` che
     /// ne dipendono, direttamente o no. Tutto o niente: se uno dei task da
     /// togliere e' `running` non cambia nulla. Ritorna i task rimossi (i loro
     /// worktree vanno ripuliti da chi chiama).
@@ -315,6 +323,29 @@ impl Board {
         self.require(id, Op::Action(TaskAction::ToTop))?;
         let t = self.take_task(id)?;
         let at = self.tasks.iter().position(|x| x.status() == TaskStatus::Queued).unwrap_or(self.tasks.len());
+        self.tasks.insert(at, t);
+        self.updated_at = now;
+        Ok(())
+    }
+
+    /// Il task `id` si puo' riordinare adesso (e' `queued`).
+    pub fn check_reorder(&self, id: &str) -> Result<(), String> {
+        self.require(id, Op::Reorder)?;
+        Ok(())
+    }
+
+    /// Dopo un riordino nella coda globale: il `queued` `id` passa, nell'array,
+    /// davanti al primo altro `queued` con un rango maggiore (in fondo se non ce
+    /// ne sono), cosi' la coda della board segue l'ordine globale.
+    pub fn follow_rank(&mut self, id: &str, now: i64) -> Result<(), String> {
+        let key = |rank: Option<i64>| (rank.is_none(), rank.unwrap_or(0));
+        let rank = key(self.require(id, Op::Reorder)?.rank);
+        let t = self.take_task(id)?;
+        let at = self
+            .tasks
+            .iter()
+            .position(|x| x.status() == TaskStatus::Queued && key(x.rank) > rank)
+            .unwrap_or(self.tasks.len());
         self.tasks.insert(at, t);
         self.updated_at = now;
         Ok(())

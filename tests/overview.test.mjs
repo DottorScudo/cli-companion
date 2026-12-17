@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { homeLead, nowBar, overviewStats, waitingText } from "../src/lib/overview.ts";
+import { homeLead, nextText, nowBar, overviewStats, waitingText } from "../src/lib/overview.ts";
 
 const s = (workspaceId, tone) => ({ workspaceId, tone });
 
@@ -53,5 +53,16 @@ describe("quadro d'insieme", () => {
     const model = nowBar({ sessions: [], waiting: 1, workspaceName: "api", board: undefined });
     assert.equal(model.waitingWord, "aspetta te");
     assert.deepEqual(model.queue, { workspaceName: "api", counts: null, hint: null });
+  });
+});
+
+describe("Home: piede della scheda di un workspace", () => {
+  const q = (id) => ({ id, title: `Task ${id}` });
+  it("il prossimo in coda, gli altri e gli stand-by", () => {
+    assert.equal(nextText([], 0), "Niente in coda");
+    assert.equal(nextText([q("7")], 0), "Poi: #7 Task 7");
+    assert.equal(nextText([q("7"), q("8"), q("9")], 0), "Poi: #7 Task 7 · altri 2");
+    assert.equal(nextText([q("7")], 2), "Poi: #7 Task 7 · 2 in stand-by");
+    assert.equal(nextText([], 1), "Niente in coda · 1 in stand-by");
   });
 });

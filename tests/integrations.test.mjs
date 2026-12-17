@@ -151,27 +151,47 @@ describe("integrazioni: abilitate e predefinita", () => {
 describe("integrazioni: impatto della disabilitazione", () => {
   const task = (agent, taskStatus) => ({ agent, status: taskStatus });
 
-  it("conta terminali e task in coda dell'agente", () => {
+  it("conta terminali, task in coda e in stand-by dell'agente", () => {
     const impact = disableImpact(
       "a",
       ["a", null, "b", "a"],
-      [task("a", "queued"), task("a", "running"), task("a", "done"), task("b", "queued"), task("a", "queued")],
+      [
+        task("a", "queued"),
+        task("a", "running"),
+        task("a", "done"),
+        task("b", "queued"),
+        task("a", "queued"),
+        task("a", "standby"),
+        task("b", "standby"),
+      ],
     );
-    assert.deepEqual(impact, { tabs: 2, queuedTasks: 2 });
+    assert.deepEqual(impact, { tabs: 2, queuedTasks: 2, standbyTasks: 1 });
   });
 
   it("nulla da contare", () => {
-    assert.deepEqual(disableImpact("a", [], []), { tabs: 0, queuedTasks: 0 });
-    assert.deepEqual(disableImpact("a", [null, "b"], [task("b", "queued")]), { tabs: 0, queuedTasks: 0 });
+    assert.deepEqual(disableImpact("a", [], []), { tabs: 0, queuedTasks: 0, standbyTasks: 0 });
+    const others = [task("b", "queued"), task("b", "standby")];
+    assert.deepEqual(disableImpact("a", [null, "b"], others), { tabs: 0, queuedTasks: 0, standbyTasks: 0 });
   });
 
   it("testo della conferma: singolare, plurale e assenza", () => {
-    assert.deepEqual(disableImpactLines("Agent A", { tabs: 0, queuedTasks: 0 }), []);
-    const [tabs] = disableImpactLines("Agent A", { tabs: 1, queuedTasks: 0 });
+    assert.deepEqual(disableImpactLines("Agent A", { tabs: 0, queuedTasks: 0, standbyTasks: 0 }), []);
+    const [tabs] = disableImpactLines("Agent A", { tabs: 1, queuedTasks: 0, standbyTasks: 0 });
     assert.match(tabs, /^1 terminale aperto con Agent A/);
-    const lines = disableImpactLines("Agent A", { tabs: 3, queuedTasks: 2 });
+    const lines = disableImpactLines("Agent A", { tabs: 3, queuedTasks: 2, standbyTasks: 0 });
     assert.equal(lines.length, 2);
     assert.match(lines[0], /^3 terminali aperti con Agent A/);
     assert.match(lines[1], /^2 task in coda con Agent A: si fermano con un avviso/);
+  });
+
+  it("testo della conferma: i task in stand-by hanno una riga loro", () => {
+    const impact = (standbyTasks) => ({ tabs: 0, queuedTasks: 0, standbyTasks });
+    assert.deepEqual(disableImpactLines("Agent A", impact(1)), [
+      "1 task in stand-by con Agent A: se lo rilasci resta fermo finché non la riabiliti.",
+    ]);
+    assert.deepEqual(disableImpactLines("Agent A", impact(2)), [
+      "2 task in stand-by con Agent A: se li rilasci restano fermi finché non la riabiliti.",
+    ]);
+    assert.equal(disableImpactLines("Agent A", { tabs: 1, queuedTasks: 1, standbyTasks: 1 }).length, 3);
   });
 });

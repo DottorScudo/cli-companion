@@ -1,12 +1,14 @@
 import { useState } from "react";
-import { Loader2, RotateCcw, SquareTerminal } from "lucide-react";
+import { Loader2, Pause, RotateCcw, SquareTerminal } from "lucide-react";
 import { focusTerminal, openManager } from "../../app/actions/view";
 import { storeBoard } from "../../app/boards";
 import { workspaceUpdated } from "../../app/actions/workspaces";
 import { useStore } from "../../hooks/useStore";
 import { useTaskAgents } from "../../hooks/useTaskAgents";
+import { ACTION_LABELS } from "../../lib/board";
 import { attentionInfo } from "../../lib/inbox";
 import type { InboxItem } from "../../lib/inbox";
+import { canDo } from "../../lib/taskActions";
 import { failureReason } from "../../lib/taskPanel";
 import { api } from "../../lib/tauri";
 import type { Workspace } from "../../lib/tauri";
@@ -51,9 +53,12 @@ function WaitingBody({ item }: { item: InboxItem }) {
   );
 }
 
-/** Task fallito: motivo, Riprova (lo rimette in coda) e Apri log (la sessione del worker, o il task). */
+/**
+ * Task fallito: motivo, Riprova (lo rimette in coda), Riprova in stand-by (torna da fare ma parte solo al
+ * rilascio) e Apri log (la sessione del worker, o il task).
+ */
 function FailedBody({ item }: { item: InboxItem }) {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"retry" | "retry_standby" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const session = item.source.kind === "task" ? item.source.task.session : null;
   const tabOpen = useStore(tabsStore, (s) => session !== null && s.some((t) => t.key === session));
@@ -61,14 +66,14 @@ function FailedBody({ item }: { item: InboxItem }) {
   const task = item.source.task;
   const reason = failureReason(task);
 
-  const retry = async () => {
-    setBusy(true);
+  const retry = async (action: "retry" | "retry_standby") => {
+    setBusy(action);
     setError(null);
     try {
-      storeBoard(await api.taskAction(item.workspaceId, task.id, "retry"));
+      storeBoard(await api.taskAction(item.workspaceId, task.id, action));
     } catch (e) {
       setError(String(e));
-      setBusy(false);
+      setBusy(null);
     }
   };
 
@@ -81,14 +86,30 @@ function FailedBody({ item }: { item: InboxItem }) {
         </p>
       )}
       <div className="flex flex-wrap gap-1.5">
-        <button type="button" disabled={busy} onClick={() => void retry()} className={BTN_PRIMARY}>
-          {busy ? (
+        <button type="button" disabled={busy !== null} onClick={() => void retry("retry")} className={BTN_PRIMARY}>
+          {busy === "retry" ? (
             <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
           ) : (
             <RotateCcw aria-hidden="true" />
           )}
-          Riprova
+          {ACTION_LABELS.retry}
         </button>
+        {canDo(task, "retry_standby") && (
+          <button
+            type="button"
+            disabled={busy !== null}
+            title="Torna da fare ma non parte finché non lo rilasci"
+            onClick={() => void retry("retry_standby")}
+            className={BTN_SECONDARY}
+          >
+            {busy === "retry_standby" ? (
+              <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            ) : (
+              <Pause aria-hidden="true" />
+            )}
+            {ACTION_LABELS.retry_standby}
+          </button>
+        )}
         {tabOpen && session ? (
           <button type="button" onClick={() => focusTerminal(session)} className={BTN_SECONDARY}>
             <SquareTerminal aria-hidden="true" />

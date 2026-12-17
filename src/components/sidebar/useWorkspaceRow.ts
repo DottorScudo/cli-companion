@@ -5,7 +5,7 @@ import { useStore, useStores } from "../../hooks/useStore";
 import { configStore, defaultLaunchFor } from "../../stores/config";
 import { layoutStore, viewWorkspaceId } from "../../stores/layout";
 import { navStore } from "../../stores/nav";
-import { sameSidebarTerminals, sidebarTerminals } from "../../stores/selectors";
+import { manualFirst, sameSidebarTerminals, sidebarTerminals } from "../../stores/selectors";
 import type { SidebarTerminal } from "../../stores/selectors";
 import { runtimeStore } from "../../stores/tabRuntime";
 import { tabsStore } from "../../stores/tabs";
@@ -31,18 +31,20 @@ export function useRowExpanded(id: string): boolean {
   return useStore(navStore, (s) => s.expanded.includes(id));
 }
 
-/** Sessioni dell'utente del workspace (senza i worker), nell'ordine della griglia. */
+/** Sessioni del workspace: prima quelle dell'utente, poi i worker, ciascun gruppo nell'ordine della griglia. */
 export function useRowSessions(id: string): SidebarTerminal[] {
   const compute = useCallback(() => {
     const { builtinLaunches } = configStore.getState();
-    return sidebarTerminals(
-      id,
-      layoutStore.getState().layout,
-      tabsStore.getState(),
-      runtimeStore.getState(),
-      workspacesStore.getState().list,
-      builtinLaunches,
-    ).filter((t) => !t.worker);
+    return manualFirst(
+      sidebarTerminals(
+        id,
+        layoutStore.getState().layout,
+        tabsStore.getState(),
+        runtimeStore.getState(),
+        workspacesStore.getState().list,
+        builtinLaunches,
+      ),
+    );
   }, [id]);
   return useStores(TERMINAL_STORES, compute, sameSidebarTerminals);
 }

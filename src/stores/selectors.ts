@@ -4,8 +4,10 @@
 
 import { countNeedingInput } from "../lib/agents.ts";
 import type { TabStatus } from "../lib/agents.ts";
+import { sessionDot } from "../lib/chatSession.ts";
 import type { LayoutState } from "../lib/layout.ts";
 import { allLaunches } from "../lib/launch.ts";
+import type { StatusTone } from "../lib/status.ts";
 import type { BuiltinLaunch, Workspace } from "../lib/tauri.ts";
 import { sameStatus, statusOf } from "./tabRuntime.ts";
 import type { RuntimeState, TabRuntime } from "./tabRuntime.ts";
@@ -17,7 +19,12 @@ export interface SidebarTerminal {
   workspaceId: string;
   label: string;
   status: TabStatus;
-  /** Sessione di un worker (task della coda): nella sidebar non compare. */
+  /**
+   * Lo stato mostrato (pallino e parola): quello del tab e, per un worker, quello del suo task. Da usare
+   * al posto di `status` per sapere se la sessione lavora, aspetta l'utente o è finita.
+   */
+  tone: StatusTone;
+  /** Sessione di un worker (task della coda): nella sidebar segue quelle dell'utente, con il badge AUTO. */
   worker: boolean;
   /** Quando è stata aperta (ms); assente per quelle ripristinate. */
   openedAt?: number;
@@ -61,6 +68,11 @@ export function sidebarTerminals(
   });
 }
 
+/** Prima le sessioni dell'utente, poi quelle dei worker, ciascun gruppo nell'ordine della griglia. */
+export function manualFirst(sessions: readonly SidebarTerminal[]): SidebarTerminal[] {
+  return [...sessions.filter((t) => !t.worker), ...sessions.filter((t) => t.worker)];
+}
+
 /** Sessioni aperte di tutti i workspace (Home, palette), workspace per workspace nell'ordine dell'elenco. */
 export function allSessions(
   layout: LayoutState,
@@ -81,11 +93,13 @@ function terminalOf(
 ): SidebarTerminal {
   const rt = runtime[tab.key];
   const ws = workspaces.find((w) => w.id === tab.workspaceId);
+  const status = statusOf(rt);
   const terminal: SidebarTerminal = {
     key: tab.key,
     workspaceId: tab.workspaceId,
     label: tabLabel(tab, rt, ws, builtins),
-    status: statusOf(rt),
+    status,
+    tone: sessionDot(status.tone, rt?.automation?.status),
     worker: tab.automated === true,
     active,
   };
@@ -103,6 +117,7 @@ export function sameSidebarTerminals(a: SidebarTerminal[], b: SidebarTerminal[])
         t.key === u.key &&
         t.workspaceId === u.workspaceId &&
         t.label === u.label &&
+        t.tone === u.tone &&
         t.worker === u.worker &&
         t.openedAt === u.openedAt &&
         t.active === u.active &&

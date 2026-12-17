@@ -93,6 +93,14 @@ pub(super) fn release(tab_id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agents::is_valid_env_name;
+
+    /// Il core scarta in silenzio (e fa partire il tab senza chat) le variabili
+    /// con un nome non ammesso: il token deve poter arrivare alla shell.
+    #[test]
+    fn the_variable_names_prepare_launch_returns_are_valid_for_the_shell() {
+        assert!(is_valid_env_name(TOKEN_ENV), "{TOKEN_ENV}");
+    }
 
     #[test]
     fn a_tab_that_was_never_prepared_keeps_its_line() {

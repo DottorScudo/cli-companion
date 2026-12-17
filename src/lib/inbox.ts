@@ -3,7 +3,7 @@
 // worker, task falliti) e le proposte che si decidevano in quattro posti (di task dal Task Intake o dal
 // revisore, di impostazioni, di Piano). Funzioni pure a zero dipendenze, importabili dall'app e dai test.
 
-import { displayStatus, formatDuration, shortReport } from "./board.ts";
+import { displayStatus, formatDuration, isWaiting, shortReport } from "./board.ts";
 import type { BoardView, Proposal, SettingsProposalView, Task } from "./board.ts";
 import type { ProjectProposal } from "./project.ts";
 import { proposalHeading } from "./review.ts";
@@ -133,7 +133,7 @@ function waitingTaskItem(workspaceId: string, task: Task, question: boolean, ope
 }
 
 function failedItem(workspaceId: string, task: Task, tasks: readonly Task[]): InboxItem {
-  const blocking = tasks.filter((t) => t.status === "queued" && t.blocked_by.includes(task.id)).length;
+  const blocking = tasks.filter((t) => isWaiting(t.status) && t.blocked_by.includes(task.id)).length;
   const reason = failureReason(task);
   const subtitle = [reason || "Task fallito", blocking > 0 ? `blocca ${plural(blocking, "task", "task")}` : ""]
     .filter(Boolean)

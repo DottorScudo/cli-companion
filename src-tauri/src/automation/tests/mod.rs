@@ -23,6 +23,7 @@ mod e2e;
 mod e2e_cancel;
 mod e2e_manual;
 mod free_mode;
+mod global_queue;
 mod handoff;
 mod partial_accept;
 mod plan;
@@ -43,6 +44,7 @@ mod second_agent;
 mod session_end;
 mod settings;
 mod skills;
+mod standby;
 mod task_agent;
 mod worker;
 mod worker_model;
@@ -215,6 +217,7 @@ impl FakeHost {
                 Some(w)
             }
             "ws-2" => Some(ws("ws-2", "Linux", "wsl")),
+            "ws-3" => Some(ws("ws-3", "Terzo", "windows")),
             _ => None,
         }
     }
@@ -472,7 +475,7 @@ impl Host for FakeHost {
         self.notices.lock().unwrap().push(notice.clone());
     }
     fn workspaces(&self) -> Vec<Workspace> {
-        ["ws-1", "ws-2"].iter().filter_map(|id| self.ws_for(id)).collect()
+        ["ws-1", "ws-2", "ws-3"].iter().filter_map(|id| self.ws_for(id)).collect()
     }
     fn local_minute(&self, _now: i64) -> u16 {
         *self.minute.lock().unwrap()
@@ -594,7 +597,7 @@ fn proposal_decide(
     proposal_id: &str,
     accept: bool,
 ) -> Result<BoardView, String> {
-    boards::proposal_decide_selected(st, h, ws_id, proposal_id, accept, None)
+    boards::proposal_decide_selected(st, h, ws_id, proposal_id, accept, crate::board::Acceptance::default())
 }
 
 /// Un task `plan` in coda nella radice, pianificato dal Bot `bot`.
