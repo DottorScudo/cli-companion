@@ -301,6 +301,7 @@ pub async fn remove_workspace(app: AppHandle, id: String) -> Result<(), String> 
         if let Some(ws) = removed {
             app.state::<AutomationState>().remove_board(&TauriHost(app.clone()), &ws);
             crate::project::forget_workspace(&app, &ws.id);
+            crate::favicon::invalidate(&app, &ws.id);
         }
         Ok(())
     })

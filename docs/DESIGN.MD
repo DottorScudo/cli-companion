@@ -25,7 +25,8 @@ progetto, [CONTRIBUTING.md](../CONTRIBUTING.md).
   `launch_settings.json`, `bots.json`, `schedule.json`, `boards/<workspace_id>.json`) passano da `store/`
   (busta `{schema_version, data}`, migrazioni, backup datati, avvisi). Fanno eccezione `session.json` e
   `scrollback/<tab_id>.txt` (blob del frontend, `session.rs`) e gli archivi dei task conclusi
-   (`boards/archive/<workspace_id>.jsonl`, una riga per task), scritti con `write_atomic` / in coda al file.
+   (`boards/archive/<workspace_id>.jsonl`, una riga per task), scritti con `write_atomic` / in coda al file, e la
+   cache delle favicon dei progetti (`favicons/<workspace_id>.json`, `favicon/cache.rs`), scritta con `write_atomic`.
 - Log: **tauri-plugin-log** (file nella cartella dei log dell'app, vedi `store/` più sotto)
 - Board dei task: **React Flow** (`@xyflow/react`) + **dagre** (`@dagrejs/dagre`) per il layout a grafo
 - Contratto Rust ↔ TypeScript: **ts-rs** (vedi "Tipi TypeScript generati")
@@ -112,6 +113,7 @@ test esclusi) sono queste:
 | `automation` | `board`, `workspaces`, `agents`, `ipc` (tipi e trait), `platform`, `validate`, `wsl`, `schedule`, `user_skills`, `store`, `awake`, `project` (tool MCP del Progetto, obiettivo dei task ed esiti dei task conclusi; `TauriHost` lo legge e vi registra le proposte e gli esiti; `lib.rs` registra `goal_tasks` come sorgente dei task collegati), `pty` (solo `workspace_of_tab`, in `TauriHost`) | — |
 | `mcp` | `automation` (`Role`, `Gates`, `lock`, nomi dei metodi), `agents`, `workspaces`, `project` (nomi delle operazioni e limiti, nello schema di `propose_project_changes`), `ipc` (client RPC) | `tauri` |
 | `project` | `store`, `validate` (errori tipizzati, `valid_workspace_id`), `board` (`valid_id`, `ID_MAX` e `id_from_title`: la regola degli id dei task; `TaskStatus` dei task collegati), `workspaces` (`Workspace` per l'interruttore, `WorkspaceStore` nei comandi per sapere se il workspace esiste, `now_millis`, `de_double_option`); i task collegati agli obiettivi arrivano da una sorgente `TaskSource` registrata da `lib.rs` (`automation::goal_tasks`) | `automation`, `agents`, `ipc`, `pty`, `mcp`; dipendono da `project` solo `lib.rs`, `workspaces/commands.rs` (`project::forget_workspace` alla rimozione di un workspace), `automation` (tool MCP e obiettivo dei task, `automation/project.rs`) e `mcp` (schema dei tool) |
+| `favicon` | `files` (`FileSystem`, `LocalFileSystem`, `Root`, `rel_path`, `segments_within`, `run_script`: legge dentro la radice con le stesse regole della tab File), `workspaces` (`Workspace`, `WorkspaceStore`), `store` (`data_dir`, `write_atomic`), `validate`, `platform`, `ttl_cache`, `automation` (solo `OutputCap`) | `board`, `ipc`, `pty`, `project`; dipendono da `favicon` solo `lib.rs` e i comandi di `workspaces` (`favicon::invalidate` alla rimozione e al cambio di cartella) |
 
 Le regole che questa tabella racchiude, e come sono garantite:
 
@@ -141,7 +143,9 @@ Le regole che questa tabella racchiude, e come sono garantite:
 Cicli che esistono davvero (e perché): `workspaces/commands.rs` e `pty/mod.rs` chiamano `AutomationState`
 perché cambiare consegna, fasce o archiviazione di un workspace, o aprire una shell, riguarda anche
 lo scheduler e i segreti di sessione; `automation::TauriHost` chiede a `pty` il workspace di un tab.
-Restano confinati ai comandi Tauri e all'host reale; la logica pura non li attraversa.
+Restano confinati ai comandi Tauri e all'host reale; la logica pura non li attraversa. Dello stesso tipo è
+`workspaces/commands.rs` e `workspaces/location.rs` → `favicon::invalidate` (rimozione e cambio di cartella cancellano
+la favicon salvata; `workspaces` non dipende da `files`, la ricerca sta in `favicon/`).
 
 ### Dove sta cosa
 
@@ -153,6 +157,7 @@ Restano confinati ai comandi Tauri e all'host reale; la logica pura non li attra
 | `store/` | persistenza JSON comune: busta versionata, migrazioni, backup, avvisi (`StoreWarning`), `write_atomic` |
 | `workspaces/` | il `Workspace` (target, avvii, impostazioni dei worker, consegna, repository, archiviazione), il suo store in memoria e `workspaces.json`, i comandi Tauri, le patch di impostazioni proposte dagli agenti |
 | `files/` | esplora risorse (tab File) con il salvataggio dell'editor sul checkout di un repository o sul worktree di un task: un repository e' la root (`.`) o uno configurato o rilevato del workspace, mai `.git`/`.worktrees`, e la sua cartella reale deve stare dentro quella del workspace (`root.rs`); `files_list`, `files_read`, `files_git_status`, `files_open` (Esplora risorse, senza allargare le capability). Percorsi validati (`path.rs`: niente `..`, assoluti, backslash, caratteri di controllo; `.git` e `.worktrees` irraggiungibili) e poi risolti con i symlink e verificati dentro la radice (`root.rs`). Il disco passa dal trait `FileSystem` (`fs.rs`): `std::fs` su Windows, script `sh` costanti con i percorsi come argomenti in una distro WSL (`wsl.rs`); elenco ordinato e tagliato a 10.000 voci, ignorati secondo `git ls-files` o, fuori da un repository, cartelle nascoste e `node_modules` (`list.rs`, `ignored.rs`), lettura fino a 1 MiB classificata testo/binario (`content.rs`), `git status --porcelain=v1 -z` (`status.rs`), si aprono con l'app predefinita solo i tipi visualizzabili di un'allowlist (testo, immagini, PDF, documenti senza macro, audio e video: `viewable.rs`), ogni altro file si puo' solo mostrare nella cartella (`open.rs`). `files_write` (`write.rs`, `text.rs`) e' l'unico che scrive: percorso risolto dentro la radice come la lettura (link che escono o rotti rifiutati), sostituzione solo se il file ha ancora l'impronta SHA-256 letta all'apertura (`FilesContent.hash`; altrimenti risponde `conflict` con lo stato attuale, e il controllo si ripete subito prima di scrivere), fine riga e BOM del file conservati, tetto di 1 MiB, file nuovo solo con `create`; scrittura atomica (`store::write_atomic_bytes` in locale, script `sh` con il contenuto su stdin di `wsl.exe` in WSL) |
+| `favicon/` | favicon del progetto per la riga del workspace nella sidebar e la sua intestazione: candidati fissi dentro il progetto con priorità documentata (`candidates.rs`), icone dichiarate da `index.html`/`public/index.html` con `href` solo relativo (`html.rs`), formato dai primi byte e tetto di 256 KB (`image.rs`), scelta pura (`search.rs`), lettura con `FileSystem` e `Root::locate` in locale (`local.rs`) o con un solo `wsl.exe` (`wsl.rs`), copia in `favicons/<workspace_id>.json` (`cache.rs`), ricerche recenti e generazioni della cache (`state.rs`); comandi `workspace_favicon`, `refresh_workspace_favicon` |
 | `agents/` | contratti (`contracts/`), registro, rilevamento, pacchetti/plugin, preset, regole dei worker; `claude_code/` è l'unica integrazione |
 | `headroom/` | proxy Headroom di compressione del contesto: impostazioni globali (`headroom.json`), controllo `/health` con cache breve, `process` (il proxy avviato dall'app con `auto_start`: un solo figlio condiviso (lock mai tenuto durante l'attesa di `/health`, fino a 120 s per i worker; i terminali interattivi non attendono), log in `logs/headroom-proxy.log`, fermato all'uscita o alla disattivazione, mai un proxy altrui), `launch_env` (la decisione che, su Windows, aggiunge ai lanci le variabili del contratto `ProxyRouting` dell'agente, senza conoscerne nessuna; l'impostazione `openai_upstream` diventa `--openai-api-url` del proxy) e comandi Tauri |
 | `board/` | la coda dei task di un workspace: modello, ciclo di vita, scheduler, vista, formato su disco, recupero, archivio (pura) |
@@ -193,7 +198,8 @@ Restano confinati ai comandi Tauri e all'host reale; la logica pura non li attra
    e infine `ipc::start_listener` (apre il socket in modo sincrono: la porta è nota prima del primo terminale).
 3. Il frontend (`App.tsx`) avvia gli hook di fondo: `useInitialData` legge workspace, profili degli agenti, avvii
    integrati e impostazioni; `useBoardsSync` carica le board e ascolta `board-update`; `useGitSync` tiene in `gitStore` lo stato Git dei
-   workspace visibili (ogni 15 s, al focus e dopo un `board-update`; le PR aperte ogni 2 minuti); `useSessionPersistence`
+   workspace visibili (ogni 15 s, al focus e dopo un `board-update`; le PR aperte ogni 2 minuti); `useFaviconSync`
+   tiene in `faviconsStore` le favicon dei progetti visibili (vedi "Favicon dei progetti"); `useSessionPersistence`
    ripristina i tab quando workspace e profili sono pronti; `useAppEvents` registra i listener degli eventi.
 4. Quando sessione ripristinata e listener sono pronti, `useFrontendReady` chiama `frontend_ready`. Solo allora
    il timer di `automation::auto` fa il primo giro (con un tetto di 30 s se il frontend non risponde): rivaluta
@@ -315,6 +321,38 @@ ChatSession::send  ◀──── ChatHub ◀──── chat_send / chat_inte
 7. **Dopo.** I task conclusi oltre i 200 più recenti escono dalla board nell'archivio `.jsonl`; a ogni avvio e ogni 5
    minuti il riallineamento delle worktree ripulisce ciò che la pulizia normale ha perso. Gli stati e le transizioni sono
    in [BOARD.MD](BOARD.MD), "Ciclo di vita".
+
+### Favicon dei progetti
+
+1. **Quando.** `hooks/useFaviconSync.ts` (montato da `App.tsx`) chiama `app/favicons.ts`: all'avvio e quando un
+   progetto entra fra i visibili (anche appena aggiunto: `add_workspace` non cerca nulla e non rallenta), alla
+   selezione di un progetto (`viewWorkspaceId`), dopo il cambio di cartella (`changeWorkspaceLocation`) e, solo per i
+   progetti ancora senza favicon, ogni 5 minuti (`faviconChecksDue` in `lib/favicons.ts`). Gli archiviati non si
+   cercano. Le chiamate per lo stesso workspace non si sovrappongono (`createCoalescedRunner`).
+2. **Copia salvata, poi ricerca.** La prima volta si legge la copia salvata (`workspace_favicon`, risponde subito),
+   poi `refresh_workspace_favicon` cerca nel progetto, dentro `crate::blocking`. Un workspace cercato da meno di 15 s
+   (`FaviconState`, `TtlCache`) o archiviato risponde con la copia salvata.
+3. **Dove si cerca.** Solo dentro il progetto, mai in rete: per la radice e poi per ogni repository configurato, le
+   icone dichiarate da `index.html` e `public/index.html` (`href` relativo, senza schema, `//`, `/` iniziale, `..` o
+   `%`, risolto rispetto alla cartella della pagina), poi `favicon.svg|png|ico` in `public/`, `static/`, `app/`,
+   `src/app/`, `src/`, `assets/` e nella base, poi `src-tauri/icons/32x32.png` e `icon.png`. Vince il primo file che
+   è un'immagine PNG, ICO, JPEG, GIF, WebP o SVG riconosciuta dai primi byte e di al massimo 256 KB.
+4. **Come si legge.** Su Windows (e su Linux, per i workspace locali) ogni candidato passa da `rel_path` e
+   `Root::locate` con il `FileSystem` locale (un symlink che esce dalla radice o entra in `.git` non si legge). Su WSL
+   un solo `wsl.exe` per ricerca: uno script `sh` costante riceve radice e candidati come argomenti, restituisce i
+   file esistenti dentro la radice e si ferma alla prima icona; gli `href` delle pagine li estrae per anticipare la
+   lettura, ma scelta e verifiche (percorso reale dentro la radice, `href` accettato, formato) le rifà il Rust.
+5. **Cache.** La favicon trovata va in `favicons/<workspace_id>.json` (origine, tipo, impronta SHA-256 che fa da
+   marcatore di cambiamento, byte in base64), mai in `workspaces.json`; si riscrive solo se cambia impronta o origine,
+   si cancella se il file non c'è più. Se il progetto non si raggiunge (disco scollegato, distro che non parte) resta
+   quella salvata. `remove_workspace` e `set_workspace_location` chiamano `favicon::invalidate`: cancella la copia e
+   alza la generazione, così una ricerca partita prima non la riscrive.
+6. **Visualizzazione.** `stores/favicons.ts` tiene l'URL `data:` (solo tipi immagine noti, `faviconSrc`) per
+   workspace visibile; `components/WorkspaceFavicon.tsx` lo mostra 16px soltanto con un `<img>` (un SVG non entra mai
+   nel DOM come markup). Sta prima del nome nella riga del workspace della sidebar (`sidebar/WorkspaceRow.tsx`; senza
+   favicon l'icona `Folder` attenuata nello stesso riquadro, così le righe restano allineate) e nell'intestazione del
+   workspace (`shell/WorkspaceHeader.tsx`; senza favicon resta solo il nome). Un'immagine che il browser non decodifica
+   vale come nessuna favicon.
 
 ### Persistenza e migrazioni
 
@@ -1440,6 +1478,10 @@ src/
   accent se c'e' un update) e versione (`getVersion()`). Fino alla 0.31 c'erano anche il pulsante "Ufficio" e, con
   l'Agents HUB acceso, la barra dei mondi (Terminali e HUB, Ctrl+Maiusc+H): nella 0.32 sono stati tolti con l'HUB e
   l'Ufficio (vedi [design/piano-ui-essenziale.html](design/piano-ui-essenziale.html)).
+- `components/WorkspaceFavicon.tsx`: la favicon del progetto (16px, solo `<img>` da un URL `data:`) prima del nome
+  nella riga del workspace della sidebar ad albero (`sidebar/WorkspaceRow.tsx`, senza favicon l'icona della cartella
+  attenuata; l'azione "apri la cartella" al passaggio del mouse usa `FolderSearch`, come "Mostra nella cartella" della
+  tab File) e nell'intestazione del workspace (`shell/WorkspaceHeader.tsx`). Vedi "Favicon dei progetti".
 - `components/PaneHeader.tsx` (30px): stato, etichetta mono (prefisso "workspace /" nella vista
   globale), parola di stato dell'agente, pin / massimizza / chiudi. Area dei pannelli su
   `--pane-area` con 6px di margine; pannello attivo col bordo accent; bersaglio di

@@ -69,6 +69,7 @@ import type { StoreWarning } from "../bindings/StoreWarning.ts";
 import type { TargetKind } from "../bindings/TargetKind.ts";
 import type { UsageLimitsReply } from "../bindings/UsageLimitsReply.ts";
 import type { Workspace } from "../bindings/Workspace.ts";
+import type { WorkspaceFavicon } from "../bindings/WorkspaceFavicon.ts";
 import type { BoardView, E2eRun, NewTaskSpec, TaskAction, TaskNotifyEvent, TaskPatch } from "./board.ts";
 import type { ChosenLocation } from "./workspaceLocation.ts";
 
@@ -112,6 +113,7 @@ export type {
   TurnOutcome,
   UsageLimitsReply,
   Workspace,
+  WorkspaceFavicon,
 };
 export type { DeliveryMode } from "../bindings/DeliveryMode.ts";
 // fase 4a: chat
@@ -183,6 +185,13 @@ export const api = {
 
   setWorkspaceArchived: (workspaceId: string, archived: boolean) =>
     invoke<Workspace>("set_workspace_archived", { workspaceId, archived }),
+
+  /** Favicon salvata del workspace, senza cercarla. */
+  workspaceFavicon: (workspaceId: string) => invoke<WorkspaceFavicon | null>("workspace_favicon", { workspaceId }),
+
+  /** Cerca la favicon nel progetto e restituisce quella che vale da ora (`null` = nessuna). */
+  refreshWorkspaceFavicon: (workspaceId: string) =>
+    invoke<WorkspaceFavicon | null>("refresh_workspace_favicon", { workspaceId }),
 
   addLaunch: (workspaceId: string, name: string, command: string, isDefault: boolean) =>
     invoke<Workspace>("add_launch", { workspaceId, name, command, isDefault }),

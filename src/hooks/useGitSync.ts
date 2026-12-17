@@ -1,17 +1,9 @@
 import { useEffect } from "react";
 import { refreshGitStatus, refreshVisibleGit } from "../app/git";
 import { STATUS_POLL_MS } from "../lib/gitRefresh";
-import { visibleWorkspaces, workspacesStore } from "../stores/workspaces";
-import type { WorkspacesState } from "../stores/workspaces";
+import { visibleIdsKey, workspacesStore } from "../stores/workspaces";
 import { useStore } from "./useStore";
 import { useTauriEvent } from "./useTauriEvent";
-
-/** Chiave stabile dei workspace visibili: cambia solo se ne entrano o escono, non con il riordino. */
-const visibleIdsKey = (s: WorkspacesState): string =>
-  visibleWorkspaces(s)
-    .map((w) => w.id)
-    .sort()
-    .join("\n");
 
 /**
  * Stato Git dei workspace visibili nella sidebar, in `gitStore`: all'avvio e
