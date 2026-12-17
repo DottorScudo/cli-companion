@@ -24,13 +24,11 @@ pub const REVIEWER_STANDARD_INTRO: &str = "Engineering standard of the reviewed 
 this engineering standard; judge their diffs against it. Where a rule speaks of delivering, `follow_ups`, reporting or completing \
 the task as failed, it describes the worker's duties: check that the worker met them, never perform them yourself.";
 
-/// Aggiunta alle istruzioni del pianificatore quando `ask_user` e' disponibile.
+/// Aggiunta alle istruzioni del pianificatore: le domande all'utente con `ask_user`.
 pub const PLANNER_ASK_USER: &str = include_str!("prompts/planner_ask_user.md");
 
-/// Cosa fa un worker che ha bisogno di una decisione dell'utente, senza `ask_user`.
-const ASK_IN_TEXT: &str = "If you need a decision from the user, ask the question in plain text and end your turn: the user answers in your terminal. Do not guess.";
-
-/// Lo stesso con `ask_user` (Agents HUB acceso): la risposta arriva nel terminale come messaggio dell'utente.
+/// Cosa fa un worker che ha bisogno di una decisione dell'utente: `ask_user`, la
+/// risposta arriva nel terminale come messaggio dell'utente.
 pub const ASK_WITH_TOOL: &str = "If a doubt really blocks you and the code cannot settle it, call ask_user with one clear question (with options when possible), then end your turn: the answer arrives as the user's next message in your terminal. Use it only for blocking doubts; never ask in plain text and never guess.";
 
 /// Riga delle istruzioni comuni quando `get_task` porta `dependencies`.
@@ -106,10 +104,10 @@ impl EnvInfo<'_> {
     }
 }
 
-/// Istruzioni comuni, standard di ingegneria e regole del workspace. Con `ask_user`
-/// il worker chiede le decisioni bloccanti con il tool invece che in testo semplice.
-pub fn instructions(e: &EnvInfo, workspace_rules: &str, ask_user: bool) -> String {
-    let ask = if ask_user { ASK_WITH_TOOL } else { ASK_IN_TEXT };
+/// Istruzioni comuni, standard di ingegneria e regole del workspace. Il worker
+/// chiede le decisioni bloccanti con `ask_user`.
+pub fn instructions(e: &EnvInfo, workspace_rules: &str) -> String {
+    let ask = ASK_WITH_TOOL;
     let (changes, done) = if e.free { (FREE_CHANGES, FREE_DONE) } else { (GIT_CHANGES, GIT_DONE) };
     let handoff = if e.handoff { format!("- {HANDOFF_NOTE}\n") } else { String::new() };
     let mut s = format!(
@@ -159,9 +157,9 @@ pub fn reviewer_instructions(e: &EnvInfo, workspace_rules: &str, reviewed_e2e: b
 /// Istruzioni del pianificatore di un task `plan`: cartella di lavoro, regole
 /// del pianificatore e del workspace (contesto per le specifiche). In una
 /// cartella senza git segue la sezione sulla sola lettura e sulla modalita'
-/// libera. Con `ask_user` la sezione sulle domande all'utente precede le
-/// regole del workspace.
-pub fn planner_instructions(e: &EnvInfo, workspace_rules: &str, ask_user: bool) -> String {
+/// libera. La sezione sulle domande all'utente (`ask_user`) precede le regole
+/// del workspace.
+pub fn planner_instructions(e: &EnvInfo, workspace_rules: &str) -> String {
     let mut s = format!(
         "You are an automated cli-companion planner. Work only inside {dir}; never touch other folders.\n\n{PLANNER_INSTRUCTIONS}",
         dir = e.workdir
@@ -171,10 +169,8 @@ pub fn planner_instructions(e: &EnvInfo, workspace_rules: &str, ask_user: bool) 
         s.push_str("\n\n");
         s.push_str(&PLANNER_ROOT.trim_end().replace("{place}", &in_place_description(e, repos)));
     }
-    if ask_user {
-        s.push_str("\n\n");
-        s.push_str(PLANNER_ASK_USER.trim_end());
-    }
+    s.push_str("\n\n");
+    s.push_str(PLANNER_ASK_USER.trim_end());
     push_workspace_rules(&mut s, workspace_rules);
     s
 }

@@ -34,7 +34,7 @@ fn propose(st: &AutomationState, h: &FakeHost, tasks: Vec<Value>) -> Result<Stri
 }
 
 fn accept(st: &AutomationState, h: &FakeHost, proposal: &str) -> Result<BoardView, String> {
-    boards::proposal_decide(st, h, "ws-1", proposal, true)
+    proposal_decide(st, h, "ws-1", proposal, true)
 }
 
 fn edit_bot(h: &FakeHost, id: &str, f: impl FnOnce(&mut AgentBot)) {
@@ -201,9 +201,9 @@ fn tasks_created_from_the_ui_do_not_need_a_bot() {
 }
 
 #[test]
-fn a_plan_of_the_hub_copies_its_bot_without_the_strong_tier_of_old() {
+fn a_plan_with_a_bot_copies_its_bot_without_the_strong_tier_of_old() {
     let (st, h) = paused();
-    let id = planner::create_hub_plan_task(&st, &h, "ws-1", "Plan login", "Add a login", "intake").unwrap();
+    let id = plan_with_bot(&st, &h, "ws-1", "Plan login", "Add a login", "intake").unwrap();
     let t = task(&st, &h, &id);
     assert_eq!(
         (t["kind"].as_str(), t["bot"].as_str(), t["agent"].as_str()),
@@ -213,7 +213,7 @@ fn a_plan_of_the_hub_copies_its_bot_without_the_strong_tier_of_old() {
     assert_eq!(t["effort"], "high");
     assert_eq!(t["skill"], json!({"kind": "plugin", "id": "task-intake"}));
 
-    let general = planner::create_hub_plan_task(&st, &h, "ws-1", "Plan theme", "Add a theme", "general").unwrap();
+    let general = plan_with_bot(&st, &h, "ws-1", "Plan theme", "Add a theme", "general").unwrap();
     let g = task(&st, &h, &general);
     assert_eq!((g["bot"].as_str(), g["agent"].as_str()), (Some("general"), Some(real_id())));
     assert!(g["model"].is_null(), "General: the default model of the agent");
@@ -221,26 +221,25 @@ fn a_plan_of_the_hub_copies_its_bot_without_the_strong_tier_of_old() {
 }
 
 #[test]
-fn a_plan_of_the_hub_with_an_unknown_or_disabled_bot_is_not_created() {
+fn a_plan_with_a_bot_with_an_unknown_or_disabled_bot_is_not_created() {
     let (st, h) = paused();
-    let err = planner::create_hub_plan_task(&st, &h, "ws-1", "Plan", "Plan it", "nope").unwrap_err();
+    let err = plan_with_bot(&st, &h, "ws-1", "Plan", "Plan it", "nope").unwrap_err();
     assert!(err.contains("unknown bot: nope"), "{err}");
     edit_bot(&h, "setup", |b| b.enabled = false);
-    let err = planner::create_hub_plan_task(&st, &h, "ws-1", "Plan", "Plan it", "setup").unwrap_err();
+    let err = plan_with_bot(&st, &h, "ws-1", "Plan", "Plan it", "setup").unwrap_err();
     assert!(err.ends_with("Setup is disabled: enable it in the bots settings"), "{err}");
     assert!(view(&st, &h).tasks.is_empty());
 }
 
 #[test]
-fn the_bot_change_confirmed_in_the_hub_is_checked_then_copied_into_the_plan_task() {
+fn a_bot_change_is_checked_then_copied_into_the_plan_task() {
     let (st, h) = paused();
-    let id = planner::create_hub_plan_task(&st, &h, "ws-1", "Plan", "Plan it", "general").unwrap();
-    let unknown = boards::task_update_check(&st, &h, "ws-1", &id, &json!({"bot": "nope"})).unwrap_err();
+    let id = plan_with_bot(&st, &h, "ws-1", "Plan", "Plan it", "general").unwrap();
+    let unknown = boards::task_update(&st, &h, "ws-1", &id, &json!({"bot": "nope"})).unwrap_err();
     assert!(unknown.contains("unknown bot: nope"), "{unknown}");
+    assert_eq!(task(&st, &h, &id)["bot"], "general", "a refused change changes nothing");
 
     let patch = json!({"bot": "intake"});
-    boards::task_update_check(&st, &h, "ws-1", &id, &patch).unwrap();
-    assert_eq!(task(&st, &h, &id)["bot"], "general", "the check changes nothing");
     boards::task_update(&st, &h, "ws-1", &id, &patch).unwrap();
     let t = task(&st, &h, &id);
     assert_eq!((t["bot"].as_str(), t["effort"].as_str()), (Some("intake"), Some("high")));

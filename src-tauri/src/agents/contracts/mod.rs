@@ -30,8 +30,12 @@ pub use automation::{
     AutomationRequest, AutomationStart, PermissionMode, WorkerAutomation,
 };
 pub use capabilities::{Capabilities, Capability};
-pub use chat_bridge::{ChatBridge, ChatContext, ChatSession, ChatSink, TerminalInput};
-pub use effort::{Effort, EffortLevels};
+#[cfg(test)]
+pub use chat_bridge::CONTROL_UNSUPPORTED;
+pub use chat_bridge::{
+    ChatBridge, ChatContext, ChatSession, ChatSink, ChatUplink, LaunchContext, LiveControls, TerminalInput,
+};
+pub use effort::{Effort, EffortLevels, EffortOption};
 pub use exploration_delegation::ExplorationDelegation;
 pub use hook_events::{HookEvent, HookEventKind, HookEvents, PermissionVerdict, WaitKind};
 pub use input_profile::{InputEvent, InputProfile, InputProfileSource, InputRule};
@@ -39,7 +43,7 @@ pub use integration::{AgentIntegration, Detection};
 pub use interactive_launch::{
     is_safe_launch_token, InteractiveLaunch, InteractiveLauncher, InteractiveRequest, LaunchSkill,
 };
-pub use models::{ModelCatalog, ModelTier, SuggestedModel};
+pub use models::{ModelCatalog, ModelOption, ModelTier, SuggestedModel};
 pub use package::{fnv32, plugins_dir, sanitize_env_key, InstallCtx, IntegrationPackage, PackageFile};
 pub use plugin_skills::PluginSkills;
 pub use proxy_routing::{ProxyRouting, ProxyTarget};

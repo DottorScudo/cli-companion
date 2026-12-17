@@ -16,7 +16,7 @@
 
 use super::worktrees::git;
 use super::*;
-use crate::board::{check_gate, CodeFingerprint, E2eRun, GateOutcome};
+use crate::board::{check_gate, CodeFingerprint, E2eRun, E2eStatus, GateOutcome};
 use ts_rs::TS;
 
 mod job;
@@ -99,7 +99,8 @@ impl Registry {
         })
     }
 
-    /// Un'esecuzione parte per il task `running` del worker `session`.
+    /// Un'esecuzione parte per il task `running` del worker `session`. Se il
+    /// worker stava consegnando, la consegna si interrompe: si torna a verificare.
     pub fn begin_e2e(&mut self, session: &str, run: E2eRun) -> Result<(), String> {
         let w = self.live_worker(session)?;
         let (ws, tid) = (w.workspace_id.clone(), w.task_id.clone());
@@ -109,15 +110,19 @@ impl Registry {
             .and_then(|b| b.task_mut(&tid))
             .filter(|t| t.is_live_for(session))
             .ok_or_else(|| TASK_UNASSIGNED.to_string())?;
-        task.updated_at = run.started_at;
+        let started_at = run.started_at;
+        task.updated_at = started_at;
         task.e2e_run = Some(run);
         self.mark_dirty(&ws);
+        self.signal_worker(session, WorkerSignal::DeliveryEnded, started_at);
         Ok(())
     }
 
     /// Esito di un'esecuzione di un task: sostituisce `running` solo se e'
     /// ancora l'esecuzione del task (un nuovo tentativo o una nuova esecuzione
-    /// l'hanno superata) e aggiorna la copia nel report.
+    /// l'hanno superata) e aggiorna la copia nel report. Un'esecuzione passata
+    /// di un task marcato E2E porta il worker alla consegna: i passi di consegna
+    /// mettono gli E2E subito prima di commit, push, PR e merge.
     pub fn finish_e2e(&mut self, ws: &str, tid: &str, run: E2eRun) {
         let Some(task) = self.boards.get_mut(ws).and_then(|b| b.task_mut(tid)) else {
             return;
@@ -127,8 +132,16 @@ impl Registry {
             *slot = run.clone();
             replaced = true;
         }
+        let is_current = task.e2e_run.as_ref().is_some_and(|r| r.run_id == run.run_id);
+        let gated = task.kind == TaskKind::Work && task.e2e;
+        let deliver = (replaced && is_current && gated && run.status == E2eStatus::Passed)
+            .then(|| task.session().map(str::to_string))
+            .flatten();
         if replaced {
             self.mark_dirty(ws);
+        }
+        if let Some(session) = deliver {
+            self.signal_worker(&session, WorkerSignal::DeliveryStarted, run.finished_at.unwrap_or(run.started_at));
         }
     }
 

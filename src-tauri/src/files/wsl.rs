@@ -4,9 +4,10 @@
 //! Costruzione dei comandi e lettura delle risposte sono funzioni pure.
 
 use super::dto::FilesEntryKind;
-use super::fs::{FileSystem, RawBody, RawEntry, RawFile, RawListing};
+use super::fs::{FileSystem, RawBody, RawEntry, RawFile, RawListing, WriteDone, WriteMode};
 use crate::automation::{run_program_with, OutputCap};
 use crate::git::runner::failure;
+use crate::platform::output_with_input;
 use crate::workspaces::Workspace;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -36,6 +37,23 @@ find \"$1\" -mindepth 1 -maxdepth 1 -printf '%y\\t%s\\t%f\\0'";
 const READ_SCRIPT: &str = "[ -f \"$1\" ] && [ -r \"$1\" ] || { echo \"not a readable file: $1\" >&2; exit 3; }; \
 size=$(stat -c %s -- \"$1\") || exit 4; printf '%s\\n' \"$size\"; \
 if [ \"$size\" -le \"$2\" ]; then head -c \"$2\" < \"$1\" | base64 -w0; fi";
+
+/// `yes` se al percorso c'e' qualcosa, anche un link rotto (`-L`), altrimenti `no`.
+const EXISTS_SCRIPT: &str = "if [ -e \"$1\" ] || [ -L \"$1\" ]; then echo yes; else echo no; fi";
+/// Salvataggio dell'editor: il contenuto arriva su stdin (mai attraverso il percorso di
+/// rete `\\wsl.localhost\<distro>`). `$1` il file, `$2` `create` o `replace`, `$3` l'impronta
+/// attesa. Ultimo controllo (`changed` se il file non e' piu' quello atteso: esiste gia',
+/// e' sparito o ha un'altra impronta), poi temporaneo nella stessa cartella con i permessi
+/// del file (`chmod --reference`, GNU; altrove restano quelli predefiniti) e `mv` atomico.
+/// `sha256sum` legge da stdin, cosi' il nome del file non compare nella sua risposta.
+const WRITE_SCRIPT: &str = "p=$1; \
+if [ \"$2\" = create ]; then if [ -e \"$p\" ] || [ -L \"$p\" ]; then echo changed; exit 0; fi; \
+else [ -f \"$p\" ] || { echo changed; exit 0; }; \
+have=$(sha256sum < \"$p\") || exit 4; [ \"${have%% *}\" = \"$3\" ] || { echo changed; exit 0; }; fi; \
+tmp=$(dirname -- \"$p\")/.$(basename -- \"$p\").$$.tmp; \
+cat > \"$tmp\" || { rm -f -- \"$tmp\"; exit 5; }; \
+if [ \"$2\" != create ]; then chmod --reference=\"$p\" -- \"$tmp\" 2>/dev/null; fi; \
+mv -f -- \"$tmp\" \"$p\" || { rm -f -- \"$tmp\"; exit 6; }; echo written";
 
 pub struct WslFileSystem<'a> {
     ws: &'a Workspace,
@@ -90,6 +108,40 @@ impl FileSystem for WslFileSystem<'_> {
         let limit = max_bytes.to_string();
         let out = self.run(READ_SCRIPT, &[path, &limit], OutputCap::head(read_output_bytes(max_bytes)))?;
         parse_read(&out, max_bytes)
+    }
+
+    fn exists(&self, path: &str) -> Result<bool, String> {
+        Ok(self.run(EXISTS_SCRIPT, &[path], OutputCap::DEFAULT)?.trim() == "yes")
+    }
+
+    fn write(&self, path: &str, bytes: &[u8], mode: WriteMode) -> Result<WriteDone, String> {
+        let argv = write_argv(path, mode);
+        let mut cmd = self.ws.target()?.program_command(SCRIPT_CWD, "sh", &argv);
+        let out = output_with_input(&mut cmd, bytes.to_vec(), SCRIPT_TIMEOUT).map_err(|e| format!("wsl: {e}"))?;
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            return Err(format!("salvataggio non riuscito in WSL: {}", crate::validate::clip(stderr.trim())));
+        }
+        parse_write(&stdout)
+    }
+}
+
+/// Argomenti di `sh` per il salvataggio: file, modo e impronta attesa (vuota per `create`).
+fn write_argv<'a>(path: &'a str, mode: WriteMode<'a>) -> Vec<&'a str> {
+    let (kind, hash) = match mode {
+        WriteMode::Create => ("create", ""),
+        WriteMode::Replace { expected_hash } => ("replace", expected_hash),
+    };
+    sh_argv(WRITE_SCRIPT, &[path, kind, hash])
+}
+
+/// Ultima riga dello script di salvataggio.
+fn parse_write(out: &str) -> Result<WriteDone, String> {
+    match out.lines().last().map(str::trim) {
+        Some("written") => Ok(WriteDone::Written),
+        Some("changed") => Ok(WriteDone::Changed),
+        _ => Err(format!("salvataggio: risposta inattesa da WSL: {}", crate::validate::clip(out))),
     }
 }
 
@@ -155,8 +207,33 @@ mod tests {
         let evil = "/home/me/a b; rm -rf ~ $(x) \"q\"";
         let argv = sh_argv(LIST_SCRIPT, &[evil]);
         assert_eq!(argv, ["-c", LIST_SCRIPT, "sh", evil]);
-        for script in [CANONICAL_SCRIPT, KIND_SCRIPT, LIST_SCRIPT, READ_SCRIPT] {
+        for script in [CANONICAL_SCRIPT, KIND_SCRIPT, LIST_SCRIPT, READ_SCRIPT, EXISTS_SCRIPT, WRITE_SCRIPT] {
             assert!(!script.contains(evil), "lo script e' costante");
+        }
+    }
+
+    #[test]
+    fn saving_passes_path_mode_and_hash_as_arguments_and_the_content_on_stdin() {
+        let evil = "/home/me/a b; rm -rf ~ $(x)";
+        let hash = "ab".repeat(32);
+        let replace = write_argv(evil, WriteMode::Replace { expected_hash: &hash });
+        assert_eq!(replace, ["-c", WRITE_SCRIPT, "sh", evil, "replace", hash.as_str()]);
+        assert_eq!(write_argv("/r/new.rs", WriteMode::Create), ["-c", WRITE_SCRIPT, "sh", "/r/new.rs", "create", ""]);
+        assert!(!WRITE_SCRIPT.contains("wsl.localhost"), "mai attraverso il percorso di rete");
+        let target = crate::platform::Target::Wsl { distro: "Ubuntu".into() };
+        let cmd = target.program_command(SCRIPT_CWD, "sh", &replace);
+        assert_eq!(cmd.get_program(), "wsl.exe");
+        let args: Vec<String> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        assert_eq!(args[..6], ["-d", "Ubuntu", "--cd", "/", "-e", "sh"]);
+        assert_eq!(args.last().map(String::as_str), Some(hash.as_str()));
+    }
+
+    #[test]
+    fn the_save_script_answers_written_or_changed() {
+        assert_eq!(parse_write("written\n").unwrap(), WriteDone::Written);
+        assert_eq!(parse_write("noise from a profile\nchanged\n").unwrap(), WriteDone::Changed);
+        for bad in ["", "ok\n", "writtenx"] {
+            assert!(parse_write(bad).is_err(), "{bad:?}");
         }
     }
 

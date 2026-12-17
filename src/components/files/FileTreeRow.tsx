@@ -28,6 +28,8 @@ interface FileTreeRowProps {
   selected: boolean;
   /** E' la riga attiva della tastiera. */
   active: boolean;
+  /** Il file ha modifiche non salvate nell'editor (pallino). */
+  dirty: boolean;
   /** Stato git dell'elemento (badge). */
   gitState: FilesGitState | null;
   /** Per una cartella senza stato proprio: lo stato piu' grave di cio' che contiene (punto). */
@@ -36,7 +38,7 @@ interface FileTreeRowProps {
 }
 
 /** Una riga dell'albero: cartella (con freccia) o file, con il badge git; gli elementi ignorati sono attenuati. */
-export function FileTreeRow({ row, domId, selected, active, gitState, changesBelow, onPick }: FileTreeRowProps) {
+export function FileTreeRow({ row, domId, selected, active, dirty, gitState, changesBelow, onPick }: FileTreeRowProps) {
   const dir = isDir(row.entry);
   const Chevron = row.expanded ? ChevronDown : ChevronRight;
   const FolderIcon = row.expanded ? FolderOpen : Folder;
@@ -66,6 +68,14 @@ export function FileTreeRow({ row, domId, selected, active, gitState, changesBel
         <File className="ml-4 h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" aria-hidden="true" />
       )}
       <span className="min-w-0 flex-1 truncate font-mono">{row.entry.name}</span>
+      {dirty && (
+        <span
+          role="img"
+          aria-label="Modifiche non salvate"
+          title="Modifiche non salvate"
+          className="h-[7px] w-[7px] flex-shrink-0 rounded-full bg-foreground"
+        />
+      )}
       {gitState ? <FileGitBadge state={gitState} /> : changesBelow && <FolderChangeDot state={changesBelow} />}
     </div>
   );

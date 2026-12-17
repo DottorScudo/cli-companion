@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import { getVersion } from "@tauri-apps/api/app";
-import { loadHubSettings } from "../app/actions/hub";
 import { loadHeadroomSettings } from "../app/actions/headroom";
 import { api } from "../lib/tauri";
 import { ignoreError, report } from "../lib/errors";
@@ -37,12 +36,7 @@ export function useInitialData(): void {
       .catch((e) => report("caricamento delle impostazioni degli avvii", e, { notify: true }));
   }, []);
 
-  // Interruttore dell'Agents HUB (spento di default).
-  useEffect(() => {
-    void loadHubSettings();
-  }, []);
-
-  // Headroom: interruttore e porta (la dashboard sta nella barra dei mondi).
+  // Headroom: interruttore e porta (la dashboard sta nel piede della sidebar).
   useEffect(() => {
     void loadHeadroomSettings();
   }, []);

@@ -4,6 +4,7 @@ import { NO_BOT_TEXT } from "../../lib/taskBot";
 import type { AgentBot } from "../../bindings/AgentBot";
 import { cn } from "../../lib/utils";
 import { formatTaskDuration, statusDotClass } from "../../lib/board";
+import { phaseText, waitsForUser } from "../../lib/taskQueue";
 import type { BoardView, Task } from "../../lib/board";
 
 function Fact({ label, children, wide = false }: { label: string; children: ReactNode; wide?: boolean }) {
@@ -30,8 +31,15 @@ interface Props {
 export default function DetailFacts({ task, board, now, bots, showRepo, onSelectTask }: Props) {
   const deps = task.depends_on;
   const duration = formatTaskDuration(task, now);
+  const phase = phaseText(task);
   return (
     <div className="grid grid-cols-2 gap-x-3 gap-y-3 border-t pt-4">
+      {phase && (
+        <Fact label="Fase" wide>
+          {phase}
+          {waitsForUser(task) && <span className="text-status-attention"> · Aspetta te</span>}
+        </Fact>
+      )}
       <Fact label="Dipende da" wide>
         {deps.length === 0 ? (
           <span className="text-muted-foreground">—</span>

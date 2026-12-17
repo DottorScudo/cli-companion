@@ -88,7 +88,7 @@ describe("updater: modulo backend e integrazione", () => {
     assert.match(ui, /plugin-updater/);
     assert.match(ui, /downloadAndInstall/);
     assert.match(ui, /relaunch/);
-    assert.match(read("src/components/SettingsDialog.tsx"), /UpdateCheck/);
+    assert.match(read("src/components/settings/UpdatesPage.tsx"), /UpdateCheck/);
   });
 });
 

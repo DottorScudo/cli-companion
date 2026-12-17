@@ -99,7 +99,7 @@ describe("tipi di task dei Bot", () => {
   it("etichette italiane, le stesse dei badge", () => {
     assert.deepEqual(TASK_KIND_LABELS, {
       work: "Lavoro",
-      review: "Review",
+      review: "Revisione",
       plan: "Pianificazione",
     });
   });
@@ -117,7 +117,7 @@ describe("tipi di task dei Bot", () => {
   });
   it("riepilogo: etichette nell'ordine dei tipi, vuoto = solo terminali interattivi", () => {
     assert.equal(kindsSummary(["plan", "work"]), "Lavoro, Pianificazione");
-    assert.equal(kindsSummary(["review"]), "Review");
+    assert.equal(kindsSummary(["review"]), "Revisione");
     assert.equal(kindsSummary([]), INTERACTIVE_ONLY_LABEL);
     assert.equal(INTERACTIVE_ONLY_LABEL, "Solo terminali interattivi");
   });
@@ -133,7 +133,7 @@ describe("cambio di tipo nel form", () => {
   it("Bot non compatibile: si passa al default del tipo e lo si dice", () => {
     const change = botAfterKindChange(BOTS, GENERAL_BOT_ID, "review");
     assert.equal(change.bot, "reviewer");
-    assert.match(change.notice, /Generale non esegue i task di tipo Review/);
+    assert.match(change.notice, /Generale non esegue i task di tipo Revisione/);
     assert.match(change.notice, /scelto Revisore/);
   });
   it("Bot disabilitato o cancellato: si passa al default", () => {
@@ -148,9 +148,9 @@ describe("cambio di tipo nel form", () => {
 });
 
 describe("errore se nessun Bot esegue il tipo", () => {
-  it("rimanda a Impostazioni › Bot", () => {
+  it("rimanda a Impostazioni › Ruoli", () => {
     const message = botKindError([GENERAL], "review");
-    assert.match(message, /Review/);
+    assert.match(message, /Revisione/);
     assert.ok(message.includes(BOT_SETTINGS_PATH));
   });
   it("nessun errore se c'è un Bot compatibile o non ci sono Bot (task vecchi)", () => {

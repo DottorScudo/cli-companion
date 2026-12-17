@@ -47,11 +47,6 @@ pub trait Host: Clone + Send + 'static {
         Ok(None)
     }
     fn emit_spawn(&self, ev: &SpawnEvent);
-    /// L'Agents HUB e' acceso? Con l'HUB spento i worker non possono fare domande all'utente.
-    fn hub_enabled(&self) -> bool;
-    /// Scrive `data` nel terminale del tab come se l'utente lo digitasse. Non blocca
-    /// (accoda soltanto); `Err` se il tab non ha una sessione viva.
-    fn write_to_tab(&self, tab_id: &str, data: &[u8]) -> Result<(), String>;
     fn emit_close(&self, tab_id: &str);
     fn emit_update(&self, info: &AutomationTabInfo);
     /// Esegue `job` dopo `delay` su un altro thread.
@@ -94,11 +89,6 @@ pub trait Host: Clone + Send + 'static {
     /// Aggiunge all'archivio del workspace i task conclusi usciti dalla board.
     fn archive_tasks(&self, ws_id: &str, tasks: &[Task]) -> Result<(), String>;
     fn emit_board(&self, view: &BoardView);
-    /// La vista e' stata appena pubblicata (revisione nuova, dopo `emit_board`):
-    /// la riceve l'Agents HUB per gli eventi nei thread. Chiamato sotto il lock
-    /// delle pubblicazioni, nell'ordine delle revisioni di ogni board: deve
-    /// tornare subito (il lavoro su disco va fatto altrove).
-    fn board_published(&self, view: &BoardView);
     /// Esecuzione E2E manuale di un repository partita o conclusa (evento `e2e-update`).
     fn emit_e2e(&self, ev: &e2e::E2eEvent);
     /// Notifica di sistema (evento `task-notify`): il frontend la mostra.
@@ -247,25 +237,6 @@ pub(super) fn defer(delay: Duration, job: Box<dyn FnOnce() + Send>) {
 #[derive(Clone)]
 pub struct TauriHost(pub AppHandle);
 
-impl TauriHost {
-    /// Cartelle fuori dal repository che i worker del workspace leggono senza
-    /// conferme: con l'HUB acceso, gli allegati del canale del workspace, dove
-    /// stanno i file citati nel piano e nelle risposte dirette. Con l'HUB
-    /// spento nessuna (il comando di avvio resta quello di prima).
-    fn worker_readable_dirs(&self, data_dir: &std::path::Path, ws: &Workspace) -> Vec<std::path::PathBuf> {
-        if !self.hub_enabled() {
-            return Vec::new();
-        }
-        match crate::hub::attachments::workers_readable_dir(data_dir, &ws.id) {
-            Ok(dir) => vec![dir],
-            Err(e) => {
-                log::warn!("worker: allegati dell'HUB non leggibili per il workspace {}: {e}", ws.id);
-                Vec::new()
-            }
-        }
-    }
-}
-
 impl Host for TauriHost {
     fn tab_workspace(&self, tab_id: &str) -> Option<Workspace> {
         let id = crate::pty::workspace_of_tab(&self.0, tab_id)?;
@@ -303,20 +274,17 @@ impl Host for TauriHost {
 
     fn worker_permissions_file(&self, ws: &Workspace, agent: &str) -> Result<Option<String>, String> {
         let data_dir = auto::data_dir(&self.0)?;
-        let readable = self.worker_readable_dirs(&data_dir, ws);
+        // fase 4a: chat. I worker leggono senza conferme (e non modificano mai)
+        // gli allegati che l'utente manda nella loro chat. Il file delle regole
+        // e' del workspace e si scrive prima che il tab del worker esista: la
+        // cartella piu' stretta che contiene la sessione del worker e' quella
+        // delle sessioni, mai lo staging ne' il resto dei dati dell'app.
+        let readable = [crate::attachments::layout::sessions_root(&crate::attachments::app::root(&self.0)?)];
         agents::worker_permissions_file(agent, &data_dir, &ws.id, ws.kind, ws.worker.rules_for(agent), &readable)
     }
 
     fn emit_spawn(&self, ev: &SpawnEvent) {
         let _ = self.0.emit(SPAWN_EVENT, ev);
-    }
-
-    fn hub_enabled(&self) -> bool {
-        crate::hub::settings::is_enabled(&self.0)
-    }
-
-    fn write_to_tab(&self, tab_id: &str, data: &[u8]) -> Result<(), String> {
-        crate::pty::write_to_tab(&self.0, tab_id, data)
     }
 
     fn emit_close(&self, tab_id: &str) {
@@ -394,10 +362,6 @@ impl Host for TauriHost {
 
     fn emit_board(&self, view: &BoardView) {
         let _ = self.0.emit(BOARD_EVENT, view);
-    }
-
-    fn board_published(&self, view: &BoardView) {
-        crate::hub::board_published(&self.0, view);
     }
 
     fn emit_e2e(&self, ev: &e2e::E2eEvent) {

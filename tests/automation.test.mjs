@@ -13,7 +13,7 @@ import {
   tabBadge,
   truncateReport,
 } from "../src/lib/automation.ts";
-import { EMPTY_LAYOUT, openTab, openTabBackground } from "../src/lib/layout.ts";
+import { EMPTY_LAYOUT, openTab, openTabBackground, toggleMaximize } from "../src/lib/layout.ts";
 
 const meta = (extra = {}) => ({
   title: "Fix login",
@@ -128,10 +128,10 @@ describe("layout: apertura in secondo piano", () => {
     );
   });
 
-  it("senza gruppi diventa quello attivo; maximize e vista globale restano", () => {
+  it("senza gruppi diventa quello attivo; il maximize resta", () => {
     assert.equal(openTabBackground(EMPTY_LAYOUT, "w1", "auto").activeWorkspaceId, "w1");
-    const l = { ...openTab(EMPTY_LAYOUT, "w1", "a"), activeView: "global" };
-    assert.equal(openTabBackground(l, "w1", "auto").activeView, "global");
+    const l = toggleMaximize(openTab(EMPTY_LAYOUT, "w1", "a"), "a");
+    assert.equal(openTabBackground(l, "w1", "auto").groups[0].maximizedTabId, "a");
   });
 
   it("tab gia' presente: stessa istanza", () => {

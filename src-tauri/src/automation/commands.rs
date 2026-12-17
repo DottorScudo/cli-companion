@@ -52,6 +52,16 @@ pub async fn task_create(app: AppHandle, workspace_id: String, spec: Value) -> R
     .await
 }
 
+/// Nuovo task di pianificazione creato a mano (`PlanRequest`: titolo, richiesta e,
+/// se presenti, modello, repository e ruolo): entra direttamente in coda.
+#[tauri::command]
+pub async fn plan_task_create(app: AppHandle, workspace_id: String, spec: Value) -> Result<BoardView, String> {
+    crate::blocking(move || {
+        planner::plan_task_create(&app.state::<AutomationState>(), &TauriHost(app.clone()), &workspace_id, &spec)
+    })
+    .await
+}
+
 /// Modifica di un task `queued` o `failed` (campi di `spec`, gli assenti restano).
 #[tauri::command]
 pub async fn task_update(
@@ -185,7 +195,7 @@ pub async fn e2e_last_result(
 }
 
 /// Apre il report JUnit dell'ultima esecuzione E2E del task `task_id` o, senza,
-/// del repository `repo`, con l'applicazione predefinita di Windows.
+/// del repository `repo`, con l'applicazione predefinita del sistema.
 #[tauri::command]
 pub async fn e2e_open_report(
     app: AppHandle,

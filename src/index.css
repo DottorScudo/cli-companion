@@ -6,59 +6,65 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Tema scuro unico (l'app è sempre dark): palette "brand" cli-companion.
-   Le variabili shadcn sono mappate sulla palette; i token extra (base,
-   surface, testo secondario, stati) sono esposti a Tailwind via @theme. */
+/* Tema scuro unico (l'app è sempre dark): palette "essenziale" del prototipo
+   (docs/design/cli-companion-essenziale.html). Neutri ardesia; il colore indica
+   solo lo stato: al lavoro (azzurro), aspetta te (ambra), fatto (verde), fallito
+   (rosso). Il bottone primario è chiaro su scuro. Le variabili shadcn sono mappate
+   sulla palette; i token extra (base, surface, testo secondario, stati) sono
+   esposti a Tailwind via @theme. */
 :root {
-  --radius: 0.625rem;
+  --radius: 0.5rem;
 
   /* Palette grezza */
-  --base: #0a0e12; /* sidebar / title bar / terminale */
-  --surface: #121820; /* card, menu, dialog */
-  --surface-2: #18212c; /* hover / selezionato */
-  --border-strong: #24303d;
-  --pane-area: #0e1319; /* sfondo dell'area terminali e tab attivo */
-  --pane-header: #0d1218; /* intestazione dei pannelli */
-  --text-secondary: #c4ced8;
-  --faint: #5d6b79;
-  --status-running: #f5b544;
-  --status-attention: #fb923c;
-  --status-finished: #34d399;
+  --base: #0f1419; /* sidebar e barra del titolo */
+  --surface: #161c23; /* card, menu, dialog, hover */
+  --surface-2: #1d242d; /* selezionato */
+  --sel: #242f3b; /* voce aperta nella sidebar: più chiara di tutto il resto */
+  --border-strong: #2c3642;
+  --pane-area: #0c1014; /* area di lavoro */
+  --pane-header: #0f1419; /* intestazione dei pannelli */
+  --text-secondary: #a9b4bf;
+  --faint: #6d7985;
+  /* Stati: quattro significati, sempre gli stessi colori. */
+  --status-running: #5ec6f2; /* al lavoro */
+  --status-attention: #f0b44c; /* aspetta te */
+  --status-finished: #52cf9f; /* fatto */
   --graph-edge: #3a4857; /* arco del grafo delle dipendenze non ancora soddisfatto */
 
   /* Variabili shadcn */
-  --background: #06090c;
-  --foreground: #e6eef5;
+  --background: #0c1014;
+  --foreground: #e8edf2;
   --card: var(--surface);
   --card-foreground: var(--foreground);
-  --popover: var(--surface);
+  --popover: var(--base);
   --popover-foreground: var(--foreground);
-  --primary: #38bdf8;
-  --primary-foreground: #0a0e12;
+  /* Primario neutro: chiaro su scuro (bottoni principali, selezioni). */
+  --primary: #e8edf2;
+  --primary-foreground: #0c1014;
   --secondary: var(--surface-2);
   --secondary-foreground: var(--foreground);
   --muted: var(--surface-2);
-  --muted-foreground: #8a99a8;
-  --accent: var(--surface-2);
+  --muted-foreground: #8792a0;
+  --accent: var(--surface);
   --accent-foreground: var(--foreground);
-  --destructive: #f87171;
-  --destructive-foreground: #0a0e12;
-  --border: #1c2530;
+  --destructive: #ef7b7b; /* fallito */
+  --destructive-foreground: #0c1014;
+  --border: #1f2731;
   --input: var(--border-strong);
-  --ring: #38bdf8;
-  --chart-1: #38bdf8;
-  --chart-2: #34d399;
-  --chart-3: #f5b544;
-  --chart-4: #c084fc;
-  --chart-5: #fb923c;
+  --ring: #5ec6f2;
+  --chart-1: #5ec6f2;
+  --chart-2: #52cf9f;
+  --chart-3: #f0b44c;
+  --chart-4: #a9b4bf;
+  --chart-5: #ef7b7b;
   --sidebar: var(--base);
   --sidebar-foreground: var(--foreground);
-  --sidebar-primary: #38bdf8;
-  --sidebar-primary-foreground: #0a0e12;
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent: var(--surface-2);
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
-  --sidebar-ring: #38bdf8;
+  --sidebar-ring: #5ec6f2;
 }
 
 @theme inline {
@@ -85,6 +91,7 @@
   --color-base: var(--base);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-sel: var(--sel);
   --color-border-strong: var(--border-strong);
   --color-pane-area: var(--pane-area);
   --color-pane-header: var(--pane-header);
@@ -159,18 +166,40 @@ body {
   height: 0;
 }
 
-/* React Flow (board): colori del tema dell'app al posto di quelli predefiniti. */
-.board-flow {
-  --xy-background-color: var(--pane-area);
-  --xy-node-border-radius: 9px;
-  --xy-controls-button-background-color: var(--surface);
-  --xy-controls-button-background-color-hover: var(--surface-2);
-  --xy-controls-button-color: var(--text-secondary);
-  --xy-controls-button-color-hover: var(--foreground);
-  --xy-controls-button-border-color: var(--border-strong);
-  --xy-controls-box-shadow: none;
-  --xy-edge-stroke: #3a4857;
+/* Stato delle sessioni (sidebar, Home, In attesa di te): pallino che pulsa (al lavoro), anello con alone
+   (aspetta te), pieno (fatto / fallito), vuoto (inattiva). */
+@keyframes status-pulse {
+  50% {
+    opacity: 0.4;
+  }
 }
-.board-flow .react-flow__node {
-  cursor: pointer;
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  flex: none;
+  background: var(--border-strong);
+}
+.status-dot[data-tone="run"] {
+  background: var(--status-running);
+  animation: status-pulse 1.8s ease-in-out infinite;
+}
+.status-dot[data-tone="wait"] {
+  background: var(--status-attention);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-attention) 22%, transparent);
+}
+.status-dot[data-tone="ok"] {
+  background: var(--status-finished);
+}
+.status-dot[data-tone="err"] {
+  background: var(--destructive);
+}
+.status-dot[data-tone="idle"] {
+  background: transparent;
+  border: 1.5px solid var(--faint);
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-dot[data-tone="run"] {
+    animation: none;
+  }
 }

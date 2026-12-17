@@ -11,27 +11,22 @@ import { workspacesStore } from "../../stores/workspaces";
 
 /** Impostazioni: sulla pagina "Aggiornamenti" se ce n'è uno disponibile (pallino acceso). */
 export function openSettings(): void {
-  uiStore.openSettings(uiStore.getState().updateAvailable ? "updates" : "general-launches");
+  uiStore.openSettings(uiStore.getState().updateAvailable ? "updates" : "general");
 }
 
-/** Impostazioni sulla pagina Integrazioni. */
-export function openIntegrationSettings(): void {
-  uiStore.openSettings("integrations");
+/** Impostazioni sulla pagina Agenti (attivi, predefinito, installazione). */
+export function openAgentSettings(): void {
+  uiStore.openSettings("agents");
 }
 
-/** Impostazioni sulla pagina Agents HUB (modello e segretari). */
-export function openHubSettings(): void {
-  uiStore.openSettings("hub");
+/** Impostazioni sulle sessioni del workspace (avvio predefinito e avvii personalizzati). */
+export function openLaunchSettings(ws: Pick<Workspace, "id">): void {
+  uiStore.openSettings("w-sessions", ws.id);
 }
 
-/** Impostazioni sulla pagina Connettori. */
-export function openConnectorSettings(): void {
-  uiStore.openSettings("connectors");
-}
-
-/** Impostazioni sugli avvii del workspace. */
-export function openLaunchSettings(ws: Workspace): void {
-  uiStore.openSettings("launches", ws.id);
+/** Impostazioni del workspace (prima pagina dell'ambito Workspace). */
+export function openWorkspaceSettings(ws: Pick<Workspace, "id">): void {
+  uiStore.openSettings("w-general", ws.id);
 }
 
 export function closeSettings(): void {

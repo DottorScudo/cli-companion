@@ -1,7 +1,7 @@
-// Azioni sui pannelli della griglia: attivazione, massimizza, fissa e
+// Azioni sui pannelli della griglia: attivazione, massimizza e
 // trascinamento delle intestazioni (riordino nel gruppo).
 
-import { reorderTabs, setActivePane, toggleMaximize, togglePin } from "../../lib/layout";
+import { reorderTabs, setActivePane, toggleMaximize } from "../../lib/layout";
 import { layoutStore, shownPaneLayouts } from "../../stores/layout";
 import { paneDragStore } from "../../stores/paneDrag";
 
@@ -11,10 +11,6 @@ export function activatePane(key: string): void {
 
 export function toggleMaximizePane(key: string): void {
   layoutStore.apply((l) => toggleMaximize(l, key));
-}
-
-export function togglePinPane(key: string): void {
-  layoutStore.apply((l) => togglePin(l, key));
 }
 
 export function paneDragStart(id: string): void {

@@ -5,7 +5,7 @@
 use super::frame::HookFrame;
 use super::mapping::ChatMirror;
 use super::transcript_file::read_history;
-use crate::agents::{ChatContext, ChatSession, ChatSink, TerminalInput};
+use crate::agents::{ChatContext, ChatSession, ChatSink, Effort, TerminalInput};
 use crate::chat::{ChatCommand, ChatEvent, ChatItem, NoticeLevel};
 use crate::platform::Target;
 use crate::pty::keys::{paste, sanitize, SUBMIT_DELAY};
@@ -73,6 +73,21 @@ impl ClaudeChat {
         Ok(())
     }
 
+    /// Un comando del terminale (`/model opus`): incollato e confermato come un
+    /// messaggio, ma senza finire fra quelli inviati dalla chat. Solo con l'agente
+    /// al prompt: durante un turno (o con un permesso aperto, che e' dentro un turno)
+    /// il TUI mostra un dialogo o una bozza e il testo incollato finirebbe nel posto sbagliato.
+    /// `what` e' l'oggetto del cambio, per il messaggio all'utente.
+    fn run_command(&self, command: &str, what: &str) -> Result<(), String> {
+        if self.inner().mirror.turn_open() {
+            return Err(format!("Aspetta la fine del turno per cambiare {what}"));
+        }
+        let keys = paste(&sanitize(command));
+        self.terminal.write(&keys.text)?;
+        self.terminal.write_after(SUBMIT_DELAY, keys.submit);
+        Ok(())
+    }
+
     /// Esc, al piu' una volta ogni `INTERRUPT_MIN_GAP`: `now` e' l'istante della richiesta.
     pub(super) fn interrupt_at(&self, now: Instant) -> Result<(), String> {
         let mut inner = self.inner();
@@ -114,6 +129,19 @@ impl ChatSession for ClaudeChat {
                 Err("Questa richiesta di permesso non si puo' rispondere dalla chat".to_string())
             }
         }
+    }
+
+    /// `/model <nome>`: il nome e' gia' validato dal `ModelCatalog` (una sola parola sicura).
+    fn set_model(&self, model: &str) -> Result<(), String> {
+        if model.is_empty() || model.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            return Err("Nome del modello non valido".to_string());
+        }
+        self.run_command(&format!("/model {model}"), "modello")
+    }
+
+    /// `/effort <livello>`, con il vocabolario del core (lo stesso di `--effort`).
+    fn set_effort(&self, effort: Effort) -> Result<(), String> {
+        self.run_command(&format!("/effort {}", effort.as_str()), "ragionamento")
     }
 
     fn on_frame(&self, frame: &Value) {

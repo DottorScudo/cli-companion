@@ -16,6 +16,14 @@ pub const NOT_A_REPO_MARKER: &str = "not a git repository";
 /// (cartella non git, nessun remote) dal testo dello stderr. Vale anche per i
 /// git lanciati da `gh`, che ereditano l'ambiente.
 const ENGLISH_MESSAGES: [(&str, &str); 2] = [("LC_ALL", "C"), ("LANGUAGE", "C")];
+/// Ambiente delle scritture (commit, push, pull request): messaggi in inglese, e nessuna richiesta
+/// interattiva di credenziali (un processo senza terminale resterebbe appeso fino al timeout).
+const WRITE_ENV: [(&str, &str); 4] =
+    [("LC_ALL", "C"), ("LANGUAGE", "C"), ("GIT_TERMINAL_PROMPT", "0"), ("GH_PROMPT_DISABLED", "1")];
+/// Tetto di una scrittura: un push o un hook di commit possono durare piu' di una lettura.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(120);
+/// Tetto dell'output di una scrittura.
+const WRITE_OUTPUT_BYTES: usize = 64 * 1024;
 /// Programma delle letture.
 const GIT_PROGRAM: &str = "git";
 /// Tetto dell'output delle query a elenco (storia, branch, file di un commit).
@@ -72,6 +80,22 @@ impl RepoRunner {
     /// Esegue `program <args>` nel repository (stesso timeout e stesso ambiente delle letture git).
     pub fn run_program(&self, program: &str, args: &[&str], cap: OutputCap) -> Result<GitOut, String> {
         run_program_env(&self.ws, &self.dir, program, args, &ENGLISH_MESSAGES, READ_TIMEOUT, cap)
+    }
+}
+
+impl RepoRunner {
+    /// Esegue `program <args>` per una scrittura (commit, push, `gh pr create`): senza le opzioni di
+    /// sola lettura, con un timeout piu' largo e senza domande interattive.
+    pub fn run_write(&self, program: &str, args: &[&str]) -> Result<GitOut, String> {
+        run_program_env(
+            &self.ws,
+            &self.dir,
+            program,
+            args,
+            &WRITE_ENV,
+            WRITE_TIMEOUT,
+            OutputCap::head(WRITE_OUTPUT_BYTES),
+        )
     }
 }
 

@@ -151,24 +151,15 @@ impl AutomationState {
         Ok(self.registry().board_view(&ws, minute))
     }
 
-    /// Le viste correnti delle board di tutti i workspace (vuota per chi non ha
-    /// ancora una board). Non pubblica e non salva nulla.
-    pub fn views<H: Host>(&self, host: &H) -> Vec<BoardView> {
-        let workspaces = host.workspaces();
-        let minute = host.local_minute(now_millis());
-        let reg = self.registry();
-        workspaces.iter().map(|ws| reg.board_view(ws, minute)).collect()
-    }
-
     fn save<H: Host>(host: &H, board: &Board) {
         if let Err(e) = host.save_board(board) {
             log::error!("board {}: {e}", board.workspace_id);
         }
     }
 
-    /// Emette la vista se la board e' piu' recente dell'ultima pubblicata, la
-    /// passa all'host (`board_published`, sotto il lock: ordine delle revisioni)
-    /// e la salva (coalescendo i salvataggi ravvicinati).
+    /// Emette la vista se la board e' piu' recente dell'ultima pubblicata (sotto
+    /// il lock: ordine delle revisioni) e la salva (coalescendo i salvataggi
+    /// ravvicinati).
     fn publish<H: Host>(&self, host: &H, board: &Board, view: &BoardView) {
         let decision = {
             let mut map = lock(&self.published);
@@ -177,7 +168,6 @@ impl AutomationState {
             }
             map.insert(board.workspace_id.clone(), board.rev);
             host.emit_board(view);
-            host.board_published(view);
             let d = lock(&self.saves).offer(board, now_millis());
             if d == SaveDecision::Now {
                 Self::save(host, board);

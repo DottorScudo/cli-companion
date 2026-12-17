@@ -1,0 +1,30 @@
+: connessione aperta
+
+data: {"type":"server.connected","data":{}}
+
+data: {"type":"session.execution.started","data":{"sessionID":"ses_1"}}
+
+data: {"type":"session.step.started","data":{"sessionID":"ses_1"}}
+
+data: {"type":"session.reasoning.delta","data":{"sessionID":"ses_1","delta":"Devo creare "}}
+
+data: {"type":"session.reasoning.delta","data":{"sessionID":"ses_1","delta":"hello.txt."}}
+
+data: {"type":"session.reasoning.ended","data":{"sessionID":"ses_1","text":"Devo creare hello.txt."}}
+
+data: {"type":"session.tool.input.started","data":{"sessionID":"ses_1","callID":"call_1","name":"write"}}
+
+data: {"type":"session.tool.called","data":{"sessionID":"ses_1","callID":"call_1","name":"write","input":{"path":"hello.txt","content":"ciao"}}}
+
+data: {"type":"session.tool.success","data":{"sessionID":"ses_1","callID":"call_1","output":"Scritto hello.txt"}}
+
+data: {"type":"session.text.delta","data":{"sessionID":"ses_1","delta":"O"}}
+
+data: {"type":"session.text.delta","data":{"sessionID":"ses_1","delta":"K"}}
+
+data: {"type":"session.text.ended","data":{"sessionID":"ses_1","text":"OK"}}
+
+data: {"type":"session.usage.updated","data":{"sessionID":"ses_1","tokens":{"input":120,"output":8}}}
+
+data: {"type":"session.execution.succeeded","data":{"sessionID":"ses_1"}}
+

@@ -55,13 +55,9 @@ pub enum TaskEvent {
     /// Il worker `session` fa una domanda all'utente (`ask_user`): serve un worker
     /// vivo e nessuna domanda ancora in attesa.
     QuestionAsked { session: String, text: String, options: Vec<String> },
-    /// La domanda `question_id` del worker `session` ha avuto risposta: `answer` e' il
-    /// testo consegnato dall'app, `None` se l'utente ha risposto nel terminale. Il
-    /// worker riprende a lavorare.
-    QuestionAnswered { session: String, question_id: String, answer: Option<String> },
-    /// La consegna nel terminale di una risposta data dall'app e' fallita: la
-    /// domanda torna in attesa (annulla `QuestionAnswered`).
-    AnswerUndelivered { session: String, question_id: String },
+    /// La domanda `question_id` del worker `session` ha avuto risposta: l'utente
+    /// ha risposto nel terminale. Il worker riprende a lavorare.
+    QuestionAnswered { session: String, question_id: String },
 }
 
 /// Perche' una transizione o un'azione e' stata rifiutata.
@@ -148,12 +144,7 @@ impl Task {
             TaskEvent::MarkDone => self.mark_done(now),
             TaskEvent::Reopen { session, attempt, note } => self.reopen(session, attempt, note, now),
             TaskEvent::QuestionAsked { session, text, options } => self.question_asked(&session, text, options, now),
-            TaskEvent::QuestionAnswered { session, question_id, answer } => {
-                self.question_answered(&session, &question_id, answer, now)
-            }
-            TaskEvent::AnswerUndelivered { session, question_id } => {
-                self.answer_undelivered(&session, &question_id, now)
-            }
+            TaskEvent::QuestionAnswered { session, question_id } => self.question_answered(&session, &question_id, now),
         }
     }
 

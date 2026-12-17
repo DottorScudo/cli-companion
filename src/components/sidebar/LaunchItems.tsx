@@ -11,7 +11,7 @@ import { MENU_ITEM } from "./styles";
 
 const GROUP_LABEL = "px-2.5 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-faint";
 
-/** Voci dei menu di avvio (⋯ e caret del pulsante diviso). */
+/** Voci dei menu di avvio (⋯ del workspace e "Nuova sessione"): agenti, ruoli e avvii personalizzati. */
 export default function LaunchItems({ ws }: { ws: Workspace }) {
   const builtins = useStore(configStore, (s) => s.builtinLaunches);
   const botLaunches = useStore(configStore, (s) => botLaunchesFor(s, ws));
@@ -62,16 +62,19 @@ export default function LaunchItems({ ws }: { ws: Workspace }) {
 
   return (
     <>
-      <DropdownMenuLabel className={GROUP_LABEL}>Avvii</DropdownMenuLabel>
+      {menu.entries.length > 0 && <DropdownMenuLabel className={GROUP_LABEL}>Agenti</DropdownMenuLabel>}
       {menu.entries.map(builtinItem)}
       {menu.bots.length > 0 && (
         <>
           <DropdownMenuSeparator className="mx-1.5 bg-border" />
-          <DropdownMenuLabel className={GROUP_LABEL}>Bot</DropdownMenuLabel>
+          <DropdownMenuLabel className={GROUP_LABEL}>Ruoli</DropdownMenuLabel>
           {menu.bots.map(botItem)}
         </>
       )}
-      {menu.entries.length > 0 && ws.launches.length > 0 && <DropdownMenuSeparator className="mx-1.5 bg-border" />}
+      {menu.entries.length + menu.bots.length > 0 && ws.launches.length > 0 && (
+        <DropdownMenuSeparator className="mx-1.5 bg-border" />
+      )}
+      {ws.launches.length > 0 && <DropdownMenuLabel className={GROUP_LABEL}>Avvii personalizzati</DropdownMenuLabel>}
       {ws.launches.map(customItem)}
       {menu.entries.length === 0 && menu.bots.length === 0 && ws.launches.length === 0 && (
         <DropdownMenuItem disabled className={MENU_ITEM}>

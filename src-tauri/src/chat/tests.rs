@@ -3,6 +3,7 @@
 use super::model::*;
 
 mod hub;
+mod launch_book;
 mod permissions;
 mod state;
 

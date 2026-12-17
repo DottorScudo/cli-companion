@@ -1,22 +1,17 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { EMPTY_LAYOUT, GLOBAL_ID, openTab, pinTab, setActivePane } from "../src/lib/layout.ts";
-import { GROUP_STATUS } from "../src/lib/agents.ts";
+import { EMPTY_LAYOUT, openTab, setActivePane } from "../src/lib/layout.ts";
 import {
+  allSessions,
   attentionCount,
   sameSidebarTerminals,
-  sameTitleTabs,
   sidebarTerminals,
   tabLabel,
-  titleBarTabs,
 } from "../src/stores/selectors.ts";
 
 const BUILTINS = [
   { id: "builtin:claude", name: "Claude Code", command: "claude", restore_command: "claude", agent_id: "claude-code" },
 ];
-const IMAGE = { png: "AAAA", color: "#112233" };
-const BOTS = { enabled: true, names: ["Bolt"], images: { Bolt: IMAGE } };
-const imageOf = (name) => (name === "Bolt" ? IMAGE : undefined);
 
 const ws = (id, extra = {}) => ({
   id,
@@ -77,88 +72,6 @@ describe("tabLabel", () => {
   });
 });
 
-describe("titleBarTabs", () => {
-  it("senza tab fissati non c'è la scheda Globale; un gruppo per workspace con nome e conteggio", () => {
-    const { globalTab, groups } = titleBarTabs(layout(), TABS, {}, WORKSPACES);
-    assert.equal(globalTab, null);
-    assert.deepEqual(
-      groups.map((g) => [g.id, g.name, g.count, g.status]),
-      [
-        ["w1", "WS w1", 3, null],
-        ["w2", "WS w2", 1, null],
-      ],
-    );
-  });
-
-  it("con tab fissati compare Globale, con il conteggio dei fissati", () => {
-    const l = pinTab(pinTab(layout(), "a"), "d");
-    const { globalTab } = titleBarTabs(l, TABS, {}, WORKSPACES);
-    assert.equal(globalTab.id, GLOBAL_ID);
-    assert.equal(globalTab.name, "Globale");
-    assert.equal(globalTab.count, 2);
-  });
-
-  it("nome del gruppo: dall'elenco dei workspace, altrimenti l'id", () => {
-    const { groups } = titleBarTabs(layout(), TABS, {}, [ws("w1", { name: "Rinominato" })]);
-    assert.deepEqual(
-      groups.map((g) => g.name),
-      ["Rinominato", "w2"],
-    );
-  });
-
-  it("stato del gruppo: attenzione > fatto > in corso > nessuno", () => {
-    const runtime = {
-      a: { busy: true },
-      b: { busy: false, agent: { phase: "needs-input" } },
-      c: { busy: false, agent: { phase: "finished" } },
-      d: { busy: true },
-    };
-    const { groups } = titleBarTabs(layout(), TABS, runtime, WORKSPACES);
-    assert.equal(groups[0].status, GROUP_STATUS.alert);
-    assert.equal(groups[1].status, GROUP_STATUS.busy);
-    const done = titleBarTabs(layout(), TABS, { c: runtime.c }, WORKSPACES).groups[0].status;
-    assert.equal(done, GROUP_STATUS.check);
-  });
-
-  it("la scheda Globale aggrega solo lo stato dei tab fissati", () => {
-    const l = pinTab(layout(), "d");
-    const runtime = { a: { busy: false, agent: { phase: "needs-input" } }, d: { busy: true } };
-    assert.equal(titleBarTabs(l, TABS, runtime, WORKSPACES).globalTab.status, GROUP_STATUS.busy);
-  });
-
-  it("un tab nel layout ma non più tra i tab non conta per lo stato", () => {
-    const runtime = { b: { busy: false, agent: { phase: "needs-input" } } };
-    const withoutB = TABS.filter((t) => t.key !== "b");
-    assert.equal(titleBarTabs(layout(), withoutB, runtime, WORKSPACES).groups[0].status, null);
-  });
-});
-
-describe("sameTitleTabs", () => {
-  const derive = (runtime = {}, l = layout()) => titleBarTabs(l, TABS, runtime, WORKSPACES);
-
-  it("ricalcolare con gli stessi dati dà tab uguali (stati nuovi ma uguali per valore)", () => {
-    const a = derive({ a: { busy: true } });
-    const b = derive({ a: { busy: true } });
-    assert.notEqual(a.groups[0].status, null);
-    assert.ok(sameTitleTabs(a, b));
-  });
-
-  it("cambia se cambia stato, conteggio, nome o presenza di Globale", () => {
-    const base = derive();
-    assert.ok(!sameTitleTabs(base, derive({ a: { busy: true } })));
-    assert.ok(!sameTitleTabs(base, titleBarTabs(layout(), TABS, {}, [ws("w1", { name: "Altro" }), ws("w2")])));
-    assert.ok(!sameTitleTabs(base, derive({}, pinTab(layout(), "a"))));
-    assert.ok(!sameTitleTabs(derive({}, pinTab(layout(), "a")), base));
-    assert.ok(!sameTitleTabs(base, { ...base, groups: base.groups.slice(1) }));
-  });
-
-  it("due Globale uguali si confrontano per valore", () => {
-    const l = pinTab(layout(), "a");
-    assert.ok(sameTitleTabs(derive({}, l), derive({}, l)));
-    assert.ok(!sameTitleTabs(derive({}, l), derive({ a: { busy: true } }, l)));
-  });
-});
-
 describe("sidebarTerminals", () => {
   const derive = (workspaceId, over = {}) =>
     sidebarTerminals(
@@ -168,8 +81,6 @@ describe("sidebarTerminals", () => {
       over.runtime ?? {},
       over.workspaces ?? WORKSPACES,
       BUILTINS,
-      over.bots ?? BOTS,
-      imageOf,
     );
 
   it("terminali del workspace nell'ordine della griglia, con etichetta e stato", () => {
@@ -195,21 +106,24 @@ describe("sidebarTerminals", () => {
     );
   });
 
-  it("attivo e fissato", () => {
-    const l = pinTab(setActivePane(layout(), "b"), "c");
-    const byKey = Object.fromEntries(derive("w1", { layout: l }).map((t) => [t.key, t]));
+  it("attivo, worker e apertura", () => {
+    const tabs = TABS.map((t) =>
+      t.key === "a" ? { ...t, automated: true } : t.key === "b" ? { ...t, openedAt: 1000 } : t,
+    );
+    const l = setActivePane(layout(), "b");
+    const byKey = Object.fromEntries(derive("w1", { layout: l, tabs }).map((t) => [t.key, t]));
     assert.deepEqual([byKey.a.active, byKey.b.active, byKey.c.active], [false, true, false]);
-    assert.deepEqual([byKey.a.pinned, byKey.b.pinned, byKey.c.pinned], [false, false, true]);
+    assert.deepEqual([byKey.a.worker, byKey.b.worker, byKey.c.worker], [true, false, false]);
+    assert.equal(byKey.b.openedAt, 1000);
+    assert.equal("openedAt" in byKey.c, false);
+    assert.equal(byKey.a.workspaceId, "w1");
+    assert.equal("pinned" in byKey.a, false);
   });
 
-  it("bot e immagine solo con la funzione attiva", () => {
-    const [on] = derive("w2");
-    assert.equal(on.bot, "Bolt");
-    assert.equal(on.botImage, IMAGE);
-    const [off] = derive("w2", { bots: { ...BOTS, enabled: false } });
-    assert.equal(off.bot, undefined);
-    assert.equal(off.botImage, undefined);
-    assert.equal(derive("w2", { tabs: [tab("d", "w2", { bot: "Nova" })] })[0].botImage, undefined);
+  it("il nome interno della sessione (bot) non si mostra", () => {
+    const [terminal] = derive("w2");
+    assert.equal("bot" in terminal, false);
+    assert.equal(terminal.label, "WS w2");
   });
 
   it("workspace senza gruppo: elenco vuoto; tab sparito dai tab: saltato", () => {
@@ -227,22 +141,20 @@ describe("sidebarTerminals", () => {
 });
 
 describe("sameSidebarTerminals", () => {
-  const list = (runtime = {}, bots = BOTS) =>
-    sidebarTerminals("w1", layout(), TABS, runtime, WORKSPACES, BUILTINS, bots, imageOf);
+  const list = (runtime = {}) => sidebarTerminals("w1", layout(), TABS, runtime, WORKSPACES, BUILTINS);
 
   it("elenchi ricalcolati con gli stessi dati sono uguali", () => {
     assert.ok(sameSidebarTerminals(list({ a: { busy: true } }), list({ a: { busy: true } })));
   });
 
-  it("cambia con stato, etichetta, bot, lunghezza", () => {
+  it("cambia con stato, etichetta, lunghezza", () => {
     const base = list();
     assert.ok(!sameSidebarTerminals(base, list({ a: { busy: true } })));
     assert.ok(!sameSidebarTerminals(base, list({ a: { busy: false, title: "x" } })));
-    assert.ok(!sameSidebarTerminals(base, list({}, { ...BOTS, enabled: false })));
     assert.ok(!sameSidebarTerminals(base, base.slice(1)));
   });
 
-  it("cambia con attivo e fissato", () => {
+  it("cambia con attivo, worker e apertura", () => {
     const base = list();
     assert.ok(
       !sameSidebarTerminals(
@@ -253,8 +165,36 @@ describe("sameSidebarTerminals", () => {
     assert.ok(
       !sameSidebarTerminals(
         base,
-        base.map((t, i) => (i === 0 ? { ...t, pinned: !t.pinned } : t)),
+        base.map((t, i) => (i === 0 ? { ...t, worker: !t.worker } : t)),
       ),
+    );
+    assert.ok(
+      !sameSidebarTerminals(
+        base,
+        base.map((t, i) => (i === 0 ? { ...t, openedAt: 5 } : t)),
+      ),
+    );
+  });
+});
+
+describe("allSessions", () => {
+  it("le sessioni di tutti i workspace, nell'ordine dell'elenco e poi della griglia", () => {
+    const list = allSessions(layout(), TABS, {}, [ws("w2"), ws("w1")], BUILTINS);
+    assert.deepEqual(
+      list.map((t) => [t.workspaceId, t.key]),
+      [
+        ["w2", "d"],
+        ["w1", "a"],
+        ["w1", "b"],
+        ["w1", "c"],
+      ],
+    );
+  });
+
+  it("un workspace fuori dall'elenco (archiviato) non conta", () => {
+    assert.deepEqual(
+      allSessions(layout(), TABS, {}, [ws("w2")], BUILTINS).map((t) => t.key),
+      ["d"],
     );
   });
 });

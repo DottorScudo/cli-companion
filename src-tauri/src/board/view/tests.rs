@@ -251,7 +251,7 @@ fn the_pending_question_is_in_the_view_and_does_not_need_attention() {
 #[test]
 fn an_answered_question_leaves_the_view() {
     let mut b = board_with_a_question();
-    let answered = TaskEvent::QuestionAnswered { session: "w1".into(), question_id: "q-1-1".into(), answer: None };
+    let answered = TaskEvent::QuestionAnswered { session: "w1".into(), question_id: "q-1-1".into() };
     b.task_mut("a").unwrap().apply(answered, 9).unwrap();
     let v = view(&b, "a");
     assert!(v.question.is_none());
@@ -312,4 +312,21 @@ fn list_rows_report_blocked_by_and_fail_reason_only_when_present() {
     assert!(failed.get("blocked_by").is_none());
     let unknown = compact_row(&view(&b, "u"));
     assert!(unknown.get("fail_reason").is_none(), "motivo ignoto: assente");
+}
+
+#[test]
+fn the_phase_reaches_the_frontend_but_not_the_mcp_tools() {
+    let mut b = board(&[("a", &[], Running), ("b", &[], Queued)]);
+    let v = view(&b, "a");
+    assert_eq!(v.phase, Some(TaskPhase::Preparing));
+    assert_eq!(serde_json::to_value(&v).unwrap()["phase"], "preparing");
+    assert!(v.to_json(true).get("phase").is_none(), "i tool MCP non cambiano forma");
+    let t = b.task_mut("a").unwrap();
+    t.apply(TaskEvent::WorkerSpawned { attempt: 0, session: "w1".into(), worktree: None, note: None }, 3).unwrap();
+    t.apply(TaskEvent::WorkerChanged { session: "w1".into(), activity: WorkerActivity::Delivering }, 4).unwrap();
+    let v = view(&b, "a");
+    assert_eq!((v.phase, v.attention), (Some(TaskPhase::Delivering), false));
+    assert_eq!(v.to_json(false)["worker_status"], "delivering");
+    let queued = serde_json::to_value(view(&b, "b")).unwrap();
+    assert!(queued.get("phase").is_none(), "fuori da running non c'e' fase");
 }

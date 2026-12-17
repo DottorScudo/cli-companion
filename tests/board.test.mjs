@@ -12,6 +12,7 @@ import {
   blockedByLabel,
   canOpenTerminal,
   clampToBounds,
+  deliveryFlow,
   deliveryHelp,
   deliveryLabel,
   dependencyCandidates,
@@ -55,7 +56,6 @@ import {
   waitingOnLabel,
   workerSubStatus,
 } from "../src/lib/board.ts";
-import { boardEdges, layoutBoard, layoutSignature, NODE_WIDTH } from "../src/lib/boardLayout.ts";
 
 const NOW = 1_800_000_000_000;
 const MIN = 60_000;
@@ -84,7 +84,7 @@ const task = (extra = {}) => ({
 describe("board: stati", () => {
   it("etichette italiane dei quattro stati e dell'attenzione", () => {
     assert.deepEqual(STATUSES.map(statusLabel), ["Da fare", "In corso", "Fatto", "Fallito"]);
-    assert.equal(statusLabel("attention"), "Richiede attenzione");
+    assert.equal(statusLabel("attention"), "Aspetta te");
   });
   it("colori della palette: grigio, ambra, verde, rosso, arancione", () => {
     assert.equal(statusTextClass("queued"), "text-muted-foreground");
@@ -104,7 +104,7 @@ describe("board: stati", () => {
     assert.equal(statusLabel("boh"), "boh");
     assert.equal(statusTextClass("boh"), "text-muted-foreground");
   });
-  it("question: In attesa di risposta, blu e distinto da Richiede attenzione", () => {
+  it("question: In attesa di risposta, blu e distinto da Aspetta te", () => {
     assert.equal(statusLabel("question"), "In attesa di risposta");
     assert.equal(statusTextClass("question"), "text-primary");
     assert.notEqual(statusLabel("question"), statusLabel("attention"));
@@ -448,6 +448,12 @@ describe("board: consegna", () => {
     for (const m of ["pr", "local_merge", "push", "commit"]) assert.ok(deliveryHelp(m).length > 10, m);
     assert.equal(mergeMethodLabel("squash"), "Squash");
   });
+  it("i passi di ogni modalita': solo i branch hanno branch e merge", () => {
+    assert.deepEqual(deliveryFlow("commit"), ["commit"]);
+    assert.deepEqual(deliveryFlow("push"), ["commit", "push"]);
+    assert.deepEqual(deliveryFlow("local_merge"), ["branch", "commit", "merge"]);
+    assert.deepEqual(deliveryFlow("pr"), ["branch", "PR", "merge"]);
+  });
   it("parallelo solo con pr e local_merge", () => {
     assert.equal(isParallel({ mode: "pr", parallel: true }), true);
     assert.equal(isParallel({ mode: "local_merge", parallel: true }), true);
@@ -468,41 +474,6 @@ describe("board: consegna", () => {
       "rebase",
     );
     assert.equal(DEFAULT_DELIVERY.mode, "commit");
-  });
-});
-
-describe("boardLayout", () => {
-  const tasks = [
-    { id: "db", depends_on: [] },
-    { id: "api", depends_on: ["db"] },
-    { id: "ui", depends_on: ["api", "db", "ghost"] },
-  ];
-  it("archi dalla dipendenza al dipendente, ignorando id inesistenti", () => {
-    assert.deepEqual(
-      boardEdges(tasks).map((e) => [e.source, e.target]),
-      [
-        ["db", "api"],
-        ["api", "ui"],
-        ["db", "ui"],
-      ],
-    );
-  });
-  it("layout sinistra-destra: i dipendenti stanno a destra", () => {
-    const { nodes } = layoutBoard(tasks);
-    const x = Object.fromEntries(nodes.map((n) => [n.id, n.position.x]));
-    assert.ok(x.db + NODE_WIDTH <= x.api);
-    assert.ok(x.api + NODE_WIDTH <= x.ui);
-  });
-  it("layout deterministico", () => {
-    assert.deepEqual(layoutBoard(tasks), layoutBoard(tasks));
-  });
-  it("la firma ignora lo stato, non la struttura", () => {
-    const a = layoutSignature(tasks);
-    assert.equal(a, layoutSignature(tasks.map((t) => ({ ...t, status: "done" }))));
-    assert.notEqual(a, layoutSignature([...tasks, { id: "x", depends_on: [] }]));
-  });
-  it("board vuota", () => {
-    assert.deepEqual(layoutBoard([]), { nodes: [], edges: [] });
   });
 });
 

@@ -1,17 +1,17 @@
 mod agents;
+pub mod attachments;
 pub mod automation;
 mod awake;
 pub mod board;
 mod bots;
 mod chat;
-mod connectors;
 mod files;
 mod git;
 mod headroom;
-mod hub;
 pub mod ipc;
 mod launch_migration;
 mod launch_settings;
+mod legacy_cleanup;
 mod logging;
 pub mod mcp;
 mod net;
@@ -66,58 +66,25 @@ pub fn run() {
         .manage(chat::ChatHub::default())
         .manage(launch_settings::new_store())
         .manage(bots::new_store())
-        .manage(hub::new_settings_store())
-        .manage(hub::ApiKey::new(Box::new(secrets::OsKeyring)))
-        .manage(hub::HubState::default())
-        .manage(hub::HubFeed::default())
-        .manage(hub::HubNotifier::default())
-        .manage(hub::HubLifecycleListeners::default())
-        .manage(hub::HubBoardActions::default())
-        .manage(hub::SecretaryEngine::default())
         .manage(project::ProjectState::default())
         .manage(project::ProjectTasks::default())
-        .manage(connectors::runtime::manager::ConnectorsRuntime::default())
         .manage(AutomationState::default())
         .setup(|app| {
             startup::mark("setup started");
             store::install_emitter(app.handle());
             startup::timed("legacy data migrated", || store::legacy::migrate_legacy_data(app));
+            startup::timed("removed features cleaned up", || legacy_cleanup::run_at_startup(app));
             startup::timed("integrations loaded", || agents::load_integrations(app));
             startup::timed("headroom settings loaded", || headroom::load_from_disk(app));
             headroom::start_if_auto();
             startup::timed("workspaces loaded", || workspaces::load_from_disk(app));
             startup::timed("launch settings loaded", || launch_settings::load_from_disk(app));
             startup::timed("bots loaded", || bots::load_from_disk(app));
-            startup::timed("hub settings loaded", || hub::load_from_disk(app));
-            startup::timed("bot names freed from secretaries", || {
-                bots::rename_bots_named_like_secretaries(app.handle())
-            });
             startup::timed("default launches reconciled", || launch_migration::reconcile_at_startup(app));
-            hub::purge_attachment_staging(app.handle());
-            startup::timed("connectors loaded", || connectors::load_from_disk(app.handle()));
-            connectors::start(app.handle());
+            attachments::app::purge_staging_in_background(app.handle());
             startup::timed("boards loaded", || automation::load_boards(app));
             startup::timed("automation started", || automation::auto::init(app));
-            // `hub` non dipende da `automation`: la base delle board all'accensione
-            // dell'HUB arriva da questa sorgente.
-            hub::set_board_source(app.handle(), automation::board_views);
-            // Allo stesso modo le azioni dei segretari sulla board.
-            hub::set_board_actions(
-                app.handle(),
-                hub::BoardActions {
-                    create_plan: |app, ws_id, plan| {
-                        automation::queue_hub_plan_task(app, ws_id, &plan.title, &plan.task, &plan.bot)
-                    },
-                    decide_proposal: automation::decide_hub_proposal,
-                    answer_question: automation::answer_question,
-                    act_on_task: automation::hub_task_action,
-                    update_task: automation::hub_task_update,
-                    check_task_update: automation::hub_task_update_check,
-                    move_task: automation::hub_task_move,
-                    set_board: automation::hub_board_set,
-                },
-            );
-            // Nemmeno `project` dipende da `automation`: i task collegati agli
+            // `project` non dipende da `automation`: i task collegati agli
             // obiettivi arrivano da questa sorgente.
             project::set_task_source(app.handle(), automation::goal_tasks);
             automation::skills::restore_in_background(automation::TauriHost(app.handle().clone()));
@@ -152,10 +119,6 @@ pub fn run() {
             launch_settings::set_global_default_launch,
             launch_settings::set_show_usage,
             bots::get_bot_settings,
-            bots::set_bot_settings,
-            bots::reset_bot_names,
-            bots::set_bot_image,
-            bots::remove_bot_image,
             bots::commands::list_agent_bots,
             bots::commands::create_agent_bot,
             bots::commands::update_agent_bot,
@@ -172,54 +135,10 @@ pub fn run() {
             headroom::commands::headroom_open_dashboard,
             headroom::commands::headroom_stage_env,
             headroom::commands::headroom_start_proxy,
-            hub::settings::commands::hub_get_settings,
-            hub::settings::commands::hub_set_enabled,
-            hub::settings::commands::hub_set_provider,
-            hub::settings::commands::hub_set_api_key,
-            hub::settings::commands::hub_clear_api_key,
-            hub::settings::commands::hub_set_language,
-            hub::settings::commands::hub_set_notifications,
-            hub::settings::commands::hub_set_session,
-            hub::settings::commands::hub_list_secretary_presets,
-            hub::settings::commands::hub_create_secretary,
-            hub::settings::commands::hub_restore_secretary_preset,
-            hub::settings::commands::hub_update_secretary,
-            hub::settings::commands::hub_delete_secretary,
-            hub::settings::commands::hub_set_secretary_image,
-            hub::settings::commands::hub_remove_secretary_image,
-            hub::commands::hub_list_threads,
-            hub::commands::hub_get_thread,
-            hub::commands::hub_create_thread,
-            hub::commands::hub_send,
-            hub::thread_state::hub_set_thread_state,
-            hub::thread_delete::hub_delete_thread,
             project::commands::project_get,
             project::commands::project_proposal_decide,
             project::commands::project_backlog_add,
             project::commands::project_backlog_close,
-            connectors::commands::instances::connector_list_descriptors,
-            connectors::commands::instances::connector_list_instances,
-            connectors::commands::instances::connector_status,
-            connectors::commands::instances::connector_create_instance,
-            connectors::commands::instances::connector_update_instance,
-            connectors::commands::instances::connector_delete_instance,
-            connectors::commands::instances::connector_set_enabled,
-            connectors::commands::instances::connector_set_secret,
-            connectors::commands::instances::connector_clear_secret,
-            connectors::commands::actions::connector_test,
-            connectors::commands::actions::connector_run_action,
-            connectors::commands::routes::connector_list_routes,
-            connectors::commands::routes::connector_create_route,
-            connectors::commands::routes::connector_update_route,
-            connectors::commands::routes::connector_delete_route,
-            connectors::commands::routes::connector_list_links,
-            connectors::commands::routes::connector_delete_link,
-            hub::action_requests::hub_resolve_action_request,
-            hub::attachments::commands::hub_stage_attachment_file,
-            hub::attachments::commands::hub_stage_attachment_bytes,
-            hub::attachments::commands::hub_read_attachment,
-            hub::attachments::commands::hub_attachment_path,
-            hub::engine::status::hub_secretary_status,
             agents::builtin_launches,
             workspaces::open_workspace_folder,
             files::files_list,
@@ -232,6 +151,10 @@ pub fn run() {
             git::git_commit_detail,
             git::git_file_diff,
             git::git_pull_requests,
+            // fase 5: consegna dal pannello della sessione
+            git::git_commit,
+            git::git_push,
+            git::git_pr_create,
             wsl::list_wsl_distros,
             wsl::check_wsl_path,
             pty::pty_spawn,
@@ -244,6 +167,19 @@ pub fn run() {
             chat::chat_reply_permission,
             chat::chat_set_view,
             chat::chat_close,
+            chat::chat_stage_launch,
+            chat::chat_launch_command,
+            // fase 4a: chat
+            chat::chat_controls,
+            chat::chat_set_model,
+            chat::chat_set_effort,
+            chat::chat_set_mode,
+            attachments::commands::attachments_stage_file,
+            attachments::commands::attachments_stage_bytes,
+            attachments::commands::attachments_discard,
+            attachments::commands::attachments_list,
+            attachments::commands::attachments_preview,
+            attachments::commands::attachments_forget_session,
             ipc::test_agent_notify,
             ipc::ipc_status,
             automation::automation_tab_closed,
@@ -251,6 +187,7 @@ pub fn run() {
             automation::board_get,
             automation::board_set,
             automation::task_create,
+            automation::plan_task_create,
             automation::task_update,
             automation::task_action,
             automation::task_move,
@@ -264,7 +201,6 @@ pub fn run() {
             automation::auto::schedule_set,
             automation::auto::frontend_ready,
             toast::show_agent_notification,
-            toast::show_hub_notification,
             agents::agent_env_status,
             agents::agent_profiles,
             agents::agent_usage_limits,
@@ -283,6 +219,11 @@ pub fn run() {
             session::load_scrollback,
             session::delete_scrollback,
             session::prune_scrollback,
+            // backend fasi 3, 5, 6: salvataggio dell'editor, "Apri in" VS Code e terminale, shell del workspace
+            files::files_write,
+            workspaces::open_with::open_in_editor,
+            workspaces::open_with::open_in_terminal,
+            workspaces::set_workspace_shell,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
@@ -299,8 +240,6 @@ pub fn run() {
                 // Nessuna shell resta viva dopo la chiusura della finestra.
                 pty::close_all_on_exit(app);
                 chat::close_all(app);
-                // I supervisori dei connettori non sopravvivono all'app.
-                connectors::stop_all(app);
                 // Il proxy di Headroom avviato dall'app non sopravvive all'uscita.
                 headroom::stop_owned();
             }

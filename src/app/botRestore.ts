@@ -26,20 +26,23 @@ export async function stageBotRestoreEnvs(tabs: readonly TabEntry[]): Promise<st
 
 /**
  * Come `stageBotRestoreEnvs` per i tab ripristinati con un avvio integrato di
- * un agente: il backend rimette l'ambiente Headroom, se serve. Restituisce
- * l'avviso per l'utente, `null` se non c'è nulla da dire.
+ * un agente: il backend rimette l'ambiente Headroom, se serve, e annuncia il
+ * lancio all'agente (che può prepararsi per la chat). Restituisce l'avviso per
+ * l'utente, `null` se non c'è nulla da dire.
  */
 export async function stageBuiltinRestoreEnvs(tabs: readonly TabEntry[]): Promise<string | null> {
   const warnings = await Promise.all(
     tabs
       .filter((t) => t.launchId?.startsWith("builtin:") && t.agentId !== undefined)
       .map(async (t) => {
+        let warning: string | null = null;
         try {
-          return await api.headroomStageEnv(t.workspaceId, t.agentId!, t.key);
+          warning = await api.headroomStageEnv(t.workspaceId, t.agentId!, t.key);
         } catch (e) {
           report("ripristino dell'ambiente Headroom", e);
-          return null;
         }
+        await api.chatStageLaunch(t.agentId!, t.key).catch((e) => report("ripristino della chat", e));
+        return warning;
       }),
   );
   return botRestoreNotice(warnings);

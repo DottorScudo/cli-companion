@@ -4,7 +4,7 @@ import type { GitCommit } from "../../bindings/GitCommit";
 import { formatRelative } from "../../lib/board";
 import type { Task } from "../../lib/board";
 import type { GraphRow } from "../../lib/gitGraph";
-import { botById, botName } from "../../lib/taskBot";
+import { botName } from "../../lib/taskBot";
 import { cn } from "@/lib/utils";
 import BotAvatar from "../BotAvatar";
 import CommitGraph, { COMMIT_ROW_HEIGHT } from "./CommitGraph";
@@ -37,7 +37,7 @@ function Author({ commit, task, bots }: Pick<CommitRowProps, "commit" | "task" |
   if (!bot) return <span className="truncate">{commit.author_name}</span>;
   return (
     <span className="inline-flex min-w-0 items-center gap-1" title={`Bot: ${bot}`}>
-      <BotAvatar name={bot} size={BOT_AVATAR_SIZE} image={botById(bots, task?.bot)?.image ?? undefined} />
+      <BotAvatar name={bot} size={BOT_AVATAR_SIZE} />
       <span className="truncate">{bot}</span>
     </span>
   );

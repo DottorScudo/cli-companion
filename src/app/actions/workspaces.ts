@@ -3,15 +3,33 @@
 
 import { api } from "../../lib/tauri";
 import type { Workspace } from "../../lib/tauri";
+import { report } from "../../lib/errors";
 import type { ChosenLocation } from "../../lib/workspaceLocation";
 import { hasGroup, layoutStore, viewWorkspaceId } from "../../stores/layout";
 import { tabsStore } from "../../stores/tabs";
 import { workspacesStore } from "../../stores/workspaces";
 import { closeTab } from "./tabs";
-import { selectWorkspace } from "./view";
+import { openWorkspace, selectWorkspace } from "./view";
 
+/** Un workspace appena aggiunto si apre subito, sulle sue sessioni. */
 export function workspaceAdded(ws: Workspace): void {
   workspacesStore.added(ws);
+  openWorkspace(ws.id, "sessions");
+}
+
+/** Apre la cartella del workspace nel file manager del sistema; un errore diventa un avviso. */
+export function openWorkspaceFolder(id: string): void {
+  api.openWorkspaceFolder(id).catch((e) => report("apertura della cartella del workspace", e, { notify: true }));
+}
+
+/** Apre la cartella del workspace (o un file, con `path` relativo e `/`) in VS Code; un errore diventa un avviso. */
+export function openInEditor(workspaceId: string, path: string | null = null): void {
+  api.openInEditor(workspaceId, path).catch((e) => report("apertura in VS Code", e, { notify: true }));
+}
+
+/** Apre un terminale di sistema nella cartella del workspace; un errore diventa un avviso. */
+export function openInTerminal(workspaceId: string): void {
+  api.openInTerminal(workspaceId).catch((e) => report("apertura del terminale", e, { notify: true }));
 }
 
 /**

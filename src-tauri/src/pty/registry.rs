@@ -125,6 +125,11 @@ impl Registry {
         slot.session.as_ref().map(|s| s.writer.clone())
     }
 
+    /// La sessione (viva o in avvio) che occupa il tab, se c'e'.
+    pub fn session_of_tab(&self, tab_id: &str) -> Option<u32> {
+        self.tabs.get(tab_id).copied()
+    }
+
     /// Toglie dalla tabella la sessione viva `id` (non una prenotazione: e'
     /// di chi sta avviando la shell).
     pub fn take_session(&mut self, id: u32) -> Option<PtySession> {

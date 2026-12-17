@@ -86,6 +86,11 @@ impl ChatMirror {
         }
     }
 
+    /// C'e' un turno iniziato e non ancora concluso (l'agente lavora o attende un permesso).
+    pub fn turn_open(&self) -> bool {
+        self.turn.open
+    }
+
     pub fn apply(&mut self, frame: HookFrame) -> Vec<ChatEvent> {
         match frame {
             HookFrame::Prompt { text } => self.prompt(text),

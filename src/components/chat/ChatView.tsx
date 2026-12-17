@@ -1,10 +1,41 @@
-import { useCallback, useSyncExternalStore } from "react";
-import { choosePaneView } from "../../app/actions/chat";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { DragEvent } from "react";
+import { ImagePlus } from "lucide-react";
+import { announceChatView, choosePaneView, loadChatControls } from "../../app/actions/chat";
 import { chatKeeper } from "../../app/chatKeeper";
+import { chatBlocks } from "../../lib/chatBlocks";
+import { composerPlaceholder, sessionMode } from "../../lib/chatComposer";
 import { hasAnswerablePermission } from "../../lib/chatFormat";
+import type { ChatControls } from "../../lib/tauri";
+import type { PermissionMode } from "../../bindings/PermissionMode";
+import { useStore } from "../../hooks/useStore";
+import { cn } from "../../lib/utils";
+import { queueStore } from "../../stores/queue";
+import { Button } from "../ui/button";
 import ChatComposer from "./ChatComposer";
 import ChatMessageList from "./ChatMessageList";
-import { Button } from "../ui/button";
+import ChatWorking from "./ChatWorking";
+import QueueOverlay from "./QueueOverlay";
+import { useQueueOverlay } from "./useQueueOverlay";
+import { useComposerDraft } from "./useComposerDraft";
+
+/** Cosa sa la chat della sua sessione, oltre alla conversazione (da `TerminalPane`). */
+export interface ChatPaneInfo {
+  agentName: string;
+  workspaceName: string;
+  /** Workspace della sessione: l'overlay mostra la sua coda. */
+  workspaceId: string | null;
+  /** L'agente sta lavorando. */
+  working: boolean;
+  /** Titolo del task, per la chat di un worker; null per una sessione normale. */
+  workerTitle: string | null;
+  /** Modalita' dei worker del workspace (vale solo per un worker). */
+  workerPermission: PermissionMode | null;
+  /** Apre la vista delle modifiche della sessione. */
+  onShowChanges?: () => void;
+  /** Apre un file modificato (il percorso della scheda "file modificati") nel pannello della sessione. */
+  onOpenFile?: (path: string) => void;
+}
 
 interface Props {
   tabId: string;
@@ -15,13 +46,37 @@ interface Props {
   active: boolean;
   /** L'agente aspetta una risposta (permesso o domanda): il composer e' in sola lettura. */
   awaitingAnswer: boolean;
+  info?: ChatPaneInfo;
 }
 
+/** Tentativi automatici di apertura (il terminale del tab puo' non essere ancora partito). */
+const AUTO_RETRIES = 5;
+const AUTO_RETRY_MS = 1500;
+
+const SUGGESTIONS: [string, string][] = [
+  ["Spiegami il progetto", "Spiegami com'è organizzato questo progetto"],
+  ["Correggi i test che falliscono", "Trova e correggi i test che falliscono"],
+  ["Rivedi le modifiche", "Rivedi le modifiche non ancora committate"],
+];
+
+/** L'istante in cui l'agente ha cominciato a lavorare (o null se e' fermo). */
+function useWorkingSince(working: boolean): number | null {
+  const [since, setSince] = useState<number | null>(() => (working ? Date.now() : null));
+  useEffect(() => {
+    setSince((prev) => (working ? (prev ?? Date.now()) : null));
+  }, [working]);
+  return since;
+}
+
+/** I file trascinati contengono file veri (non un pannello o del testo). */
+const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+
 /**
- * Chat di un tab: legge la sessione dal `chatKeeper` (che sopravvive ai cambi
- * di vista) e mostra caricamento, errore con "Riprova", elenco e composer.
+ * Chat di un tab, come nel prototipo: colonna centrale con i messaggi, composer
+ * in fondo (al centro se la conversazione e' vuota), trascina e rilascia sull'intera
+ * chat. Legge la sessione dal `chatKeeper`, che sopravvive ai cambi di vista.
  */
-export default function ChatView({ tabId, agentId, focused, active, awaitingAnswer }: Props) {
+export default function ChatView({ tabId, agentId, focused, active, awaitingAnswer, info }: Props) {
   const subscribe = useCallback(
     (listener: () => void) => chatKeeper.subscribe(tabId, agentId, listener),
     [tabId, agentId],
@@ -29,50 +84,195 @@ export default function ChatView({ tabId, agentId, focused, active, awaitingAnsw
   const getSnapshot = useCallback(() => chatKeeper.get(tabId), [tabId]);
   const session = useSyncExternalStore(subscribe, getSnapshot);
   const { status, error, features, chat } = session;
+  const draft = useComposerDraft(tabId);
+  const [controls, setControls] = useState<ChatControls | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
+  const retries = useRef(0);
 
-  if (status === "error") {
+  const queue = useQueueOverlay(info?.workspaceId);
+  const overlayOpen = useStore(queueStore, (s) => s.overlayOpen);
+  const agentName = info?.agentName ?? "l'agente";
+  const working = info?.working === true;
+  const since = useWorkingSince(working);
+
+  // La chat e' in vista: le richieste di permesso diventano schede (anche quando la chat e' la vista predefinita).
+  useEffect(() => {
+    announceChatView(tabId, true);
+  }, [tabId]);
+
+  useEffect(() => {
+    let live = true;
+    loadChatControls(agentId, tabId).then(
+      (c) => live && setControls(c),
+      () => live && setControls(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [agentId, tabId]);
+
+  // Il terminale del tab puo' partire dopo la chat: si riprova da soli qualche volta.
+  useEffect(() => {
+    if (status === "ready") retries.current = 0;
+    if (status !== "error" || retries.current >= AUTO_RETRIES) return;
+    const id = setTimeout(() => {
+      retries.current += 1;
+      chatKeeper.retry(tabId);
+    }, AUTO_RETRY_MS);
+    return () => clearTimeout(id);
+  }, [status, tabId]);
+
+  const blocks = useMemo(() => chatBlocks(chat.order, chat.byId), [chat.order, chat.byId]);
+  const openTerminal = useCallback(() => choosePaneView(tabId, "terminal"), [tabId]);
+  const onShowChanges = info?.onShowChanges;
+  const onOpenFile = info?.onOpenFile;
+
+  const onDragEnter = (e: DragEvent) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth.current += 1;
+    setDragging(true);
+  };
+  const onDragOver = (e: DragEvent) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = "copy";
+  };
+  const onDragLeave = (e: DragEvent) => {
+    if (!hasFiles(e)) return;
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (dragDepth.current === 0) setDragging(false);
+  };
+  const onDrop = (e: DragEvent) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepth.current = 0;
+    setDragging(false);
+    if (status === "ready" && !chat.closed) draft.addFiles(Array.from(e.dataTransfer.files));
+  };
+
+  if (status === "error" && retries.current >= AUTO_RETRIES) {
     return (
       <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-sm">
         <p className="text-destructive">{error}</p>
-        <Button variant="outline" size="sm" onClick={() => chatKeeper.retry(tabId)}>
-          Riprova
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              retries.current = 0;
+              chatKeeper.retry(tabId);
+            }}
+          >
+            Riprova
+          </Button>
+          <Button variant="ghost" size="sm" onClick={openTerminal}>
+            Apri il terminale
+          </Button>
+        </div>
       </div>
     );
   }
 
-  const empty = chat.order.length === 0;
-  // Un permesso a cui si risponde dalla card non va cercato nel terminale.
+  // Un permesso a cui si risponde dalla scheda non va cercato nel terminale.
   const answerHere = awaitingAnswer && hasAnswerablePermission(Object.values(chat.byId), features);
+  const awaitingTerminal = awaitingAnswer && !answerHere;
+  const mode = sessionMode(info?.workerTitle != null, info?.workerPermission, controls?.interactive_mode);
+  const composer = (
+    <ChatComposer
+      tabId={tabId}
+      agentName={agentName}
+      features={features}
+      controls={controls}
+      draft={draft}
+      ready={status === "ready"}
+      closed={chat.closed}
+      awaitingTerminal={awaitingTerminal}
+      working={working}
+      focused={focused && active}
+      placeholder={composerPlaceholder(agentName, info?.workerTitle ?? null)}
+      mode={mode}
+    />
+  );
+  const empty = blocks.length === 0;
+
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      {empty ? (
-        <div className="flex flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground">
-          {status === "loading" ? "Apertura della chat…" : "Nessun messaggio: scrivi all'agente"}
-        </div>
-      ) : (
-        <ChatMessageList tabId={tabId} order={chat.order} byId={chat.byId} features={features} />
+    <div className="@container relative h-full min-h-0 bg-base">
+      {queue.board && queue.model && info?.workspaceId && (
+        <QueueOverlay workspaceId={info.workspaceId} tabId={tabId} board={queue.board} model={queue.model} />
       )}
-      {chat.closed && (
-        <p className="border-t px-4 py-2 text-xs text-status-attention">
-          La sessione e' terminata{chat.closedReason ? `: ${chat.closedReason}` : "."}
-        </p>
-      )}
-      {awaitingAnswer && !answerHere && (
-        <div role="status" className="flex items-center gap-3 border-t px-4 py-2 text-xs text-status-attention">
-          <p className="flex-1">L'agente aspetta una risposta nel terminale (permesso o domanda).</p>
-          <Button variant="outline" size="sm" onClick={() => choosePaneView(tabId, "terminal")}>
-            Apri il terminale
-          </Button>
-        </div>
-      )}
-      <ChatComposer
-        tabId={tabId}
-        features={features}
-        disabled={status !== "ready" || chat.closed}
-        awaitingAnswer={awaitingAnswer}
-        focused={focused && active}
-      />
+      <div
+        className={cn(
+          "relative flex h-full min-h-0 flex-col bg-base",
+          // Con l'overlay aperto la conversazione lascia posto alla coda, se la chat è abbastanza larga.
+          queue.model && overlayOpen && "@[900px]:pl-[300px]",
+        )}
+        onDragEnter={onDragEnter}
+        onDragOver={onDragOver}
+        onDragLeave={onDragLeave}
+        onDrop={onDrop}
+      >
+        {dragging && (
+          <div className="pointer-events-none absolute inset-2.5 z-10 grid place-items-center rounded-[18px] border-2 border-dashed border-faint bg-base/90 text-center text-text-secondary">
+            <div>
+              <ImagePlus className="mx-auto h-5 w-5" aria-hidden="true" />
+              <b className="mt-2 block text-[15px] font-medium text-foreground">Rilascia per allegare</b>
+              Immagini, PDF, log, qualsiasi file
+            </div>
+          </div>
+        )}
+        {empty ? (
+          <div className="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto px-6 pb-[12vh] pt-6 max-sm:px-3">
+            <h2 className="mb-[22px] text-balance text-center text-2xl font-medium tracking-[-0.02em]">
+              {status === "loading"
+                ? "Apertura della chat…"
+                : `Cosa facciamo in ${info?.workspaceName ?? "questo progetto"}?`}
+            </h2>
+            <div className="mx-auto w-full max-w-[760px]">{composer}</div>
+            <div className="mt-3.5 flex flex-wrap justify-center gap-2">
+              {SUGGESTIONS.map(([label, text]) => (
+                <Button key={label} variant="ghost" size="sm" onClick={() => draft.setText(text)}>
+                  {label}
+                </Button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <>
+            <ChatMessageList
+              tabId={tabId}
+              blocks={blocks}
+              features={features}
+              footer={since !== null ? <ChatWorking since={since} /> : undefined}
+              onShowChanges={onShowChanges}
+              onOpenFile={onOpenFile}
+              onOpenTerminal={openTerminal}
+            />
+            {(chat.closed || awaitingTerminal) && (
+              <div className="mx-auto w-full max-w-[760px] px-6 pb-2 max-sm:px-3">
+                {chat.closed ? (
+                  <p className="m-0 text-xs text-status-attention">
+                    La sessione è terminata{chat.closedReason ? `: ${chat.closedReason}` : "."}
+                  </p>
+                ) : (
+                  <div role="status" className="flex items-center gap-3 text-xs text-status-attention">
+                    <p className="m-0 flex-1">L'agente aspetta una risposta nel terminale (permesso o domanda).</p>
+                    <Button variant="outline" size="sm" onClick={openTerminal}>
+                      Apri il terminale
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="flex-none px-6 pb-4 max-sm:px-3">
+              <div className="mx-auto max-w-[760px]">{composer}</div>
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }

@@ -45,7 +45,6 @@ impl BotPreset {
             skill: self.skill(),
             kinds: self.kinds.to_vec(),
             enabled: self.enabled_by_default,
-            image: None,
             preset: Some(self.id.to_string()),
         }
     }

@@ -9,11 +9,13 @@
 
 mod command;
 mod exec;
+mod lifetime;
 mod paths;
 mod target;
 
 pub(crate) use command::{hide_window, wsl_exe, wsl_run_command, WSL_EXE};
-pub(crate) use exec::output_with_timeout;
+pub(crate) use exec::{output_with_input, output_with_timeout};
+pub(crate) use lifetime::spawn_tied_to_app;
 pub(crate) use paths::is_valid_distro_name;
 pub use paths::{
     forward_slashes, is_windows_drive_path, is_windows_style_path, separator_of, windows_to_wsl_path,

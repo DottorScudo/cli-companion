@@ -22,9 +22,8 @@ enum Retry {
 #[derive(Debug, Default)]
 struct State {
     role: Option<Role>,
-    /// Gli interruttori accesi (da `whoami`, risolti col ruolo): l'Agents HUB,
-    /// senza il quale i tool che richiedono una risposta dell'utente non
-    /// esistono, e il Progetto del workspace, senza il quale non esistono i suoi tool.
+    /// Gli interruttori accesi (da `whoami`, risolti col ruolo): il Progetto del
+    /// workspace, senza il quale non esistono i suoi tool.
     gates: Gates,
     /// Workspace della sessione (da `whoami`), a parole: serve alle istruzioni.
     workspace: Option<String>,
@@ -58,7 +57,7 @@ fn parse_whoami(v: &Value) -> Result<(Role, Gates, Option<String>), String> {
         Some(format!("{} ({}, {}{shell})", field("name")?, field("kind")?, field("path")?))
     });
     let flag = |k: &str| v.get(k).and_then(Value::as_bool).unwrap_or(false);
-    Ok((role, Gates { hub: flag("hub"), project: flag("project") }, workspace))
+    Ok((role, Gates { project: flag("project") }, workspace))
 }
 
 impl Server {

@@ -1,19 +1,16 @@
 //! Contratto `ModelCatalog` di OpenCode: i modelli sono `provider/modello`
-//! (`opencode/gpt-5.5`, `openrouter/anthropic/x`, `ollama/llama3:8b`).
+//! (`openrouter/anthropic/x`, `ollama/llama3:8b`) e li elenca `opencode models`.
 
-use super::OpenCode;
-use crate::agents::{ModelCatalog, ModelTier, SuggestedModel};
+use super::{OpenCode, PROGRAM};
+use crate::agents::detection::{resolve_wsl_command_cached, PLUGIN_LIST_TIMEOUT};
+use crate::agents::{ModelCatalog, ModelOption, SuggestedModel};
+use crate::platform::Target;
 use crate::validate::valid_model_shape;
 
 /// Separa il provider dal resto dell'id.
 const PROVIDER_SEPARATOR: char = '/';
-
-/// In ordine di preferenza dentro ogni fascia.
-const SUGGESTED: &[SuggestedModel] = &[
-    SuggestedModel { id: "opencode/gpt-5.4-mini", label: "GPT-5.4 mini (OpenCode Zen)", tier: ModelTier::Standard },
-    SuggestedModel { id: "opencode/gpt-5.5", label: "GPT-5.5 (OpenCode Zen)", tier: ModelTier::Strong },
-    SuggestedModel { id: "opencode/big-pickle", label: "Big Pickle (OpenCode Zen)", tier: ModelTier::Standard },
-];
+/// Sottocomando che stampa i modelli dei provider configurati, uno per riga.
+const LIST_COMMAND: &str = "models";
 
 /// Provider: minuscole, cifre, `.`, `_`, `-`, non inizia con un simbolo.
 fn valid_provider(provider: &str) -> bool {
@@ -21,9 +18,38 @@ fn valid_provider(provider: &str) -> bool {
         && provider.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
 }
 
+/// I modelli stampati da `opencode models`: una riga `provider/modello` ciascuno.
+/// Le altre righe (log, avvisi) hanno spazi e non sono nomi di modello.
+fn parse_models(output: &str) -> Vec<ModelOption> {
+    output
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.contains(char::is_whitespace))
+        .filter_map(|id| {
+            let (provider, model) = id.split_once(PROVIDER_SEPARATOR)?;
+            Some(ModelOption::plain(id, &format!("{model} ({provider})")))
+        })
+        .collect()
+}
+
 impl ModelCatalog for OpenCode {
+    /// Nessun consiglio fisso: i modelli e i loro nomi cambiano con le versioni,
+    /// l'elenco lo legge `available`. Senza consigli i worker usano il modello
+    /// predefinito dell'utente.
     fn suggested(&self) -> &'static [SuggestedModel] {
-        SUGGESTED
+        &[]
+    }
+
+    /// Quelli che stampa `opencode models`; se la CLI manca o non risponde,
+    /// nessun elenco (il modello lo decide la configurazione dell'utente).
+    fn available(&self, target: &Target) -> Vec<ModelOption> {
+        let path = match target {
+            Target::Windows => Some(PROGRAM.to_string()),
+            Target::Wsl { distro } => resolve_wsl_command_cached(distro, PROGRAM),
+        };
+        path.and_then(|path| target.run_timeout(&path, &[LIST_COMMAND], PLUGIN_LIST_TIMEOUT).ok())
+            .map(|output| parse_models(&output))
+            .unwrap_or_default()
     }
 
     /// Il modello lo decide la configurazione di OpenCode dell'utente: l'app
@@ -46,12 +72,33 @@ impl ModelCatalog for OpenCode {
 mod tests {
     use super::*;
 
+    const OUTPUT: &str = "opencode/big-pickle
+anthropic/some-model
+openrouter/anthropic/x
+ollama/llama3:8b
+";
+
     #[test]
-    fn suggests_standard_then_strong_zen_models() {
-        let ids: Vec<_> = OpenCode.suggested().iter().map(|m| m.id).collect();
-        assert_eq!(ids, ["opencode/gpt-5.4-mini", "opencode/gpt-5.5", "opencode/big-pickle"]);
-        assert_eq!(OpenCode.suggested()[1].tier, ModelTier::Strong);
-        assert_eq!(OpenCode.suggested()[0].label, "GPT-5.4 mini (OpenCode Zen)");
+    fn has_no_fixed_suggestions() {
+        assert!(OpenCode.suggested().is_empty());
+    }
+
+    #[test]
+    fn lists_one_model_per_line_with_its_provider() {
+        let models = parse_models(OUTPUT);
+        let ids: Vec<_> = models.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["opencode/big-pickle", "anthropic/some-model", "openrouter/anthropic/x", "ollama/llama3:8b"]);
+        assert_eq!(models[0].label, "big-pickle (opencode)");
+        assert_eq!(models[2].label, "anthropic/x (openrouter)");
+        assert!(ids.iter().all(|id| OpenCode.is_valid(id)));
+    }
+
+    #[test]
+    fn ignores_log_lines_and_blank_lines() {
+        let noisy = "\nINFO  2026-01-01 service=models fetching\r\n  a/b  \nno-slash\n\nWarning: x/y z\n";
+        let ids: Vec<_> = parse_models(noisy).into_iter().map(|m| m.id).collect();
+        assert_eq!(ids, ["a/b"]);
+        assert!(parse_models("").is_empty());
     }
 
     #[test]
@@ -82,12 +129,5 @@ mod tests {
             assert!(!OpenCode.is_valid(bad), "{bad:?}");
         }
         assert!(!OpenCode.is_valid(&format!("p/{}", "m".repeat(200))));
-    }
-
-    #[test]
-    fn suggestions_are_valid() {
-        for model in OpenCode.suggested() {
-            assert!(OpenCode.is_valid(model.id), "{}", model.id);
-        }
     }
 }

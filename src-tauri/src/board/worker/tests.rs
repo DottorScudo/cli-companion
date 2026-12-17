@@ -1,7 +1,7 @@
 use super::*;
-use WorkerActivity::{AwaitingAnswer, Background, Idle, NeedsInput, Running, Starting};
+use WorkerActivity::{AwaitingAnswer, Background, Delivering, Idle, NeedsInput, Running, Starting};
 
-const ACTIVITIES: [WorkerActivity; 6] = [Starting, Running, Background, NeedsInput, Idle, AwaitingAnswer];
+const ACTIVITIES: [WorkerActivity; 7] = [Starting, Running, Background, NeedsInput, Idle, AwaitingAnswer, Delivering];
 
 fn step(to: Option<WorkerActivity>, block_stop: bool) -> WorkerStep {
     WorkerStep { to, block_stop }
@@ -121,6 +121,7 @@ fn worker_statuses_keep_their_wire_strings() {
         "needs_input",
         "idle",
         "awaiting_answer",
+        "delivering",
         "completed",
         "failed",
         "closed",
@@ -132,6 +133,7 @@ fn worker_statuses_keep_their_wire_strings() {
         WorkerStatus::NeedsInput,
         WorkerStatus::Idle,
         WorkerStatus::AwaitingAnswer,
+        WorkerStatus::Delivering,
         WorkerStatus::Completed,
         WorkerStatus::Failed,
         WorkerStatus::Closed,
@@ -140,4 +142,31 @@ fn worker_statuses_keep_their_wire_strings() {
         assert_eq!(serde_json::to_value(status).unwrap(), name);
         assert_eq!(serde_json::from_value::<WorkerStatus>(name.into()).unwrap(), status);
     }
+}
+
+#[test]
+fn delivery_starts_only_from_a_working_worker() {
+    for from in ACTIVITIES {
+        let expected = match from {
+            Starting | Running | Background => Some(Delivering),
+            _ => None,
+        };
+        assert_eq!(on(from, WorkerSignal::DeliveryStarted), step(expected, false), "{from:?}");
+    }
+}
+
+#[test]
+fn an_interrupted_delivery_goes_back_to_work() {
+    for from in ACTIVITIES {
+        let expected = (from == Delivering).then_some(Running);
+        assert_eq!(on(from, WorkerSignal::DeliveryEnded), step(expected, false), "{from:?}");
+    }
+}
+
+#[test]
+fn a_delivering_worker_is_not_waiting_for_the_user() {
+    assert!(!Delivering.needs_attention());
+    // Un turno chiuso senza report durante la consegna si fa proseguire, nella consegna.
+    assert_eq!(on(Delivering, turn_ended(false, false)), step(None, true));
+    assert_eq!(on(Delivering, WorkerSignal::UserInput), step(None, false));
 }

@@ -10,9 +10,11 @@ export interface FileGitStatus {
   index: GitIndex;
   /** I cambiamenti sono troppi: alcuni badge possono mancare. */
   truncated: boolean;
+  /** La radice e' un repository git; `null` finche' non si e' letto. */
+  isRepo: boolean | null;
 }
 
-const NO_STATUS: FileGitStatus = { index: EMPTY_GIT_INDEX, truncated: false };
+const NO_STATUS: FileGitStatus = { index: EMPTY_GIT_INDEX, truncated: false, isRepo: null };
 
 /**
  * Stato git della radice: una chiamata per vista e per aggiornamento (`reloadKey`). Rileggendo
@@ -40,7 +42,10 @@ export function useFileGitStatus(workspaceId: string, root: FilesRoot, reloadKey
   }, [workspaceId, root, reloadKey]);
 
   return useMemo(
-    () => (status ? { index: buildGitIndex(status.changes), truncated: status.truncated } : NO_STATUS),
+    () =>
+      status
+        ? { index: buildGitIndex(status.changes), truncated: status.truncated, isRepo: status.is_repo }
+        : NO_STATUS,
     [status],
   );
 }

@@ -21,6 +21,8 @@ interface FileTreeProps {
   /** File aperto in anteprima. */
   selectedPath: string | null;
   git: GitIndex;
+  /** File con modifiche non salvate nell'editor. */
+  dirty?: ReadonlySet<string>;
   /** Clic su una riga: apre il file o alterna la cartella. */
   onPick: (row: EntryRow) => void;
   onKeyAction: (action: TreeKeyAction) => void;
@@ -33,7 +35,7 @@ interface FileTreeProps {
  * frecce, Home/Fine, Invio e Spazio sono in `treeKeyAction`. L'anello sul contenitore resta visibile
  * anche quando la riga attiva e' scorsa via.
  */
-export default function FileTree({ rows, activePath, selectedPath, git, onPick, onKeyAction }: FileTreeProps) {
+export default function FileTree({ rows, activePath, selectedPath, git, dirty, onPick, onKeyAction }: FileTreeProps) {
   const treeId = useId();
   const { scrollerRef, range, onScroll, reveal, pageSize, revealOnKeyboardFocus } = useWindowedList(
     rows.length,
@@ -66,6 +68,7 @@ export default function FileTree({ rows, activePath, selectedPath, git, onPick, 
         domId={`${treeId}-${index}`}
         selected={row.path === selectedPath}
         active={index === activeIndex}
+        dirty={dirty?.has(row.path) ?? false}
         gitState={gitState}
         changesBelow={gitState === null && isDir(row.entry) ? folderDot(git, row.path) : null}
         onPick={onPick}

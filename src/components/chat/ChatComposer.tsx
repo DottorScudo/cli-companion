@@ -1,67 +1,369 @@
 import { useEffect, useRef, useState } from "react";
-import { Send, Square } from "lucide-react";
-import { interruptChat, sendChatMessage } from "../../app/actions/chat";
-import type { ChatFeatures } from "../../lib/tauri";
-import { Button } from "../ui/button";
+import type { ClipboardEvent, KeyboardEvent } from "react";
+import { ArrowUp, AtSign, Check, ChevronDown, FileUp, ImagePlus, Plus, ShieldCheck, Slash, Square } from "lucide-react";
+import { interruptChat, sendChatMessage, setChatEffort, setChatMode, setChatModel } from "../../app/actions/chat";
+import { formatSize, sendPayload } from "../../lib/chatAttachments";
+import {
+  MODE_OPTIONS,
+  composerState,
+  controlState,
+  effortChoices,
+  effortLabel,
+  modeOption,
+  modelLabel,
+  supportedEffort,
+} from "../../lib/chatComposer";
+import type { ChatControls, ChatFeatures } from "../../lib/tauri";
+import type { PermissionMode } from "../../bindings/PermissionMode";
+import { cn } from "../../lib/utils";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
+import ChatAttachmentView from "./ChatAttachmentView";
+import type { useComposerDraft } from "./useComposerDraft";
+
+type Draft = ReturnType<typeof useComposerDraft>;
 
 interface Props {
   tabId: string;
+  agentName: string;
   features: ChatFeatures | null;
-  /** Sessione non pronta o terminata: non si puo' scrivere. */
-  disabled: boolean;
-  /** L'agente aspetta una risposta nel terminale: si puo' solo interrompere. */
-  awaitingAnswer: boolean;
+  controls: ChatControls | null;
+  draft: Draft;
+  /** La chat e' aperta e pronta. */
+  ready: boolean;
+  closed: boolean;
+  /** L'agente aspetta una risposta da dare nel terminale. */
+  awaitingTerminal: boolean;
+  /** L'agente sta lavorando. */
+  working: boolean;
   /** Il pannello riceve la tastiera: il campo prende il focus. */
   focused: boolean;
+  placeholder: string;
+  /** Modalita' della sessione, se nota. */
+  mode: PermissionMode | null;
 }
 
-/** Campo di scrittura: Invio invia, Maiusc+Invio va a capo. */
-export default function ChatComposer({ tabId, features, disabled, awaitingAnswer, focused }: Props) {
-  const [text, setText] = useState("");
+const ROUND =
+  "grid h-[30px] w-[30px] flex-none place-items-center rounded-full text-text-secondary hover:bg-surface-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45";
+const PILL =
+  "inline-flex h-7 min-w-0 items-center gap-[5px] rounded-[14px] px-[9px] text-[12.5px] text-text-secondary hover:bg-surface-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:text-text-secondary";
+const MENU_ITEM = "flex items-center gap-2 text-[12.5px]";
+
+/**
+ * Composer della chat: campo che cresce, + per allegare, modalita', modello e
+ * ragionamento (attivi solo se l'agente li cambia a sessione aperta: altrimenti
+ * disattivati con il motivo), Invia o Stop. Invio invia, Maiusc+Invio va a capo,
+ * Esc ferma l'agente.
+ */
+export default function ChatComposer({
+  tabId,
+  agentName,
+  features,
+  controls,
+  draft,
+  ready,
+  closed,
+  awaitingTerminal,
+  working,
+  focused,
+  placeholder,
+  mode,
+}: Props) {
+  const { draft: value, setText, addFiles, pickFiles, pasteScreenshot, remove, clearSent, update } = draft;
   const [sending, setSending] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const readOnly = disabled || awaitingAnswer;
-  const canSend = !readOnly && !sending && text.trim() !== "";
+  const state = composerState({
+    text: value.text,
+    attachments: value.attachments,
+    ready,
+    closed,
+    awaitingTerminal,
+    working,
+    sending,
+    canInterrupt: features?.interrupt === true,
+  });
 
   useEffect(() => {
-    if (focused && !readOnly) inputRef.current?.focus();
-  }, [focused, readOnly]);
+    if (focused && !state.readOnly) inputRef.current?.focus();
+  }, [focused, state.readOnly]);
+
+  // Il campo cresce con il testo fino a 220px, poi scorre.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
+  }, [value.text]);
 
   const send = async () => {
-    if (!canSend) return;
+    const payload = sendPayload(value.text, value.attachments);
+    if (!state.canSend || !payload) return;
     setSending(true);
-    const sent = await sendChatMessage(tabId, text.trim());
+    const sent = await sendChatMessage(tabId, payload.text, payload.ids);
     setSending(false);
-    if (sent) setText("");
+    if (sent) clearSent(payload.ids);
+  };
+
+  const insert = (prefix: string, atStart: boolean) => {
+    const text = atStart
+      ? `${prefix}${value.text.replace(/^\/+/, "")}`
+      : `${value.text}${value.text && !/\s$/.test(value.text) ? " " : ""}${prefix}`;
+    setText(text);
+    requestAnimationFrame(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      el.focus();
+      const at = atStart ? prefix.length : text.length;
+      el.setSelectionRange(at, at);
+    });
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Escape" && working && features?.interrupt === true) {
+      e.preventDefault();
+      interruptChat(tabId);
+      return;
+    }
+    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    void send();
+  };
+
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = Array.from(e.clipboardData?.files ?? []);
+    if (files.length === 0) return;
+    e.preventDefault();
+    addFiles(files);
+  };
+
+  const modeInfo = mode ? modeOption(mode) : null;
+  const modeCtl = controlState(controls?.mode, "Cosa può fare l'agente senza chiedere", state.blockedReason);
+  const modelCtl = controlState(controls?.model, "Modello", state.blockedReason);
+  const effortCtl = controlState(controls?.effort, "Ragionamento", state.blockedReason);
+  const modelMenuDisabled = modelCtl.disabled && effortCtl.disabled;
+  const modelTitle = modelMenuDisabled
+    ? [modelCtl.title, effortCtl.title].filter((t, i, a) => a.indexOf(t) === i).join("\n")
+    : "Modello e ragionamento";
+
+  // Solo i livelli del modello scelto; il predefinito del modello si vede anche se non e' stato scelto.
+  const efforts = effortChoices(controls, value.model);
+  const shownEffort = supportedEffort(efforts, value.effort) ?? efforts.defaultLevel;
+
+  const chooseModel = async (model: string) => {
+    if (!(await setChatModel(tabId, model))) return;
+    // Il livello scelto resta solo se il nuovo modello lo supporta.
+    const kept = supportedEffort(effortChoices(controls, model), value.effort);
+    update((d) => ({ ...d, model, effort: kept }));
+  };
+  const chooseEffort = async (effort: string) => {
+    if (await setChatEffort(tabId, effort)) update((d) => ({ ...d, effort }));
+  };
+  const chooseMode = async (next: PermissionMode) => {
+    await setChatMode(tabId, next);
   };
 
   return (
-    <div className="flex items-end gap-2 border-t bg-surface px-3 py-2">
+    <div className="flex flex-col gap-2 rounded-[20px] border border-border-strong bg-surface pb-2 pl-3 pr-2.5 pt-2.5 focus-within:border-[#3a4654]">
+      {value.attachments.length > 0 && (
+        <div className="flex flex-wrap gap-2" aria-label="Allegati del messaggio">
+          {value.attachments.map((a) => (
+            <ChatAttachmentView
+              key={a.key}
+              compact
+              name={a.name}
+              mime={a.mime}
+              sizeText={a.size > 0 ? formatSize(a.size) : ""}
+              previewUrl={a.previewUrl}
+              uploading={a.status === "uploading"}
+              error={a.error}
+              onRemove={() => remove(a.key)}
+            />
+          ))}
+        </div>
+      )}
       <textarea
         ref={inputRef}
-        aria-label="Messaggio all'agente"
-        placeholder="Scrivi all'agente…"
-        rows={2}
-        value={text}
-        disabled={readOnly}
+        rows={1}
+        aria-label={`Messaggio per ${agentName}`}
+        placeholder={state.blockedReason ?? placeholder}
+        value={value.text}
+        disabled={state.readOnly}
         // Durante l'invio il campo resta attivo (e col focus) ma non modificabile.
         readOnly={sending}
         onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
-          e.preventDefault();
-          void send();
-        }}
-        className="min-h-0 flex-1 resize-none rounded-md border border-input bg-base px-2.5 py-1.5 text-sm placeholder:text-faint focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
+        onKeyDown={onKeyDown}
+        onPaste={onPaste}
+        className="max-h-[220px] min-h-[26px] w-full resize-none border-0 bg-transparent px-1 pt-1 text-[13.5px] leading-[1.55] text-foreground outline-none placeholder:text-faint disabled:opacity-60"
       />
-      {features?.interrupt === true && (
-        <Button variant="outline" size="sm" onClick={() => interruptChat(tabId)} disabled={disabled}>
-          <Square /> Interrompi
-        </Button>
-      )}
-      <Button size="sm" onClick={() => void send()} disabled={!canSend} aria-label="Invia messaggio">
-        <Send /> Invia
-      </Button>
+      <div className="flex items-center gap-1">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className={ROUND}
+              disabled={state.readOnly}
+              aria-label="Allega file, immagini o contesto"
+              title="Allega"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="start" className="w-64">
+            <DropdownMenuItem className={MENU_ITEM} onSelect={() => void pickFiles()}>
+              <FileUp className="h-3.5 w-3.5" aria-hidden="true" />
+              Carica file o immagini
+              <small className="ml-auto text-[11px] text-faint">o trascinali qui</small>
+            </DropdownMenuItem>
+            <DropdownMenuItem className={MENU_ITEM} onSelect={() => void pasteScreenshot()}>
+              <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+              Incolla screenshot
+              <small className="ml-auto font-mono text-[11px] text-faint">Ctrl V</small>
+            </DropdownMenuItem>
+            <DropdownMenuItem className={MENU_ITEM} onSelect={() => insert("@", false)}>
+              <AtSign className="h-3.5 w-3.5" aria-hidden="true" />
+              File del workspace
+              <small className="ml-auto font-mono text-[11px] text-faint">@</small>
+            </DropdownMenuItem>
+            <DropdownMenuItem className={MENU_ITEM} onSelect={() => insert("/", true)}>
+              <Slash className="h-3.5 w-3.5" aria-hidden="true" />
+              Comandi e skill
+              <small className="ml-auto font-mono text-[11px] text-faint">/</small>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className={cn(PILL, modeInfo?.full && "text-status-attention disabled:hover:text-status-attention")}
+              disabled={modeCtl.disabled}
+              title={modeCtl.title}
+            >
+              <ShieldCheck className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
+              <span className="truncate">{modeInfo?.label ?? "Modalità"}</span>
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="start" className="w-72">
+            <DropdownMenuLabel className="text-[11px] font-medium uppercase tracking-[0.07em] text-faint">
+              Cosa può fare {agentName} senza chiedere
+            </DropdownMenuLabel>
+            {MODE_OPTIONS.map((o) => (
+              <DropdownMenuItem
+                key={o.mode}
+                className="flex flex-col items-start gap-px"
+                onSelect={() => void chooseMode(o.mode)}
+              >
+                <span className={cn("flex items-center gap-1.5", o.full && "text-status-attention")}>
+                  {o.label}
+                  {mode === o.mode && <Check className="h-3.5 w-3.5" aria-label="attuale" />}
+                </span>
+                <small className="text-[11px] text-faint">{o.description}</small>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <span className="flex-1" />
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button type="button" className={PILL} disabled={modelMenuDisabled} title={modelTitle}>
+              <span className="truncate">{modelLabel(controls?.models ?? [], value.model)}</span>
+              {shownEffort && <span className="text-faint max-sm:hidden">{effortLabel(shownEffort)}</span>}
+              <ChevronDown className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="end" className="max-h-[60vh] w-72 overflow-y-auto">
+            <DropdownMenuLabel className="text-[11px] font-medium uppercase tracking-[0.07em] text-faint">
+              {agentName}
+            </DropdownMenuLabel>
+            {(controls?.models ?? []).map((m) => (
+              <DropdownMenuItem
+                key={m.id}
+                className={MENU_ITEM}
+                disabled={modelCtl.disabled}
+                title={modelCtl.disabled ? modelCtl.title : (m.description ?? undefined)}
+                onSelect={() => void chooseModel(m.id)}
+              >
+                {m.label}
+                {value.model === m.id && <Check className="ml-auto h-3.5 w-3.5" aria-label="attuale" />}
+              </DropdownMenuItem>
+            ))}
+            {controls && controls.models.length === 0 && (
+              <p className="px-2 pb-1 text-[11px] text-faint">Modello predefinito di {agentName}</p>
+            )}
+            {modelCtl.disabled && <p className="px-2 pb-1 text-[11px] text-faint">{modelCtl.title}</p>}
+            {efforts.levels.length > 0 && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="text-[11px] font-medium uppercase tracking-[0.07em] text-faint">
+                  Ragionamento
+                </DropdownMenuLabel>
+                <div role="group" aria-label="Ragionamento" className="flex flex-wrap gap-0.5 px-1.5 pb-1.5">
+                  {efforts.levels.map((level) => (
+                    <button
+                      key={level.id}
+                      type="button"
+                      disabled={effortCtl.disabled}
+                      title={
+                        effortCtl.disabled
+                          ? effortCtl.title
+                          : [
+                              effortLabel(level.id),
+                              level.id === efforts.defaultLevel ? "predefinito del modello" : null,
+                              level.description,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")
+                      }
+                      aria-pressed={shownEffort === level.id}
+                      onClick={() => void chooseEffort(level.id)}
+                      className={cn(
+                        "h-6 min-w-[3.5rem] flex-1 rounded-[5px] px-1 text-[11.5px] text-faint hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50 disabled:hover:text-faint",
+                        shownEffort === level.id && "bg-surface-2 text-foreground",
+                        level.id === efforts.defaultLevel && "underline decoration-dotted underline-offset-4",
+                      )}
+                    >
+                      {effortLabel(level.id)}
+                    </button>
+                  ))}
+                </div>
+                {effortCtl.disabled && <p className="px-2 pb-1 text-[11px] text-faint">{effortCtl.title}</p>}
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        {state.showStop ? (
+          <button
+            type="button"
+            onClick={() => interruptChat(tabId)}
+            aria-label="Ferma l'agente"
+            title="Ferma (Esc)"
+            className="grid h-8 w-8 flex-none place-items-center rounded-full bg-foreground text-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void send()}
+            disabled={!state.canSend}
+            aria-label="Invia"
+            title={state.uploading ? "Attendi il caricamento degli allegati" : "Invia (Invio)"}
+            className="grid h-8 w-8 flex-none place-items-center rounded-full bg-foreground text-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:bg-border-strong disabled:text-faint"
+          >
+            <ArrowUp className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
     </div>
   );
 }

@@ -13,7 +13,6 @@ import { noticeStore } from "../../lib/notices";
 import { workspaceEnvKey } from "../../lib/usage";
 import { closeTabIn, openTab } from "../../lib/layout";
 import { botLaunchesFor, configStore, defaultLaunchFor, sharedLaunchesFor } from "../../stores/config";
-import { hubStore, reservedBotNames } from "../../stores/hub";
 import { layoutStore } from "../../stores/layout";
 import { paneDragStore } from "../../stores/paneDrag";
 import { paneViewStore } from "../../stores/paneView";
@@ -22,7 +21,7 @@ import { tabsStore } from "../../stores/tabs";
 import { workspacesStore } from "../../stores/workspaces";
 import { chatKeeper } from "../chatKeeper";
 import { isClosing } from "../lifecycle";
-import { openIntegrationSettings } from "./settings";
+import { openAgentSettings } from "./settings";
 import { showTerminalsOf } from "./view";
 
 export function newTabKey(): string {
@@ -68,15 +67,18 @@ export function spawnTab(ws: Workspace, launch?: Launch | BuiltinLaunch): void {
 /**
  * Avvio integrato di un agente: prima il backend prepara l'ambiente del tab
  * (es. il proxy Headroom per Claude Code e Pi), che `pty_spawn` applica una volta
- * sola; se non risponde il tab si apre comunque, senza.
+ * sola, e annuncia il lancio all'agente (che può prepararsi per la chat); se non
+ * risponde il tab si apre comunque, senza.
  */
 async function spawnAgentTab(ws: Workspace, chosen: Launch | BuiltinLaunch | undefined, key: string): Promise<void> {
+  const agentId = launchAgentId(chosen)!;
   try {
-    const warning = await api.headroomStageEnv(ws.id, launchAgentId(chosen)!, key);
+    const warning = await api.headroomStageEnv(ws.id, agentId, key);
     if (warning !== null) warn("launch:headroom", warning);
   } catch (e) {
     report("preparazione dell'ambiente Headroom", e);
   }
+  await api.chatStageLaunch(agentId, key).catch((e) => report("preparazione della chat", e));
   openLaunchTab(ws, chosen, key);
 }
 
@@ -88,16 +90,23 @@ function openLaunchTab(ws: Workspace, chosen: Launch | BuiltinLaunch | undefined
   runtimeStore.seed(key);
   // Apertura sincrona: due tab aperti di seguito non prendono lo stesso nome.
   tabsStore.open(
-    { key, workspaceId: ws.id, launchId: chosen?.id, agentId: launchAgentId(chosen), command, startCommand },
+    {
+      key,
+      workspaceId: ws.id,
+      launchId: chosen?.id,
+      agentId: launchAgentId(chosen),
+      command,
+      startCommand,
+      openedAt: Date.now(),
+    },
     config.botSettings.names,
-    reservedBotNames(hubStore.getState()),
   );
   layoutStore.apply((l) => openTab(l, ws.id, key));
 }
 
 /**
  * Avvio scelto da un menu: se l'integrazione non è pronta nell'ambiente del
- * workspace non parte nulla e si va alle Integrazioni, con il motivo.
+ * workspace non parte nulla e si va a Impostazioni › Agenti, con il motivo.
  */
 export function spawnFromMenu(ws: Workspace, launch: Launch | BuiltinLaunch): void {
   const reason =
@@ -108,13 +117,13 @@ export function spawnFromMenu(ws: Workspace, launch: Launch | BuiltinLaunch): vo
   }
   warn("launch:not-ready", reason);
   // A menu chiuso, così i due layer Radix non si sovrappongono.
-  setTimeout(openIntegrationSettings, 0);
+  setTimeout(openAgentSettings, 0);
 }
 
 /**
  * Bot agente scelto da un menu: il backend costruisce il comando e prepara
  * l'ambiente del tab, che si apre solo se l'avvio riesce. Il tab prende il nome
- * del Bot (con suffisso se già in uso), mai quello di una segretaria.
+ * del Bot (con suffisso se già in uso).
  */
 export async function spawnBotFromMenu(ws: Workspace, entry: BotLaunch): Promise<void> {
   const readiness =
@@ -124,8 +133,8 @@ export async function spawnBotFromMenu(ws: Workspace, entry: BotLaunch): Promise
   const reason = entry.blocked_reason ?? readiness;
   if (reason !== null) {
     warn("launch:not-ready", reason);
-    // Solo la prontezza si risolve dalle Integrazioni, a menu chiuso (layer Radix).
-    if (entry.blocked_reason === null) setTimeout(openIntegrationSettings, 0);
+    // Solo la prontezza si risolve da Impostazioni › Agenti, a menu chiuso (layer Radix).
+    if (entry.blocked_reason === null) setTimeout(openAgentSettings, 0);
     return;
   }
   const key = newTabKey();
@@ -141,7 +150,7 @@ export async function spawnBotFromMenu(ws: Workspace, entry: BotLaunch): Promise
   showTerminalsOf(ws.id);
   runtimeStore.seed(key);
   // La pool è il solo nome del Bot: `open` aggiunge il suffisso sui doppioni.
-  tabsStore.open(botTabSpec(ws.id, key, entry, launch), [launch.name], reservedBotNames(hubStore.getState()));
+  tabsStore.open({ ...botTabSpec(ws.id, key, entry, launch), openedAt: Date.now() }, [launch.name]);
   layoutStore.apply((l) => openTab(l, ws.id, key));
 }
 

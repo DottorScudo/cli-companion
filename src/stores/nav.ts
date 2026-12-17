@@ -1,0 +1,146 @@
+// Navigazione della shell: quale vista occupa l'area principale (Home, In attesa di te o un
+// workspace), quale sezione del workspace è aperta (Sessioni, Task, Codice), quali workspace sono
+// aperti nell'albero della sidebar e il filtro di "In attesa di te". Il workspace mostrato resta
+// in `layout.ts` (`viewWorkspaceId`): qui c'è solo ciò che si sceglie dalla sidebar e dalle sezioni.
+// Si salva con la sessione (`toSessionNav` / `parseNav`). Ogni transizione ritorna lo stesso stato
+// se non cambia nulla.
+
+import { createStore } from "../lib/store.ts";
+import type { SessionNav } from "../lib/session.ts";
+
+export type NavView = "home" | "inbox" | "workspace";
+export type WorkspaceSection = "sessions" | "tasks" | "code";
+/** Vista della sezione Codice. */
+export type CodeTab = "git" | "files";
+
+export const NAV_VIEWS: readonly NavView[] = ["home", "inbox", "workspace"];
+export const WORKSPACE_SECTIONS: readonly WorkspaceSection[] = ["sessions", "tasks", "code"];
+export const CODE_TABS: readonly CodeTab[] = ["git", "files"];
+
+export interface NavState {
+  view: NavView;
+  section: WorkspaceSection;
+  codeTab: CodeTab;
+  /** Workspace aperti nell'albero della sidebar (anche più d'uno insieme), nell'ordine di apertura. */
+  expanded: readonly string[];
+  /** Filtro di "In attesa di te": id del workspace, `null` = tutti. */
+  inboxFilter: string | null;
+}
+
+/** All'avvio si parte sempre dalla Home: da lì si vede cosa lavora e cosa aspetta l'utente. */
+export const INITIAL_NAV: NavState = {
+  view: "home",
+  section: "sessions",
+  codeTab: "git",
+  expanded: [],
+  inboxFilter: null,
+};
+
+/** Applica la modifica; se nessun campo cambia ritorna lo stesso stato. */
+function patch(s: NavState, changes: Partial<NavState>): NavState {
+  const keys = Object.keys(changes) as (keyof NavState)[];
+  return keys.every((k) => Object.is(s[k], changes[k])) ? s : { ...s, ...changes };
+}
+
+export function goHome(s: NavState): NavState {
+  return patch(s, { view: "home" });
+}
+
+/** "In attesa di te", con il filtro di un workspace se dato (senza: resta quello scelto). */
+export function goInbox(s: NavState, filter?: string | null): NavState {
+  return patch(s, filter === undefined ? { view: "inbox" } : { view: "inbox", inboxFilter: filter });
+}
+
+/** La vista del workspace mostrato, sulla sezione data (senza: quella aperta l'ultima volta). */
+export function showWorkspace(s: NavState, section?: WorkspaceSection): NavState {
+  return patch(s, section === undefined ? { view: "workspace" } : { view: "workspace", section });
+}
+
+export function setCodeTab(s: NavState, codeTab: CodeTab): NavState {
+  return patch(s, { codeTab });
+}
+
+/** Apre (o lascia aperto) un workspace nell'albero della sidebar. */
+export function expand(s: NavState, id: string): NavState {
+  return s.expanded.includes(id) ? s : { ...s, expanded: [...s.expanded, id] };
+}
+
+/** Apre o chiude un workspace nell'albero della sidebar; gli altri restano come sono. */
+export function toggleExpanded(s: NavState, id: string): NavState {
+  return s.expanded.includes(id) ? { ...s, expanded: s.expanded.filter((x) => x !== id) } : expand(s, id);
+}
+
+export function setInboxFilter(s: NavState, inboxFilter: string | null): NavState {
+  return patch(s, { inboxFilter });
+}
+
+/** Dimentica i workspace che non ci sono più (rimossi o archiviati). Niente da togliere: stesso stato. */
+export function retainWorkspaces(s: NavState, ids: ReadonlySet<string>): NavState {
+  const expanded = s.expanded.every((id) => ids.has(id)) ? s.expanded : s.expanded.filter((id) => ids.has(id));
+  const inboxFilter = s.inboxFilter !== null && !ids.has(s.inboxFilter) ? null : s.inboxFilter;
+  return patch(s, { expanded, inboxFilter });
+}
+
+/** I terminali del workspace mostrato sono in vista (Sessioni aperta). Altrimenti una pagina li copre. */
+export function sessionsInView(s: Pick<NavState, "view" | "section">): boolean {
+  return s.view === "workspace" && s.section === "sessions";
+}
+
+/** Forma salvata con la sessione: il workspace mostrato è quello del layout. */
+export function toSessionNav(s: NavState, workspaceId: string | null): SessionNav {
+  return { view: s.view, section: s.section, codeTab: s.codeTab, workspaceId, expanded: [...s.expanded] };
+}
+
+const oneOf = <T extends string>(values: readonly T[], v: unknown, fallback: T): T =>
+  typeof v === "string" && (values as readonly string[]).includes(v) ? (v as T) : fallback;
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+export interface RestoredNav {
+  nav: NavState;
+  /** Workspace da mostrare; `null` = quello del layout ripristinato. */
+  workspaceId: string | null;
+}
+
+/**
+ * Navigazione salvata, validata: valori sconosciuti tornano a quelli iniziali e i workspace che non
+ * esistono più si scartano. La vista salvata non conta: l'app si apre sempre sulla Home (sezione,
+ * workspace mostrato e workspace aperti nella sidebar si ricordano, per quando si entra in un workspace).
+ * Senza `nav` (sessioni fino alla 0.31, anche con la vista Globale) si riparte dall'ultimo workspace attivo.
+ */
+export function parseNav(raw: unknown, workspaceIds: Iterable<string>): RestoredNav {
+  if (!isObj(raw)) return { nav: INITIAL_NAV, workspaceId: null };
+  const known = new Set(workspaceIds);
+  const expanded: string[] = [];
+  for (const id of Array.isArray(raw.expanded) ? raw.expanded : []) {
+    if (typeof id === "string" && known.has(id) && !expanded.includes(id)) expanded.push(id);
+  }
+  const workspaceId = typeof raw.workspaceId === "string" && known.has(raw.workspaceId) ? raw.workspaceId : null;
+  return {
+    nav: {
+      view: INITIAL_NAV.view,
+      section: oneOf(WORKSPACE_SECTIONS, raw.section, INITIAL_NAV.section),
+      codeTab: oneOf(CODE_TABS, raw.codeTab, INITIAL_NAV.codeTab),
+      expanded,
+      inboxFilter: null,
+    },
+    workspaceId,
+  };
+}
+
+export function createNavStore() {
+  const store = createStore<NavState>(INITIAL_NAV);
+  return {
+    ...store,
+    goHome: () => store.update(goHome),
+    goInbox: (filter?: string | null) => store.update((s) => goInbox(s, filter)),
+    showWorkspace: (section?: WorkspaceSection) => store.update((s) => showWorkspace(s, section)),
+    setCodeTab: (tab: CodeTab) => store.update((s) => setCodeTab(s, tab)),
+    expand: (id: string) => store.update((s) => expand(s, id)),
+    toggleExpanded: (id: string) => store.update((s) => toggleExpanded(s, id)),
+    setInboxFilter: (id: string | null) => store.update((s) => setInboxFilter(s, id)),
+    retainWorkspaces: (ids: ReadonlySet<string>) => store.update((s) => retainWorkspaces(s, ids)),
+  };
+}
+
+export const navStore = createNavStore();

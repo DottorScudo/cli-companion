@@ -6,6 +6,7 @@
 //! - `validate`: validazione dei valori (errori tipizzati, vedi `crate::validate`);
 //! - `store`, `migrations`: stato in memoria e persistenza su `workspaces.json`;
 //! - `commands`, `launches`, `explorer`: comandi Tauri;
+//! - `open_with`: "Apri in" VS Code e nel terminale (Windows, WSL, Linux);
 //! - `location`: posizione del workspace (verifica, duplicati, cambio di cartella);
 //! - `settings_patch`: modifiche proposte dagli agenti;
 //! - `target`: dove girano i comandi del workspace.
@@ -18,6 +19,7 @@ mod launches;
 mod location;
 mod migrations;
 mod model;
+pub mod open_with;
 mod repo_config;
 mod settings_patch;
 mod store;

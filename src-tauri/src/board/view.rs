@@ -5,8 +5,8 @@
 use super::agent_gate::{AgentGate, AgentUnavailableView};
 use super::cascade::{Blockers, CascadeDelete, Waiters};
 use super::{
-    permits, Board, Op, Proposal, SettingsProposalView, Task, TaskAction, TaskKind, TaskQuestion, TaskStatus,
-    MAX_PARALLEL_LIMIT, MIN_PARALLEL_LIMIT,
+    permits, Board, Op, Proposal, SettingsProposalView, Task, TaskAction, TaskKind, TaskPhase, TaskQuestion,
+    TaskStatus, MAX_PARALLEL_LIMIT, MIN_PARALLEL_LIMIT,
 };
 use crate::validate::clip_with_ellipsis;
 use crate::workspaces::{Delivery, Workspace};
@@ -50,6 +50,11 @@ pub struct TaskView {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub question: Option<TaskQuestion>,
+    /// Fase del task in corso (Prepara, Lavora, Verifica, Consegna), derivata e mai
+    /// salvata; assente fuori da `running`. Solo per il frontend: i tool MCP non la ricevono.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub phase: Option<TaskPhase>,
 }
 
 /// Intervallo ammesso per un valore numerico, estremi inclusi.
@@ -175,11 +180,13 @@ pub fn compact_row(v: &TaskView) -> Value {
 }
 
 impl TaskView {
-    /// JSON del task; senza `include_task` manca il testo della specifica.
+    /// JSON del task per i tool MCP; senza `include_task` manca il testo della
+    /// specifica. La fase (`phase`) e' solo per il frontend: la forma dei tool non cambia.
     pub fn to_json(&self, include_task: bool) -> Value {
         let mut v = serde_json::to_value(self).unwrap_or(Value::Null);
-        if !include_task {
-            if let Some(o) = v.as_object_mut() {
+        if let Some(o) = v.as_object_mut() {
+            o.remove("phase");
+            if !include_task {
                 o.remove("task");
             }
         }
@@ -224,6 +231,7 @@ impl Board {
             cascade,
             agent_unavailable: gate.unavailable(t),
             question: t.pending_question().cloned(),
+            phase: t.phase(),
         }
     }
 

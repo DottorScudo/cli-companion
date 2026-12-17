@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
-import { Button } from "../ui/button";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/tauri";
 import type { AgentProfile, Workspace } from "../../lib/tauri";
+import { reconcileDraft } from "../../lib/settingsSave";
 import { parseWorkerRules, rulesToText } from "../../lib/workerPermission";
 import type { WorkerPermission } from "../../lib/workerPermission";
-import { Field, Section, fieldGridClass } from "./shared";
+import { SettingRow, fieldGridClass } from "./shared";
 import type { WorkspaceRun } from "./shared";
 
 const rulesAreaClass =
@@ -19,84 +19,87 @@ interface Props {
   /** Regole salvate per l'agente. */
   saved: { allow: string[]; deny: string[] };
   run: WorkspaceRun;
-  saving: boolean;
 }
 
-/** Regole allow/deny di un agente, nella sintassi che l'integrazione dichiara; senza il contratto dei permessi le regole non si applicano. */
-export default function WorkerPermissionRules({ workspace, profile, permission, saved, run, saving }: Props) {
-  const [allowDraft, setAllowDraft] = useState("");
-  const [denyDraft, setDenyDraft] = useState("");
-  useEffect(() => {
-    setAllowDraft(rulesToText(saved.allow));
-    setDenyDraft(rulesToText(saved.deny));
-  }, [workspace.id, profile.agent_id, saved.allow, saved.deny]);
+/**
+ * Regole allow/deny di un agente, nella sintassi che l'integrazione dichiara; senza il contratto dei permessi le
+ * regole non si applicano. Si salvano quando esci da uno dei due campi, se qualcosa è cambiato.
+ */
+export default function WorkerPermissionRules({ workspace, profile, permission, saved, run }: Props) {
+  const savedAllow = rulesToText(saved.allow);
+  const savedDeny = rulesToText(saved.deny);
+  const [drafts, setDrafts] = useState({ allow: savedAllow, deny: savedDeny });
+  const allowDraft = drafts.allow;
+  const denyDraft = drafts.deny;
+  const setAllowDraft = (allow: string) => setDrafts((d) => ({ ...d, allow }));
+  const setDenyDraft = (deny: string) => setDrafts((d) => ({ ...d, deny }));
 
-  const allowRules = useMemo(() => parseWorkerRules(allowDraft), [allowDraft]);
-  const denyRules = useMemo(() => parseWorkerRules(denyDraft), [denyDraft]);
-  const changed = !sameList(allowRules, saved.allow) || !sameList(denyRules, saved.deny);
+  // Un'altra coppia workspace/agente riparte dal salvato; con lo stesso, un salvataggio che torna riallinea solo la
+  // bozza che non si sta scrivendo (ogni salvataggio del workspace cambia i riferimenti delle regole).
+  const scope = `${workspace.id}/${profile.agent_id}`;
+  const previous = useRef({ scope, allow: savedAllow, deny: savedDeny });
+  useEffect(() => {
+    const before = previous.current;
+    const next = { allow: savedAllow, deny: savedDeny };
+    previous.current = { scope, ...next };
+    setDrafts((d) => (scope === before.scope ? reconcileDraft(d, before, next) : next));
+  }, [scope, savedAllow, savedDeny]);
+
   const guide = profile.worker_permissions;
 
   if (!guide) {
     return (
-      <Section>
-        <Field label="Comandi pre-approvati">
-          <p className="text-[11px] text-muted-foreground">
-            {profile.agent_name} non supporta i comandi pre-approvati: le regole non si applicano ai worker.
-          </p>
-        </Field>
-      </Section>
+      <SettingRow
+        title="Comandi consentiti e vietati"
+        help={`${profile.agent_name} non supporta i comandi pre-approvati: le regole non si applicano ai worker.`}
+      />
     );
   }
 
+  const persist = () => {
+    const allow = parseWorkerRules(allowDraft);
+    const deny = parseWorkerRules(denyDraft);
+    if (sameList(allow, saved.allow) && sameList(deny, saved.deny)) return;
+    void run(() => api.setWorkerPermissionRules(workspace.id, profile.agent_id, allow, deny));
+  };
+
   return (
-    <Section>
-      <Field label="Comandi pre-approvati" help={guide.rules_help}>
-        {permission === "bypass" && (
-          <p className="mb-2 text-[11px] text-muted-foreground">
-            Con i permessi a bypass i worker non chiedono mai conferma: i Consentiti non servono, i Vietati restano in
-            vigore.
-          </p>
-        )}
-        <div className={fieldGridClass}>
-          <div>
-            <div className="mb-1 text-[11px] font-medium">Consentiti</div>
-            <textarea
-              value={allowDraft}
-              onChange={(e) => setAllowDraft(e.target.value)}
-              disabled={permission === "bypass"}
-              rows={5}
-              spellCheck={false}
-              placeholder={guide.allow_placeholder}
-              aria-label="Comandi consentiti"
-              className={rulesAreaClass}
-            />
-          </div>
-          <div>
-            <div className="mb-1 text-[11px] font-medium">Vietati</div>
-            <textarea
-              value={denyDraft}
-              onChange={(e) => setDenyDraft(e.target.value)}
-              rows={5}
-              spellCheck={false}
-              placeholder={guide.deny_placeholder}
-              aria-label="Comandi vietati"
-              className={rulesAreaClass}
-            />
-          </div>
+    <SettingRow title="Comandi consentiti e vietati" help={guide.rules_help} stack>
+      {permission === "bypass" && (
+        <p className="text-[11px] text-muted-foreground">
+          Con i permessi a bypass i worker non chiedono mai conferma: i Consentiti non servono, i Vietati restano in
+          vigore.
+        </p>
+      )}
+      <div className={fieldGridClass}>
+        <div>
+          <div className="mb-1 text-[11px] font-medium">Consentiti</div>
+          <textarea
+            value={allowDraft}
+            onChange={(e) => setAllowDraft(e.target.value)}
+            onBlur={persist}
+            disabled={permission === "bypass"}
+            rows={5}
+            spellCheck={false}
+            placeholder={guide.allow_placeholder}
+            aria-label="Comandi consentiti"
+            className={rulesAreaClass}
+          />
         </div>
-        <div className="mt-2">
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={saving || !changed}
-            onClick={() =>
-              void run(() => api.setWorkerPermissionRules(workspace.id, profile.agent_id, allowRules, denyRules))
-            }
-          >
-            Salva
-          </Button>
+        <div>
+          <div className="mb-1 text-[11px] font-medium">Vietati</div>
+          <textarea
+            value={denyDraft}
+            onChange={(e) => setDenyDraft(e.target.value)}
+            onBlur={persist}
+            rows={5}
+            spellCheck={false}
+            placeholder={guide.deny_placeholder}
+            aria-label="Comandi vietati"
+            className={rulesAreaClass}
+          />
         </div>
-      </Field>
-    </Section>
+      </div>
+    </SettingRow>
   );
 }

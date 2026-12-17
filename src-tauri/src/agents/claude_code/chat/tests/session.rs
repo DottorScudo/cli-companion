@@ -258,3 +258,69 @@ fn claude_code_answers_permissions_and_interrupts_from_the_chat() {
     let features = crate::agents::claude_code::ClaudeCode.features();
     assert_eq!(features, crate::chat::ChatFeatures { permission_reply: true, interrupt: true });
 }
+
+#[test]
+fn model_and_effort_are_terminal_commands_and_the_mode_stays_in_the_terminal() {
+    use crate::agents::{ChatBridge, Effort, PermissionMode};
+    let f = open(None);
+    f.chat.set_model("opus").unwrap();
+    f.chat.set_effort(Effort::XHigh).unwrap();
+    assert_eq!(f.writes(), [b"\x1b[200~/model opus\x1b[201~".to_vec(), b"\x1b[200~/effort xhigh\x1b[201~".to_vec()]);
+    assert_eq!(f.terminal.deferred.lock().unwrap().len(), 2, "ogni comando e' confermato con Invio");
+    assert!(f.chat.set_model("opus\r/clear").is_err() && f.chat.set_model("").is_err());
+    // Un comando non e' un messaggio della chat: il prompt che torna e' del terminale.
+    f.frame("UserPromptSubmit", json!({ "prompt": "/model opus" }));
+    let origins: Vec<_> = upserts(&f.take_events())
+        .iter()
+        .filter_map(|item| match item {
+            ChatItem::User { origin, .. } => Some(*origin),
+            _ => None,
+        })
+        .collect();
+    assert!(origins.iter().all(|o| *o == ChatOrigin::Terminal), "{origins:?}");
+
+    let claude = crate::agents::claude_code::ClaudeCode;
+    let live = claude.live_controls();
+    assert_eq!((live.model, live.effort), (None, None));
+    assert!(live.mode.is_some_and(|reason| reason.contains("Maiusc+Tab")));
+    assert_eq!(claude.interactive_mode(), Some(PermissionMode::Bypass));
+}
+
+#[test]
+fn model_and_effort_wait_for_the_end_of_the_turn() {
+    use crate::agents::Effort;
+    let f = open(None);
+    f.frame("UserPromptSubmit", json!({ "prompt": "go" }));
+    let model = f.chat.set_model("opus").unwrap_err();
+    assert_eq!(model, "Aspetta la fine del turno per cambiare modello");
+    assert!(f.chat.set_effort(Effort::High).unwrap_err().starts_with("Aspetta la fine del turno"));
+    assert!(f.writes().is_empty() && f.terminal.deferred.lock().unwrap().is_empty());
+    // Concluso il turno (anche con un'interruzione dalla chat) il cambio e' di nuovo possibile.
+    f.frame("Stop", json!({ "last_assistant_message": "done" }));
+    f.chat.set_model("opus").unwrap();
+    f.frame("UserPromptSubmit", json!({ "prompt": "again" }));
+    f.send_interrupt();
+    f.chat.set_effort(Effort::High).unwrap();
+    assert_eq!(f.writes().len(), 3, "Esc e i due comandi");
+}
+
+#[test]
+fn attachments_reach_claude_code_as_paths_at_the_end_of_the_message() {
+    use crate::chat::outgoing::{OutgoingAttachment, OutgoingMessage, ATTACHMENTS_HEADER};
+    let f = open(None);
+    let shot = OutgoingAttachment {
+        name: "shot.png".to_string(),
+        mime: "image/png".to_string(),
+        host_path: PathBuf::from(r"C:\data\attachments\sessions\tab-1\att-1-1\shot.png"),
+        line: r"C:\data\attachments\sessions\tab-1\att-1-1\shot.png — shot.png (image/png, 2.0 KB)".to_string(),
+    };
+    f.chat.send_message(OutgoingMessage { text: "Cosa vedi?".to_string(), attachments: vec![shot] }).unwrap();
+    let pasted = String::from_utf8(f.writes()[0].clone()).unwrap();
+    assert_eq!(
+        pasted,
+        format!(
+            "\x1b[200~Cosa vedi?\n\n{ATTACHMENTS_HEADER}\n- C:\\data\\attachments\\sessions\\tab-1\\att-1-1\\shot.png \
+             — shot.png (image/png, 2.0 KB)\x1b[201~"
+        )
+    );
+}

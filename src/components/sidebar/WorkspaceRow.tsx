@@ -1,75 +1,124 @@
 import { memo } from "react";
-import type { MouseEvent } from "react";
+import { ChevronRight, Folder, Plus } from "lucide-react";
 import { cn } from "../../lib/utils";
 import type { Workspace } from "../../lib/tauri";
-import { selectWorkspace } from "../../app/actions/view";
+import { OPEN_IN_FILE_MANAGER, workspaceFolderPath } from "../../lib/platform";
+import { openWorkspace, toggleExpanded } from "../../app/actions/view";
+import { spawnTab } from "../../app/actions/tabs";
+import { useWorkspaceInboxCount } from "../../hooks/useInbox";
 import { ArchiveConfirm, RemoveConfirm } from "./ConfirmBars";
 import RenameForm from "./RenameForm";
-import RowHeader from "./RowHeader";
-import SpawnSplitButton from "./SpawnSplitButton";
-import TasksButton from "./TasksButton";
-import TerminalList from "./TerminalList";
-import { sidebarStore } from "./sidebarState";
-import { useDefaultLaunch, useRowManagerShown, useRowTaskCounts, useRowTerminals, useRowView } from "./useWorkspaceRow";
+import SessionRow from "./SessionRow";
+import WaitCount from "./WaitCount";
+import WorkspaceMenu from "./WorkspaceMenu";
+import { openFolder } from "./actions";
+import { ICON_BTN, SELECTED } from "./styles";
+import { useRowExpanded, useRowPlace, useRowSessions, useRowView } from "./useWorkspaceRow";
 import { useWorkspaceReorder } from "./useWorkspaceReorder";
 
-/** Click sulla riga (non sui suoi pulsanti): espande la card e seleziona il gruppo, se ha terminali. */
-function selectOnClick(id: string) {
-  return (e: MouseEvent<HTMLElement>) => {
-    // I click su pulsanti, campi e menu (anche quelli nel portale, che
-    // risalgono lungo l'albero React) non selezionano il gruppo.
-    if ((e.target as HTMLElement).closest("button, input, a, [role^='menu']")) return;
-    sidebarStore.expand(id);
-    selectWorkspace(id);
-  };
-}
+/** Azioni che compaiono al passaggio del mouse (e restano raggiungibili da tastiera). */
+const HOVER_ACTION = "opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100";
 
 /**
- * Riga di un workspace: legge dagli archivi solo i propri terminali, task e
- * flag di interfaccia, quindi cambiano solo le righe che dipendono dal dato.
+ * Un workspace nell'albero della sidebar: freccia per aprirlo o chiuderlo (anche più d'uno insieme), nome
+ * (apre il workspace), contatore ambra di ciò che aspetta l'utente, cartella e menu ⋯ al passaggio del mouse;
+ * aperto, le sue sessioni (senza i worker). Legge dagli archivi solo ciò che gli serve.
  */
-function WorkspaceRow({ ws }: { ws: Workspace }) {
+function WorkspaceRow({ ws, now }: { ws: Workspace; now: number }) {
   const view = useRowView(ws.id);
-  const terminals = useRowTerminals(ws.id);
-  const counts = useRowTaskCounts(ws.id);
-  const managerShown = useRowManagerShown(ws.id);
-  const def = useDefaultLaunch(ws);
+  const expanded = useRowExpanded(ws.id);
+  const sessions = useRowSessions(ws.id);
+  const place = useRowPlace(ws.id);
+  const waiting = useWorkspaceInboxCount(ws.id);
   const reorder = useWorkspaceReorder(ws.id);
 
   if (view.editing) return <RenameForm id={ws.id} busy={view.busy} />;
 
+  const path = workspaceFolderPath(ws);
   return (
-    <div
-      role="group"
-      aria-label={ws.name}
-      {...reorder}
-      onClick={selectOnClick(ws.id)}
-      className={cn(
-        "group relative cursor-pointer rounded-[10px] border transition-colors",
-        view.dragging && "opacity-50",
-        view.expanded
-          ? "border-border bg-surface pb-1.5 pt-1"
-          : "border-transparent hover:border-border hover:bg-surface/60",
-      )}
-    >
+    <div role="group" aria-label={ws.name} {...reorder} className={cn("relative", view.dragging && "opacity-50")}>
       {view.drop && (
         <span
           aria-hidden
           className={cn(
-            "pointer-events-none absolute left-1 right-1 h-0.5 rounded bg-primary",
-            view.drop === "before" ? "-top-[2px]" : "-bottom-[2px]",
+            "pointer-events-none absolute left-1 right-1 h-0.5 rounded bg-foreground",
+            view.drop === "before" ? "-top-[1px]" : "-bottom-[1px]",
           )}
         />
       )}
-      <RowHeader ws={ws} expanded={view.expanded} terminals={terminals} counts={counts} def={def} />
+      <div
+        className={cn(
+          "group/line relative flex items-center rounded-md transition-colors",
+          place !== null ? SELECTED : "hover:bg-surface",
+        )}
+      >
+        <button
+          type="button"
+          onClick={() => toggleExpanded(ws.id)}
+          aria-expanded={expanded}
+          aria-label={`${expanded ? "Chiudi" : "Apri"} ${ws.name}`}
+          className={cn(
+            "grid h-8 w-[22px] flex-shrink-0 place-items-center rounded-l-md hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+            place === null ? "text-faint" : "text-foreground",
+          )}
+        >
+          <ChevronRight
+            className={cn("h-3.5 w-3.5 transition-transform motion-reduce:transition-none", expanded && "rotate-90")}
+          />
+        </button>
+        <button
+          type="button"
+          onClick={() => openWorkspace(ws.id)}
+          title={path}
+          className={cn(
+            "flex h-8 min-w-0 flex-1 items-center gap-2 pl-0.5 pr-1 text-left text-[13px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+            place === null && "text-text-secondary group-hover/line:text-foreground",
+          )}
+        >
+          <span className="min-w-0 flex-1 truncate">{ws.name}</span>
+          {waiting > 0 ? (
+            <WaitCount count={waiting} />
+          ) : (
+            ws.kind === "wsl" && <span className="font-mono text-[10.5px] text-faint">WSL</span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => openFolder(ws.id)}
+          title={OPEN_IN_FILE_MANAGER}
+          aria-label={`${OPEN_IN_FILE_MANAGER}: ${ws.name}`}
+          className={cn(ICON_BTN, HOVER_ACTION)}
+        >
+          <Folder />
+        </button>
+        <span className={cn("mr-1 flex", HOVER_ACTION, "has-[[data-state=open]]:opacity-100")}>
+          <WorkspaceMenu ws={ws} />
+        </span>
+      </div>
+
       {view.confirming && <RemoveConfirm id={ws.id} busy={view.busy} />}
-      {view.archiving && <ArchiveConfirm id={ws.id} name={ws.name} terminals={terminals.length} busy={view.busy} />}
-      {view.expanded && (
-        <>
-          <TerminalList workspaceId={ws.id} terminals={terminals} />
-          <TasksButton id={ws.id} shown={managerShown} counts={counts} />
-          <SpawnSplitButton ws={ws} def={def} />
-        </>
+      {view.archiving && <ArchiveConfirm id={ws.id} name={ws.name} terminals={sessions.length} busy={view.busy} />}
+
+      {expanded && (
+        <div className="mb-1.5 mt-px flex flex-col gap-px">
+          <div className="flex h-6 items-center gap-1.5 pl-[26px] pr-1.5 pt-1.5 text-[10.5px] font-medium uppercase tracking-[0.07em] text-faint">
+            <span>Sessioni</span>
+            <button
+              type="button"
+              onClick={() => spawnTab(ws)}
+              title="Nuova sessione"
+              aria-label={`Nuova sessione in ${ws.name}`}
+              className={cn(ICON_BTN, "ml-auto h-5 w-5")}
+            >
+              <Plus />
+            </button>
+          </div>
+          {sessions.length === 0 ? (
+            <span className="py-[5px] pl-[44px] text-[12.5px] text-faint">Nessuna sessione</span>
+          ) : (
+            sessions.map((s) => <SessionRow key={s.key} session={s} on={place === "sessions" && s.active} now={now} />)
+          )}
+        </div>
       )}
     </div>
   );

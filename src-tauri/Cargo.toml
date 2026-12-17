@@ -22,8 +22,6 @@ tauri-plugin-clipboard-manager = "2"
 portable-pty = "0.9"
 quick-xml = "0.42"
 base64 = "0.22"
-# Nome del file degli allegati dell'HUB nell'header della richiesta raw (gia' nel grafo, via url).
-percent-encoding = "2.3"
 getrandom = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -34,28 +32,26 @@ tauri-plugin-process = "2"
 log = "0.4"
 tauri-plugin-log = "2"
 ts-rs = { version = "12", features = ["serde-compat", "no-serde-warnings"] }
+# Solo per togliere all'avvio i segreti di Agents HUB e connettori (0.32, `legacy_cleanup`):
+# si toglie nella 0.33 insieme a `secrets.rs`.
 keyring = { version = "4.2", default-features = false, features = ["v1"] }
-# Client dei segretari dell'Agents HUB verso un endpoint compatibile OpenAI (solo la
-# chat). reqwest e' la stessa 0.13 dell'updater: serve per il timeout del client.
-async-openai = { version = "0.43", default-features = false, features = ["rustls-no-provider", "chat-completion"] }
-reqwest = { version = "0.13", default-features = false }
-# Sleep/timeout/canali dei supervisori dei connettori e il listener loopback del consenso
-# OAuth di Gmail (gia' nel grafo via tauri e reqwest).
-tokio = { version = "1", default-features = false, features = ["time", "sync", "macros", "net", "io-util"] }
-# SHA-256 della sfida PKCE del consenso OAuth (gia' nel grafo).
-sha2 = "0.10"
-# Provider crittografico di rustls: `ring`, come l'updater (niente aws-lc, che compila C).
-rustls = { version = "0.23", default-features = false, features = ["ring"] }
-# Markdown dei testi verso Telegram (CommonMark piu' barrato, tabelle e task list di GFM),
-# reso nell'HTML ridotto della Bot API da un renderer proprio: niente renderer HTML della libreria.
-pulldown-cmark = { version = "0.13", default-features = false }
 # Profilo di Codex modificato sul posto: Codex vi salva modello, trust e approvazioni,
 # si aggiornano solo le nostre chiavi conservando il resto (gia' nel grafo, via tauri).
 toml_edit = "0.25"
+# Impronta del contenuto dei file aperti nell'editor (tab File): il salvataggio la confronta
+# per non sovrascrivere le modifiche di un agente (gia' nel grafo, via tauri).
+sha2 = "0.10"
 
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "0.8"
-windows-sys = { version = "0.59", features = ["Win32_System_Power"] }
+# Job Object che lega i server di chat alla vita dell'app (`platform::lifetime`).
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_JobObjects",
+    "Win32_System_Power",
+    "Win32_System_Threading",
+] }
 
 [profile.release]
 # LTO "thin" e codegen-units di default (16): build molto piu' veloce

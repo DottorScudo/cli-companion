@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef } from "react";
+import type { ReactNode } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SerializeAddon } from "@xterm/addon-serialize";
@@ -16,14 +17,20 @@ import { RESTORE_SEPARATOR, SCROLLBACK_LINES, SCROLLBACK_SAVE_MS } from "../lib/
 import { cn } from "../lib/utils";
 import PaneHeader from "./PaneHeader";
 import ChatView from "./chat/ChatView";
+import type { ChatPaneInfo } from "./chat/ChatView";
 import { useInertRef } from "./workbench/useInertRef";
 import type { PaneView } from "../stores/paneView";
 import type { PtyEvent } from "../lib/tauri";
-import type { BotImage } from "../lib/bots";
 import type { BranchLabel } from "../lib/gitInfo";
 import { clipboardKeyAction, createBusyTracker, resolvePasteAction, sanitizeTerminalTitle } from "../lib/terminal";
 import { TERMINAL_THEME } from "../lib/terminalTheme";
-import { LAUNCH_AFTER_OUTPUT_MS, LAUNCH_FALLBACK_MS, buildLaunchInput, shouldInjectLaunch } from "../lib/launch";
+import {
+  LAUNCH_AFTER_OUTPUT_MS,
+  LAUNCH_FALLBACK_MS,
+  buildLaunchInput,
+  resolveLaunchCommand,
+  shouldInjectLaunch,
+} from "../lib/launch";
 
 interface Props {
   /** Chiave del tab: diventa `CLI_COMPANION_SESSION` per gli hook degli agenti. */
@@ -45,8 +52,6 @@ interface Props {
   labelPrefix?: string;
   status: TabStatus;
   maximized: boolean;
-  /** Fissato nella vista globale. */
-  pinned: boolean;
   /** Evidenzia il pannello come bersaglio di un trascinamento. */
   dropTarget: boolean;
   // Callback stabili (funzioni di modulo, le stesse per tutti i tab): ricevono il
@@ -54,7 +59,6 @@ interface Props {
   onActivate: (tabId: string) => void;
   onClose: (tabId: string) => void;
   onToggleMaximize: (tabId: string) => void;
-  onTogglePin: (tabId: string) => void;
   onPaneDragStart: (tabId: string) => void;
   onPaneDragOver: (tabId: string) => void;
   onPaneDragLeave: (tabId: string) => void;
@@ -82,10 +86,6 @@ interface Props {
   automation?: { status: string; tooltip: string };
   /** Tab di un Bot con la skill Task Intake (badge INTAKE). */
   intake?: boolean;
-  /** Nome del bot della sessione (assente = funzione spenta). */
-  bot?: string;
-  /** Immagine del bot (se il suo nome ne ha una). */
-  botImage?: BotImage;
   /** Utilizzo di token della sessione dell'agente (intestazione). */
   usage?: { text: string; title: string };
   /** Branch del terminale (intestazione). */
@@ -97,6 +97,21 @@ interface Props {
   /** Vista mostrata (gia' ridotta a "terminal" se la chat non e' disponibile). */
   paneView?: PaneView;
   onPaneViewChange?: (tabId: string, view: PaneView) => void;
+  // fase 4a: chat
+  /** Agente, inizio e modifiche della sessione, per l'intestazione. */
+  sessionMeta?: {
+    agentName: string | null;
+    startedAt: number;
+    changes: number;
+    panelOpen: boolean;
+    onTogglePanel?: () => void;
+  };
+  /** Cio' che la chat sa della sessione (agente, workspace, worker, modifiche). */
+  chatInfo?: ChatPaneInfo;
+  /** Pannello destro della sessione (Modifiche e File), accanto alla chat o al terminale; assente = chiuso. */
+  sidePanel?: ReactNode;
+  /** Larghezza del pannello destro, in percentuale del pannello. */
+  sidePanelWidth?: number;
 }
 
 function TerminalView({
@@ -111,12 +126,10 @@ function TerminalView({
   labelPrefix,
   status: paneStatus,
   maximized,
-  pinned,
   dropTarget,
   onActivate,
   onClose,
   onToggleMaximize,
-  onTogglePin,
   onPaneDragStart,
   onPaneDragOver,
   onPaneDragLeave,
@@ -132,13 +145,15 @@ function TerminalView({
   automation,
   usage,
   intake,
-  bot,
-  botImage,
   branch,
   chatAgentId = null,
   awaitingAnswer = false,
   paneView = "terminal",
   onPaneViewChange,
+  sessionMeta,
+  chatInfo,
+  sidePanel,
+  sidePanelWidth = 40,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const onExitRef = useRef(onExit);
@@ -270,7 +285,13 @@ function TerminalView({
       injected = true;
       // Sessione ripresa dopo un rimontaggio: il comando potrebbe essere gia' partito.
       if (!lease?.claimLaunch()) return;
-      void api.ptyWrite(s, buildLaunchInput(wantedCommand)).catch((e) => report("avvio del comando nel terminale", e));
+      // L'agente del tab può riscrivere la riga (es. per collegare il TUI al server della chat).
+      void resolveLaunchCommand(wantedCommand, (command) => api.chatLaunchCommand(tabId, command))
+        .then((command) => api.ptyWrite(s, buildLaunchInput(command)))
+        // Tab chiuso mentre si attendeva la riga: la scrittura fallisce e non e' un errore da mostrare.
+        .catch((e) => {
+          if (!disposed) report("avvio del comando nel terminale", e);
+        });
       status.markEnter();
     };
 
@@ -543,9 +564,11 @@ function TerminalView({
           dropTarget && "border-dashed border-primary",
         )}
         data-focused={focused}
-        onMouseDown={() => {
+        onMouseDown={(e) => {
           onActivate(tabId);
-          if (!chatShown) termRef.current?.focus();
+          // Un clic nel pannello destro (editor, campi) tiene il fuoco dove e': non va al terminale.
+          const inSidePanel = e.target instanceof Element && e.target.closest("[data-side-panel]") !== null;
+          if (!chatShown && !inSidePanel) termRef.current?.focus();
         }}
       >
         <PaneHeader
@@ -555,14 +578,15 @@ function TerminalView({
           status={paneStatus}
           automation={automation}
           intake={intake}
-          bot={bot}
-          botImage={botImage}
           usage={usage}
           branch={branch}
           view={switcher}
+          agentName={sessionMeta?.agentName}
+          startedAt={sessionMeta?.startedAt}
+          changes={sessionMeta?.changes}
+          panelOpen={sessionMeta?.panelOpen}
+          onTogglePanel={sessionMeta?.onTogglePanel}
           maximized={maximized}
-          pinned={pinned}
-          onTogglePin={() => onTogglePin(tabId)}
           onToggleMaximize={() => onToggleMaximize(tabId)}
           onClose={() => onClose(tabId)}
           onDragStart={(e) => {
@@ -572,22 +596,35 @@ function TerminalView({
           }}
           onDragEnd={onPaneDragEnd}
         />
-        {/* L'host di xterm non deve avere padding: FitAddon misura il
-            contenitore e una riga/colonna in più finirebbe fuori vista. */}
-        <div className="relative min-h-0 flex-1">
-          <div ref={hostInertRef} className="h-full py-1 pl-2">
-            <div ref={containerRef} className="h-full w-full" />
-          </div>
-          {chatShown && (
-            <div className="absolute inset-0 bg-base">
-              <ChatView
-                tabId={tabId}
-                agentId={chatAgentId}
-                focused={focused}
-                active={active}
-                awaitingAnswer={awaitingAnswer}
-              />
+        <div className="flex min-h-0 flex-1">
+          {/* L'host di xterm non deve avere padding: FitAddon misura il
+              contenitore e una riga/colonna in più finirebbe fuori vista. */}
+          <div className="relative min-h-0 min-w-0 flex-1">
+            <div ref={hostInertRef} className="h-full py-1 pl-2">
+              <div ref={containerRef} className="h-full w-full" />
             </div>
+            {chatShown && (
+              <div className="absolute inset-0 bg-base">
+                <ChatView
+                  tabId={tabId}
+                  agentId={chatAgentId}
+                  focused={focused}
+                  active={active}
+                  awaitingAnswer={awaitingAnswer}
+                  info={chatInfo}
+                />
+              </div>
+            )}
+          </div>
+          {sidePanel && (
+            <aside
+              aria-label="Pannello della sessione"
+              data-side-panel
+              style={{ width: `${sidePanelWidth}%` }}
+              className="flex min-h-0 min-w-[280px] max-w-[75%] flex-shrink-0 flex-col border-l bg-background"
+            >
+              {sidePanel}
+            </aside>
           )}
         </div>
         {dropTarget && (

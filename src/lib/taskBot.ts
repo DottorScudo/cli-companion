@@ -51,7 +51,7 @@ export const TASK_KIND_LABELS: Readonly<Record<TaskKind, string>> = {
 export const INTERACTIVE_ONLY_LABEL = "Solo terminali interattivi";
 
 /** Dove si abilita un tipo di task a un Bot (rimando dei messaggi). */
-export const BOT_SETTINGS_PATH = "Impostazioni › Bot";
+export const BOT_SETTINGS_PATH = "Impostazioni › Ruoli";
 
 /** Il Bot esegue i task di tipo `kind`. */
 export function botHasKind(bot: Pick<AgentBot, "kinds">, kind: TaskKind): boolean {

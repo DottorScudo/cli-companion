@@ -1,6 +1,5 @@
 //! I tipi di task dei Bot predefiniti veri: un Bot esegue solo i tipi dei suoi
-//! `kinds`, alla proposta, alla creazione del piano dell'HUB e alla modifica di
-//! un task (anche la verifica di `request_task_update`, prima della card).
+//! `kinds`, alla proposta, alla creazione di un piano e alla modifica di un task.
 
 use super::*;
 
@@ -23,7 +22,7 @@ fn task_of(id: &str, kind: &str, bot: &str, deps: &[&str]) -> Value {
 /// Mette in coda il task `a` (Bot General) da cui dipendono le revisioni.
 fn queue_a(st: &AutomationState, h: &FakeHost) {
     let r = propose(st, h, vec![task_of("a", "work", "general", &[])]).unwrap();
-    boards::proposal_decide(st, h, "ws-1", r["proposal"].as_str().unwrap(), true).unwrap();
+    proposal_decide(st, h, "ws-1", r["proposal"].as_str().unwrap(), true).unwrap();
 }
 
 #[test]
@@ -50,12 +49,12 @@ fn a_work_task_proposed_with_an_interactive_bot_is_refused() {
 }
 
 #[test]
-fn a_plan_of_the_hub_needs_a_bot_that_plans() {
+fn a_plan_with_a_bot_needs_a_bot_that_plans() {
     let (st, h) = with_presets();
-    let err = planner::create_hub_plan_task(&st, &h, "ws-1", "Plan", "Plan it", "general").unwrap_err();
+    let err = plan_with_bot(&st, &h, "ws-1", "Plan", "Plan it", "general").unwrap_err();
     assert!(err.contains("bot General cannot run plan tasks"), "{err}");
     assert!(view(&st, &h).tasks.is_empty());
-    let id = planner::create_hub_plan_task(&st, &h, "ws-1", "Plan", "Plan it", "planner").unwrap();
+    let id = plan_with_bot(&st, &h, "ws-1", "Plan", "Plan it", "planner").unwrap();
     assert_eq!(
         (task(&st, &h, &id)["kind"].as_str(), task(&st, &h, &id)["bot"].as_str()),
         (Some("plan"), Some("planner"))
@@ -63,10 +62,10 @@ fn a_plan_of_the_hub_needs_a_bot_that_plans() {
 }
 
 #[test]
-fn a_bot_change_that_cannot_run_the_kind_of_the_task_is_refused_by_the_check() {
+fn a_bot_change_that_cannot_run_the_kind_of_the_task_is_refused() {
     let (st, h) = with_presets();
-    let id = planner::create_hub_plan_task(&st, &h, "ws-1", "Plan", "Plan it", "planner").unwrap();
-    let err = boards::task_update_check(&st, &h, "ws-1", &id, &json!({"bot": "general"})).unwrap_err();
+    let id = plan_with_bot(&st, &h, "ws-1", "Plan", "Plan it", "planner").unwrap();
+    let err = boards::task_update(&st, &h, "ws-1", &id, &json!({"bot": "general"})).unwrap_err();
     assert!(err.contains("bot General cannot run plan tasks"), "{err}");
     assert_eq!(task(&st, &h, &id)["bot"], "planner");
 }
@@ -76,7 +75,7 @@ fn changing_the_kind_of_a_queued_task_checks_its_bot() {
     let (st, h) = with_presets();
     queue_a(&st, &h);
     let r = propose(&st, &h, vec![task_of("b", "work", "general", &["a"])]).unwrap();
-    boards::proposal_decide(&st, &h, "ws-1", r["proposal"].as_str().unwrap(), true).unwrap();
+    proposal_decide(&st, &h, "ws-1", r["proposal"].as_str().unwrap(), true).unwrap();
     let err = boards::task_update(&st, &h, "ws-1", "b", &json!({"kind": "review"})).unwrap_err();
     assert!(err.contains("bot General cannot run review tasks"), "{err}");
     assert_eq!(task(&st, &h, "b")["kind"], "work");

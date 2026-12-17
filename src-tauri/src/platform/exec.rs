@@ -57,11 +57,30 @@ impl Drain {
 /// ucciso e si ritorna `TimedOut`. stdin e' nullo; di ogni stream si tengono
 /// al piu' `MAX_OUTPUT_BYTES`.
 pub(crate) fn output_with_timeout(cmd: &mut Command, timeout: Duration) -> std::io::Result<Output> {
-    output_with_limit(cmd, timeout, MAX_OUTPUT_BYTES)
+    output_with_limit(cmd, None, timeout, MAX_OUTPUT_BYTES)
 }
 
-fn output_with_limit(cmd: &mut Command, timeout: Duration, limit: usize) -> std::io::Result<Output> {
-    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+/// Come `output_with_timeout`, ma il figlio riceve `input` su stdin (scritto da un
+/// thread dedicato, poi chiuso): per passare un contenuto senza file intermedi, per
+/// esempio un file da salvare dentro una distro WSL.
+pub(crate) fn output_with_input(cmd: &mut Command, input: Vec<u8>, timeout: Duration) -> std::io::Result<Output> {
+    output_with_limit(cmd, Some(input), timeout, MAX_OUTPUT_BYTES)
+}
+
+fn output_with_limit(
+    cmd: &mut Command,
+    input: Option<Vec<u8>>,
+    timeout: Duration,
+    limit: usize,
+) -> std::io::Result<Output> {
+    let stdin = if input.is_some() { Stdio::piped() } else { Stdio::null() };
+    let mut child = cmd.stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    if let (Some(input), Some(mut pipe)) = (input, child.stdin.take()) {
+        // Un figlio che non legge tutto (o esce prima) fa fallire la scrittura: lo dira' il suo exit code.
+        std::thread::spawn(move || {
+            let _ = std::io::Write::write_all(&mut pipe, &input);
+        });
+    }
     let stdout = Drain::spawn(child.stdout.take(), limit);
     let stderr = Drain::spawn(child.stderr.take(), limit);
 
@@ -112,9 +131,27 @@ mod tests {
     fn output_is_truncated_to_the_limit_without_blocking_the_child() {
         let mut cmd = Command::new("cmd");
         cmd.args(["/c", "echo 0123456789 & echo 0123456789 & echo 0123456789"]);
-        let out = output_with_limit(&mut cmd, Duration::from_secs(10), 16).unwrap();
+        let out = output_with_limit(&mut cmd, None, Duration::from_secs(10), 16).unwrap();
         assert!(out.status.success());
         assert_eq!(out.stdout.len(), 16);
+    }
+
+    #[test]
+    fn the_input_reaches_the_child_on_stdin() {
+        let input = b"riga uno\nriga due \xE2\x9C\x93\n".to_vec();
+        #[cfg(windows)]
+        let mut cmd = {
+            // `findstr` ripete le righe che corrispondono: "^" le prende tutte.
+            let mut c = Command::new("findstr");
+            c.arg("^");
+            c
+        };
+        #[cfg(not(windows))]
+        let mut cmd = Command::new("cat");
+        let out = output_with_input(&mut cmd, input.clone(), Duration::from_secs(10)).unwrap();
+        assert!(out.status.success());
+        let normalized: Vec<u8> = out.stdout.into_iter().filter(|b| *b != b'\r').collect();
+        assert_eq!(normalized, input);
     }
 
     #[test]

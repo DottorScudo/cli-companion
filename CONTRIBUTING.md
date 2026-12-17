@@ -18,9 +18,18 @@ Con `tauri dev` attivo, una modifica in `src-tauri/` ricompila e riavvia l'app.
 
 ## Comandi
 
-La CI (`.github/workflows/ci.yml`) esegue gli stessi controlli, nello stesso ordine, a ogni push su `main` e a
-ogni pull request, tranne la build del frontend e il cambio di versione: la build gira nella pipeline di release
-(`build-windows.yml`, dentro `tauri build`). Lanciali in locale prima di aprire la pull request.
+La CI (`.github/workflows/ci.yml`) esegue questi controlli, nello stesso ordine, a ogni push su `main` e a ogni
+pull request, tranne la build del frontend e il cambio di versione: la build gira nella pipeline di release
+(`build-windows.yml`, dentro `tauri build`). I job sono due e devono essere verdi entrambi:
+
+- **`checks`** (Windows, `windows-latest`): tutti i controlli della tabella, cioè bindings senza diff, lint,
+  formato del frontend, tipi, test del frontend, formato del Rust, clippy e test del Rust.
+- **`checks-linux`** (Linux, `ubuntu-24.04`): lint, tipi, test del frontend, clippy e test del Rust. Installa le
+  stesse dipendenze di sistema del job `build-linux` di `build-windows.yml`. Bindings, prettier e rustfmt non
+  dipendono dalla piattaforma e non si ripetono. Serve perché una parte del codice è sotto `#[cfg(windows)]`: un job
+  verde su Windows non dice se clippy e i test passano anche su Linux.
+
+Lanciali in locale prima di aprire la pull request.
 
 | Cosa | Comando | Note |
 |---|---|---|
@@ -161,17 +170,6 @@ La UI e i comandi Tauri sono generici e non si toccano; `cargo test conformance`
 registrata. L'integrazione compare agli utenti solo se la abilitano (Impostazioni → Generale → Integrazioni), e ogni
 funzione (preset, worker, modelli) solo se dichiara il contratto relativo. La procedura completa, la checklist e un esempio sviluppato (OpenCode) sono nella guida:
 [docs/wiki/integrare-un-coding-agent.md](docs/wiki/integrare-un-coding-agent.md).
-
-### Aggiungere un connettore
-
-Una cartella `src-tauri/src/connectors/<nome>/` con un descrittore `static` (campi, azioni, host e capacità verso
-l'HUB, `version`) e una struct che implementa `Connector` più `SourceConnector` (fonte) o `ContactConnector` (canale
-di contatto); il connettore traduce servizio ↔ DTO, non consegna nell'HUB e usa solo `ctx.http()` per la rete. Una
-riga in `CONNECTORS` di `connectors/registry.rs`, una in `KNOWN` di `connectors/architecture.rs` e una in
-`tests/architecture.test.mjs`; tolti gli `expect(dead_code)` che clippy segnala come non più soddisfatti. I comandi
-Tauri, il runtime e l'interfaccia sono generici e non si toccano; `cargo test conformance` verifica da solo ogni
-connettore registrato. Procedura, errori da usare e checklist: [docs/wiki/integrare-un-connettore.md](docs/wiki/integrare-un-connettore.md);
-progetto: [docs/CONNECTORS.MD](docs/CONNECTORS.MD).
 
 ### Aggiungere un preset
 

@@ -2,7 +2,6 @@
 //! modello, effort e skill. Solo i tipi persistiti in `bots.json` e scambiati
 //! con il frontend; validazione in `validate`, risoluzione in `resolve`.
 
-use super::BotImage;
 use crate::agents::{Effort, LaunchSkill, ModelTier};
 use crate::board::TaskKind;
 use serde::{Deserialize, Serialize};
@@ -70,7 +69,6 @@ pub struct AgentBot {
     /// `TaskKind::ALL`; vuoto = Bot solo interattivo (tab e avvii), mai per un task.
     pub kinds: Vec<TaskKind>,
     pub enabled: bool,
-    pub image: Option<BotImage>,
     /// Il Bot predefinito da cui nasce: permette di ripristinarlo.
     pub preset: Option<String>,
 }
@@ -95,8 +93,6 @@ pub struct AgentBotDraft {
     /// I tipi di task automatici ammessi (vedi `AgentBot::kinds`).
     pub kinds: Vec<TaskKind>,
     pub enabled: bool,
-    /// L'immagine voluta (`None` la toglie); il backend la convalida.
-    pub image: Option<BotImage>,
 }
 
 #[cfg(test)]

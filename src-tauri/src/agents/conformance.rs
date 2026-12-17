@@ -175,13 +175,26 @@ fn request<'a>(prompt: &'a str, model: Option<&'a str>, permissions_file: Option
     }
 }
 
-/// Modello accettato dalla forma generica, per le integrazioni senza catalogo.
+/// Modello accettato dalla forma generica, per le integrazioni senza catalogo
+/// (o senza consigliati: l'elenco lo legge l'agente).
 const SAFE_MODEL: &str = "model-1.0";
+/// Lo stesso con un provider, per gli agenti che vogliono `provider/modello`.
+const SAFE_PROVIDER_MODEL: &str = "provider/model-1.0";
 
 fn automation(i: &dyn AgentIntegration, automation: &dyn WorkerAutomation) -> Vec<String> {
     let mut v = Vec::new();
-    // Un modello valido per l'agente: il primo consigliato dal suo catalogo.
-    let valid_model = i.capabilities().models.and_then(|c| c.suggested().first().map(|m| m.id)).unwrap_or(SAFE_MODEL);
+    // Un modello valido per l'agente: il primo consigliato dal suo catalogo, o
+    // uno di forma sicura che la sua regola accetta.
+    let valid_model = i
+        .capabilities()
+        .models
+        .and_then(|c| {
+            c.suggested()
+                .first()
+                .map(|m| m.id)
+                .or_else(|| [SAFE_MODEL, SAFE_PROVIDER_MODEL].into_iter().find(|m| c.is_valid(m)))
+        })
+        .unwrap_or(SAFE_MODEL);
     let prompt = crate::automation::BOOTSTRAP_PROMPT;
     for kind in [TargetKind::Windows, TargetKind::Wsl] {
         for mode in PermissionMode::ALL {
@@ -500,8 +513,13 @@ fn exploration_delegation(delegation: &dyn ExplorationDelegation) -> Vec<String>
 /// Stdin che un hook non dovrebbe mai mandare: `hook_frame` li tollera.
 const MALFORMED_HOOK_STDIN: [&str; 3] = ["", "not json", "[1]"];
 
+/// Tab e riga di prova di un lancio mai preparato.
+const UNPREPARED_TAB: &str = "conformance-tab";
+const SAMPLE_LAUNCH_LINE: &str = "agent --flag \"a b\"";
+
 /// `features()` e' stabile; `hook_frame` tollera lo stdin malformato (nessun
-/// panico); la chat richiede `hook-events`, da cui il frontend riconosce
+/// panico); un tab mai preparato non cambia la riga di avvio e il suo rilascio
+/// e' innocuo; la chat richiede `hook-events`, da cui il frontend riconosce
 /// l'agente del tab.
 fn chat_bridge(i: &dyn AgentIntegration, bridge: &dyn ChatBridge) -> Vec<String> {
     let mut v = Vec::new();
@@ -512,6 +530,11 @@ fn chat_bridge(i: &dyn AgentIntegration, bridge: &dyn ChatBridge) -> Vec<String>
         // Un panico fa fallire la suite: l'esito (frame o `None`) e' libero.
         let _ = bridge.hook_frame(raw);
     }
+    // Un errore e' ammesso (il core lascia la riga com'e'); una riga diversa no.
+    if bridge.launch_command(UNPREPARED_TAB, SAMPLE_LAUNCH_LINE).is_ok_and(|line| line != SAMPLE_LAUNCH_LINE) {
+        v.push("chat-bridge: launch_command cambia la riga di un tab mai preparato".to_string());
+    }
+    bridge.release_launch(UNPREPARED_TAB);
     if i.capabilities().hook_events.is_none() {
         v.push(
             "chat-bridge: richiede hook-events (il frontend riconosce l'agente del tab dai suoi eventi)".to_string(),

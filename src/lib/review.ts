@@ -4,7 +4,7 @@
 
 import type { Proposal, ReviewVerdict, Task, TaskKind } from "./board.ts";
 
-export const REVIEW_LABEL = "Review";
+export const REVIEW_LABEL = "Revisione";
 export const REVIEW_OPTION_LABEL = "Task di revisione";
 export const REVIEW_OPTION_HELP =
   "Verifica i task da cui dipende e ne riporta l'esito (Verificato / Problemi trovati).";

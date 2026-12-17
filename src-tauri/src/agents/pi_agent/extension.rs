@@ -122,6 +122,66 @@ mod tests {
     }
 
     #[test]
+    fn the_chat_bridge_starts_once_only_in_the_interactive_tui_of_a_managed_terminal() {
+        let files = extension_files(EXE);
+        let index = file(&files, INDEX_FILE);
+        // Il ponte e' un figlio dello stesso exe, con l'id dell'agente, lanciato dal TUI e non dai run annidati.
+        assert!(index.contains(r#"[...NOTIFY_COMMAND.slice(1), "--chat-bridge", AGENT_ID]"#));
+        assert!(index.contains(r#"ctx?.mode !== "tui""#));
+        assert!(index.contains("if (child || stopped) return"), "avvio unico");
+        // Il ponte nasce dopo il controllo del terminale gestito: fuori da un tab l'estensione resta inerte.
+        let guard = index.find("if (!active()) return").expect("controllo del tab");
+        let mirror = index.find("const chat = chatMirror(pi)").expect("avvio della chat");
+        assert!(guard < mirror);
+        // Non deve tenere in vita Pi e si ferma con la sessione.
+        assert!(index.contains("proc.unref"));
+        assert!(index.contains(r#"pi.on("session_shutdown""#) && index.contains("proc?.kill()"));
+    }
+
+    #[test]
+    fn the_chat_mirror_listens_to_the_session_events_and_runs_the_chat_commands() {
+        let files = extension_files(EXE);
+        let index = file(&files, INDEX_FILE);
+        for event in [
+            "message_start",
+            "message_update",
+            "message_end",
+            "tool_execution_start",
+            "tool_execution_update",
+            "tool_execution_end",
+            "agent_settled",
+            "session_compact",
+            "session_compact_failed",
+        ] {
+            assert!(index.contains(&format!("pi.on(\"{event}\"")), "{event}");
+        }
+        for delta in ["text_delta", "thinking_delta"] {
+            assert!(index.contains(delta), "{delta}");
+        }
+        // Invio: in coda (`steer`) mentre Pi lavora; interruzione con `abort`.
+        assert!(index.contains("pi.sendUserMessage(body, options)"));
+        assert!(index.contains(r#"{ deliverAs: "steer", expandPromptTemplates: true }"#));
+        assert!(index.contains("session?.abort?.()"));
+        // Ogni frame ha un tetto in byte e si manda solo con l'app collegata.
+        assert!(index.contains("CHAT_FRAME_MAX") && index.contains("Buffer.byteLength(line"));
+        assert!(index.contains("if (!attached"));
+    }
+
+    #[test]
+    fn the_chat_channel_is_a_child_process_split_on_lf_only_and_never_a_socket() {
+        let files = extension_files(EXE);
+        let index = file(&files, INDEX_FILE);
+        // Nessun socket da Node: in WSL il loopback della distro non e' quello dell'app.
+        for forbidden in ["node:net", "node:http", "node:dgram", "127.0.0.1", "localhost", "WebSocket", "fetch("] {
+            assert!(!index.contains(forbidden), "{forbidden}");
+        }
+        // `readline` spezza anche su U+2028 e U+2029, che nel JSON stanno dentro le stringhe.
+        assert!(!index.contains("readline"));
+        assert!(index.contains(r#"buffer.indexOf("\n")"#));
+        assert!(index.contains(r#"stdio: ["pipe", "pipe", "ignore"]"#));
+    }
+
+    #[test]
     fn the_command_is_json_encoded_never_hand_quoted() {
         let files = extension_files(r#"C:\odd "name"\app.exe"#);
         let index = file(&files, INDEX_FILE);

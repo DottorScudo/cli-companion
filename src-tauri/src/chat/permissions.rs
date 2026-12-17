@@ -160,7 +160,7 @@ impl PermissionDesk {
     /// `false` = non c'e' piu' (gia' risposta, rilasciata o scaduta).
     pub fn answer(&self, tab_id: &str, id: &str, verdict: PermissionVerdict) -> bool {
         let mut desk = self.desk();
-        if !desk.waiting.get(id).is_some_and(|waiter| waiter.tab_id == tab_id) {
+        if desk.waiting.get(id).is_none_or(|waiter| waiter.tab_id != tab_id) {
             return false;
         }
         // Il canale ha un posto e riceve una sola risposta: l'invio non blocca.

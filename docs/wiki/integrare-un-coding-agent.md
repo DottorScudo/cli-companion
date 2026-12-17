@@ -5,7 +5,7 @@
 > implementato a far funzionare l'agente.**
 
 Questa guida spiega come aggiungere un agente (Claude Code è la prima integrazione
-di riferimento, OpenCode la seconda e Pi la terza, descritte in fondo con ciò che è stato provato).
+di riferimento, OpenCode la seconda, Pi la terza e Codex la quarta, descritte in fondo con ciò che è stato provato).
 Vale una regola sola:
 **il core non nomina mai un agente specifico**. Tutto ciò che è proprio di un
 agente (comandi, flag, formato degli hook, cartelle di configurazione, sintassi
@@ -16,7 +16,8 @@ riferimento a un agente.
 Indice: [Il modello](#il-modello) · [I contratti](#i-contratti) ·
 [Procedura](#procedura-passo-passo) · [Checklist](#checklist-finale) ·
 [Integrazione di riferimento n. 2: OpenCode](#integrazione-di-riferimento-n-2-opencode) ·
-[Integrazione di riferimento n. 3: Pi](#integrazione-di-riferimento-n-3-pi)
+[Integrazione di riferimento n. 3: Pi](#integrazione-di-riferimento-n-3-pi) ·
+[Integrazione di riferimento n. 4: Codex](#integrazione-di-riferimento-n-4-codex)
 
 ## Il modello
 
@@ -529,7 +530,17 @@ rischiose e bug difficili).
 fn suggested(&self) -> &'static [SuggestedModel];  // { id, label, tier }, in ordine di preferenza
 fn default_model(&self) -> Option<&'static str>;   // None = decide l'agente
 fn is_valid(&self, model: &str) -> bool;           // la regola dell'integrazione per un nome
+fn available(&self, target: &Target) -> Vec<ModelOption>; // i modelli che l'agente offre adesso (default: suggested)
 ```
+
+`available` è l'elenco che il composer della chat mostra: lo legge l'agente stesso (un suo
+comando, come `pi --list-models` o `opencode models`, o il suo file di cache o il suo server, come
+`models_cache.json` e `model/list` di Codex) nell'ambiente del tab, quindi senza nomi di versione nel codice.
+Il core (`agents/choices.rs`) lo tiene in memoria un'ora per agente e ambiente, scarta i nomi
+che `is_valid` rifiuta e, se l'elenco è vuoto, lascia il «predefinito dell'agente». Un
+`ModelOption` può avere i suoi livelli di ragionamento (`efforts`, con `default_effort`); se sono
+vuoti valgono quelli dell'agente. `suggested` resta per la scelta per fascia (worker, bot) e può
+essere vuoto.
 
 `is_valid` deve rifiutare tutto ciò che non è sicuro come singolo argomento di una
 riga di comando (spazi, `$`, virgolette, backtick, `;`, `|`, `&`, a capo, vuoto).
@@ -607,7 +618,13 @@ chiedono un `Effort`, mai un flag.
 ```rust
 fn levels(&self) -> &'static [Effort];                    // dal più basso, mai vuoto
 fn command_args(&self, effort: Effort) -> Option<String>; // argomenti da aggiungere alla riga di comando
+fn choices(&self, target: &Target) -> Vec<EffortOption>;  // i livelli che l'agente offre adesso (default: levels)
 ```
+
+`choices` è il vocabolario dell'agente mostrato nel composer, anche più ampio di `Effort`
+(`off`, `minimal`, `ultra`...): Pi li dichiara una volta nel suo modulo, Claude Code li legge da
+`claude --help`, Codex dai livelli di ogni modello nella sua cache. Il cambio a sessione aperta
+resta limitato all'enum `Effort`.
 
 - `command_args` è chiamato solo con un livello di `levels`. Il testo del livello viene da
   `Effort::as_str`, mai da una stringa libera: nella riga di comando non finiscono valori
@@ -801,6 +818,17 @@ il core lo normalizza, lo tiene per tab e lo inoltra al frontend. Nel pannello d
 **Firma** (`contracts/chat_bridge.rs`; i tipi di scambio sono in `chat/model.rs`).
 
 ```rust
+/// Il terminale che sta per aprirsi (`prepare_launch`): serve a un agente per avviargli un processo di supporto.
+pub struct LaunchContext {
+    pub tab_id: String,
+    pub target: Target,
+    /// Cartella di partenza del terminale, nel formato del target.
+    pub dir: String,
+    /// L'ambiente che avrà il terminale (identità e segreto della sessione, variabili chieste dall'integrazione): un
+    /// processo di supporto lo eredita. Contiene un segreto: mai nei log.
+    pub env: Vec<(String, String)>,
+}
+
 pub struct ChatContext {
     pub tab_id: String,
     pub target: Target,
@@ -829,6 +857,23 @@ pub trait ChatBridge: Sync {
     fn hook_frame(&self, raw: &str) -> Option<serde_json::Value>;
     /// Apre la sorgente di un tab; gli eventi vanno a `sink`. Puo' bloccare.
     fn open(&self, ctx: ChatContext, sink: ChatSink) -> Result<Box<dyn ChatSession>, String>;
+    /// Il terminale sta per aprirsi: l'agente puo' avviare un processo di supporto (senza attenderlo) e chiedere
+    /// variabili per la shell. Di base niente.
+    fn prepare_launch(&self, ctx: &LaunchContext) -> Result<Vec<(String, String)>, String>;
+    /// La riga di avvio che sta per essere scritta nella shell, riscritta per usare cio' che `prepare_launch` ha
+    /// avviato. Puo' attendere; di base la riga torna com'e'.
+    fn launch_command(&self, tab_id: &str, command: &str) -> Result<String, String>;
+    /// Il terminale e' finito (o l'app esce): ferma cio' che `prepare_launch` ha avviato. Idempotente.
+    fn release_launch(&self, tab_id: &str);
+    /// Corpo di `cli-companion --chat-bridge <agente>`, per gli agenti la cui sessione esce verso l'app da un
+    /// processo che resta vivo. Ritorna quando l'agente chiude lo stdin. Di base: errore (nessun ponte).
+    fn relay(&self, uplink: &dyn ChatUplink) -> Result<(), String>;
+}
+
+/// Il canale del processo ponte verso l'app: un frame alla chat del tab, con il segreto del tab, come `--notify chat`.
+pub trait ChatUplink {
+    /// Spedisce `frame` e aspetta che l'app l'abbia elaborato (o un timeout breve). `Err` = app non raggiungibile.
+    fn send(&self, frame: serde_json::Value) -> Result<(), String>;
 }
 
 pub trait ChatSession: Send + Sync {
@@ -890,7 +935,10 @@ frontend e all'automazione come `needs-input` (pallino arancio, "Serve a te"), p
 `IpcHandler::permission_request`, che chiama `ChatHub::ask_permission` dal thread della connessione.
 Se la chat del tab è aperta con lo stesso agente, dichiara `permission_reply` ed è in vista, l'hub
 pubblica una card `Permission` (id `permission:hook:<n>`, opzioni `Once`/`Reject`, mai `Always`) e
-aspetta il clic; altrimenti risponde subito senza decisione. L'attesa finisce senza decisione al
+aspetta il clic; altrimenti risponde subito senza decisione. La richiesta si trattiene solo se l'hook
+dell'agente sa ricevere la decisione (`HookEvents::permission_output` dà una riga): per un agente il cui hook
+non la riceve (OpenCode: il plugin ignora l'esito) la card viene dalla sorgente della chat, e una seconda card
+per la stessa richiesta confonderebbe. L'attesa finisce senza decisione al
 passaggio al terminale, alla chiusura della chat o del tab, alla fine della sorgente, dopo 280 s
 (`PERMISSION_WAIT`) o quando l'hook chiude la connessione; la card passa a `in-terminal` (l'agente
 mostra il suo dialogo) o `expired` (l'hook non aspetta più). `Nega` arriva all'agente con un
@@ -907,16 +955,44 @@ e si scarta (il cancello riapre la sua finestra di 60 s al rilascio).
 l'ultimo `transcript_path` visto in un qualunque hook ammesso del tab e lo passa in
 `ChatContext.transcript_path` all'apertura (lo dimentica con il terminale).
 
+**Lancio con un processo di supporto** (`chat/launch.rs`, `chat/launch_book.rs`). Un agente che legge la sessione
+da un processo a parte (il server locale di OpenCode, a cui si collega anche il suo TUI) deve averlo prima del
+terminale e riscrivere la riga di avvio con il suo indirizzo. Quattro passi, tutti neutri per il core:
+
+1. il frontend annuncia il lancio (`chat_stage_launch(agent_id, tab_id)`) prima di aprire il terminale di un avvio
+   integrato o ripristinato; i Bot lo annunciano dal backend (`bot_interactive_launch`, `bot_restore_env`). Un
+   agente senza chat non ha nulla da preparare e l'annuncio non fa nulla;
+2. `pty_spawn` (`pty/mod.rs`) chiede all'agente di prepararsi (`prepare_launch`) con l'ambiente che avrà la shell
+   (segreto di sessione compreso: il processo di supporto vede ciò che vede l'agente); le variabili che l'agente
+   restituisce vanno nell'ambiente della shell, validate come quelle di `staged_env`. Un errore non ferma il
+   terminale: parte senza chat e `open` riporta il motivo;
+3. prima di scrivere la riga nella shell, `TerminalView` la passa a `chat_launch_command(tab_id, command)`
+   (`ChatBridge::launch_command`): la riga salvata nella sessione per il ripristino resta quella originale, perché
+   l'indirizzo cambia a ogni avvio. Se l'agente non risponde o fallisce, si scrive la riga originale;
+4. alla fine del flusso della shell (`close_tab`) o all'uscita dell'app, `release_launch` ferma il processo.
+
+`LaunchBook` ricorda quali tab hanno annunciato un lancio e quale agente li ha preparati, per chiamare l'agente giusto
+nei passi 3 e 4. Un tab senza annuncio (shell, avvio personalizzato, worker) non cambia.
+
+**Processo ponte** (`cli-companion --chat-bridge <agente>`, `ipc::run_chat_relay`). Per un agente che ha già un suo
+codice dentro il terminale (un'estensione) e vuole dire alla chat cosa succede in continuo, senza che quel codice
+apra socket verso l'app (in WSL il loopback della distro non è quello dell'app). L'estensione lancia il ponte come
+figlio con stdin e stdout in pipe; il ponte è un exe dell'host dell'app (in WSL lo avvia l'interop, come
+`--notify`) e manda i suoi frame con il `ChatUplink` che il core gli dà (`ChatBridge::relay`). Fuori da un
+terminale di cli-companion (niente tab valido o segreto) esce subito con 0. Il core non sa cosa passa: i frame
+arrivano alla `ChatSession::on_frame` della chat aperta, che li valida.
+
 **Scrivere nel terminale.** L'adattatore pulisce il testo con `pty::keys::sanitize` (niente ESC né caratteri
 di controllo), lo incolla con `pty::keys::paste` (bracketed paste: il primo carattere non è mai una
 scorciatoia) e dà l'Invio con `write_after(SUBMIT_DELAY, ..)`, perché un TUI può leggere un `
 ` arrivato con
 il testo come parte dell'incolla.
 
-**Stato attuale.** Claude Code dichiara il contratto (`agents/claude_code/chat/`); gli altri no
-(`chat_bridge: None`) e il selettore non compare per loro. Dal capitolo 4.1 di
-`docs/analisi/chat-unificata.md` manca di proposito `prepare_launch` (come lanciare l'agente perché esponga
-la sorgente, es. un server locale): lo aggiunge il task che lo usa (l'avvio di OpenCode).
+**Stato attuale.** Claude Code dichiara il contratto (`agents/claude_code/chat/`, sorgente: hook e transcript);
+OpenCode pure (`agents/opencode/chat/`, sorgente: il server privato del tab, vedi la sua sezione); Pi pure
+(`agents/pi_agent/chat/`, sorgente: l'estensione e un processo ponte, vedi la sua sezione 15); gli altri no
+(`chat_bridge: None`) e il selettore non compare per loro. Le note che seguono, fino alla procedura, descrivono
+Claude Code; OpenCode e Pi hanno la loro sezione più avanti (sorgente diversa dagli hook).
 
 - *Come.* Il plugin aggiunge hook `--notify chat claude-code` (stessa forma exec e `timeout: 10`, senza
   matcher) su `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop` (secondo hook nel
@@ -1138,7 +1214,9 @@ terminale: lo vedono il plugin, i figli MCP e la sostituzione `{env:NOME}`.
 
 Conseguenze:
 
-- Ogni comando generato (interattivo, worker, preset, ripresa) usa `--standalone`.
+- Ogni comando generato (interattivo, worker, preset, ripresa) usa `--standalone`. Con la chat (sezione 16) la
+  riga di un tab interattivo diventa `--server <url> --session <id>` solo all'ultimo momento: nei comandi salvati
+  resta `--standalone`.
 - Il plugin è **inerte** a meno che `CLI_COMPANION_SESSION` sia impostata e `argv`
   non contenga `--service`: nello stesso servizio condiviso non fa nulla, e fuori da
   un tab di cli-companion nemmeno.
@@ -1328,6 +1406,69 @@ riusa le parti già provate: il modello va in `OPENCODE_CONFIG_CONTENT` con il s
 (`plugin_skills::skill_command`, condiviso) e il ripristino è `opencode --standalone`. Il file di
 istruzioni di sistema è la chiave `instructions` dello stesso JSON (`mode_rules::interactive_content`).
 
+### 16. Chat: `ChatBridge`
+
+La chat di OpenCode usa l'architettura del **server condiviso** (analisi: `docs/analisi/chat-unificata.md`, sezioni 2
+e 4.3): l'app avvia per ogni tab un `opencode serve` privato e il TUI nel terminale e la chat sono **due client dello
+stesso server**, quindi della stessa sessione. Un messaggio scritto da una parte compare nell'altra e un permesso si
+risponde da entrambe. Codice: `agents/opencode/chat/`.
+
+**Ciclo di vita** (i passi 1-4 del lancio con un processo di supporto, contratto 16 sopra):
+
+1. *Apertura del terminale* (`prepare_launch`, `launch.rs`/`server.rs`). Si sceglie una porta libera su `127.0.0.1`, si
+   genera una password casuale (256 bit) e si avvia `opencode serve --hostname 127.0.0.1 --port <porta>` come figlio
+   dell'app, nella cartella del workspace e con l'**ambiente del terminale** (`CLI_COMPANION_SESSION`, `_TOKEN`, `_PORT`
+   e `OPENCODE_CONFIG_CONTENT` di un Bot comprese): il plugin e le notifiche funzionano come con `--standalone`. La
+   password va **solo** nell'ambiente del processo e in `OPENCODE_SERVER_PASSWORD` della shell del tab: mai su `argv`,
+   nei log o al frontend (il frontend usa comandi Tauri, non parla HTTP col server). Non si attende che sia pronto.
+   Solo Windows e Linux nativi: in WSL non si avvia nulla, il terminale parte con `--standalone` e la chat riporta
+   «non ancora disponibile in WSL» (task a parte).
+2. *Riga di avvio* (`launch_command`, `command.rs`). Si controlla la versione (solo la 2.x, `version.rs`, esito in
+   memoria per un minuto), si attende il server (`GET /api/info`, fino a 25 s), si sceglie la sessione (quella di
+   `--session <id>` se è una ripresa, altrimenti una nuova con `POST /api/session`) e `opencode --standalone [...]`
+   diventa `opencode --server http://127.0.0.1:<porta> --session <id> [...]`. Si tolgono `--standalone`, `--continue` e
+   `--fork`; il resto (es. `--prompt "..."` di un Bot con skill) resta com'è. Una riga che già indica `--server` o che
+   non lancia `opencode` non si tocca. Se qualcosa fallisce la riga resta quella originale: il tab si apre senza chat.
+3. *Chat* (`open`, `session.rs`). Un thread si abbona a `GET /api/event` (SSE), poi legge la storia da
+   `GET /api/session/<id>/message`: ciò che arriva nel mezzo resta nel flusso e si applica dopo. Se il flusso cade
+   si riconnette (0,5 s, raddoppiando fino a 5 s), rilegge la storia e manda uno `Snapshot`; se il processo del server è
+   finito manda `Closed` con il motivo. Chiudere la chat ferma il thread ma **non** il server: è del terminale.
+4. *Fine del terminale* (`release_launch`). Il server si ferma con tutto il suo albero (`taskkill /T /F` su Windows, il
+   gruppo di processi su Linux); all'uscita dell'app si fermano tutti.
+
+**Comandi.** Messaggio: `POST /api/session/<id>/prompt` (compare subito nella chat con un id provvisorio, che
+l'evento del server sostituisce; se il server rifiuta, sparisce). Interrompi: `POST .../interrupt`. Permesso:
+`POST .../permission/<richiesta>/reply` con `{"decision":"once|always|reject"}` [provato]: la card ha le tre
+risposte, si chiude su `permission.replied` anche se la risposta è partita dal TUI. `features()` dice `permission_reply`
+e `interrupt`. Gli allegati arrivano come percorsi nel testo (il comportamento di base di `send_message`).
+
+**Mappatura** (`mapping.rs`, eventi in diretta; `history.rs`, storia). `session.text.*` e `session.reasoning.*` →
+`Assistant`/`Reasoning` in streaming (`AppendText`, chiusi da `.ended` o dall'inizio di uno strumento);
+`session.tool.called/progress/success/failed` → `Tool` con input, output e diff (se il server non manda un diff,
+per `write` e `edit` lo calcola l'adattatore dagli argomenti, `diff.rs`); `permission.asked/replied` → `Permission`
+(id `permission:<id del server>`, mai `permission:hook:`); `session.usage.updated` → consumi del `TurnEnd`;
+`session.execution.started/succeeded/failed/interrupted` → fine turno (chiude testo in streaming, strumenti in corso,
+permessi e domande aperte); `session.retry.scheduled`, `session.compaction.started` → `Notice`; `form.created` →
+`Question` (si risponde nel terminale); `session.inbox.enqueued` → `User` (`Chat` se corrisponde a un messaggio
+scritto dalla chat, altrimenti `Terminal`). **Gli eventi che non si conoscono si ignorano**, come i campi: tutta la
+conoscenza dei nomi sta in `wire.rs` (più nomi per campo, mai un errore).
+
+**Perdite e limiti.**
+
+- L'API è «Experimental» (v0.0.1) e i **nomi dei campi di eventi e risposte sono dedotti** dall'esperimento 7.1 e dal
+  plugin, non registrati: le fixture dei test (`chat/tests/fixtures/*.sse`) sono scritte a mano su quegli eventi. Per
+  sostituirle con flussi veri, avviare l'app con `CLI_COMPANION_OPENCODE_SSE_LOG=<file>` e usare la chat: ogni evento
+  del server si accoda al file (una riga JSON; contiene il contenuto della conversazione, solo per prove locali, e solo nelle build di sviluppo).
+- Il corpo di `prompt` ha tre forme provate in ordine (`{"text"}`, `{"prompt":{"text"}}`, `{"parts":[...]}`): si passa
+  alla successiva solo se il server risponde 400/422, e quella che funziona si ricorda (`api.rs`).
+- Una sessione chiesta con `--session` non si verifica: se il server non la conosce la crea il TUI, come sempre, e la
+  chat resta sulla vecchia.
+- Un `opencode` digitato a mano nel terminale, un avvio personalizzato e i worker (task T5) restano senza chat.
+- Restano fuori le funzioni sperimentali del server (voce, artifacts) e le domande (`form`): si rispondono nel terminale.
+- Un'app uscita male (crash) lascia in vita i server dei suoi tab: ascoltano solo su `127.0.0.1` e con la loro password.
+- Il plugin manda comunque `permission-request` all'app; il core non lo trattiene come card (l'hook di OpenCode non
+  sa ricevere una decisione, vedi il contratto 16), quindi in vista Chat c'è una sola card, quella del server.
+
 ### Riepilogo: cosa dichiara OpenCode
 
 | Contratto | Esito | Perché |
@@ -1345,6 +1486,7 @@ istruzioni di sistema è la chiave `instructions` dello stesso JSON (`mode_rules
 | `models` | Sì | `provider/modello`, regola propria dentro la forma generica |
 | `effort` | No | nessun flag di effort nel TUI né nell'avvio (solo `run --model provider/modello#variante`, non verificato in `OPENCODE_CONFIG_CONTENT`) |
 | `interactive_launch` | Sì | modello in `OPENCODE_CONFIG_CONTENT` (il TUI non ha `--model`), skill dal primo prompt, effort ignorato (non dichiarato) |
+| `chat_bridge` | Sì | server privato per tab (`opencode serve`) con TUI `--server` e chat come client alla pari; solo Windows e Linux nativi |
 
 Cosa vede l'utente: abilitata da Impostazioni → Generale → Integrazioni e con il
 pacchetto installato (**Installa**) per una 2.x rilevata, una scheda “OpenCode”, l'avvio
@@ -1375,7 +1517,13 @@ accanto all'app installata: stessa cartella dati). Checklist manuale rimasta:
 - [ ] un Bot con una skill del plugin (con OpenCode come agente fissato e come agente del workspace);
 - [ ] un worker completo fino a `complete_task`, con modello e regole del workspace;
 - [ ] ripresa del tab dopo il riavvio dell'app;
-- [ ] WSL con un OpenCode nativo nella distro.
+- [ ] WSL con un OpenCode nativo nella distro;
+- [ ] chat (sezione 16), con un modello gratuito `opencode/*`: il selettore Terminale | Chat compare; un tab nuovo e uno
+      ripreso dopo il riavvio mostrano la stessa sessione nel TUI e nella chat; un messaggio scritto da una parte compare
+      nell'altra; testo e ragionamento arrivano in streaming; uno strumento mostra input, output e diff; una card di
+      permesso (Consenti una volta / sempre / Nega) sblocca l'agente e si chiude anche se si risponde dal TUI; Interrompi
+      ferma il turno; chiudendo il tab il processo `opencode serve` sparisce (Gestione attività); con
+      `CLI_COMPANION_OPENCODE_SSE_LOG` si registrano gli eventi veri per sostituire le fixture.
 
 ### Fonti
 
@@ -1560,6 +1708,64 @@ Ogni errore è ignorato: la sessione non si rompe mai per il proxy. Verificato c
 `models.json`: `POST /v1/chat/completions` in entrata sul proxy, inoltrata a
 `https://api.deepseek.com/v1/chat/completions`.
 
+### 15. Chat: `ChatBridge`
+
+La chat di Pi è lo **specchio dall'estensione** (analisi: `docs/analisi/chat-unificata.md`, sezioni 2 e 4.3):
+l'estensione gira dentro il processo del TUI, riceve gli stessi eventi del modo RPC e li manda alla chat; Pi non
+permette a un secondo client di collegarsi a un TUI già avviato, e il modo RPC è un processo senza TUI. Il lancio
+non cambia e le notifiche (sezione 2) restano quelle di prima. Codice: `agents/pi_agent/chat/`; estensione:
+`extension.ts` (`chatMirror`).
+
+```text
+estensione (nel TUI) --stdin/stdout JSONL--> cli-companion --chat-bridge pi-agent
+ponte --frame `hello` {porta, chiave} via IPC (come --notify chat, col segreto del tab, ogni secondo se nessuno è collegato)--> app
+app (PiChat) --TCP 127.0.0.1:<porta del ponte>, prima riga {"key":..}--> ponte
+```
+
+1. **Estensione.** `chatMirror` parte a `session_start` solo se `ctx.mode === "tui"` (e solo con
+   `CLI_COMPANION_SESSION`, come tutto il resto: fuori da un tab è inerte). Lancia **una volta** il figlio
+   `<exe> --chat-bridge pi-agent` con stdin/stdout in pipe (`stdio: ["pipe","pipe","ignore"]`; nessun socket da
+   Node) e lo ferma a `session_shutdown`. Il figlio non tiene in vita Pi; se esce da solo si rilancia al più 3
+   volte (dopo 1, 5 e 30 s). Pi ricarica l'estensione a ogni sostituzione di sessione (`/new`, `/resume`, `/fork`,
+   `/reload`): il vecchio ponte muore con `session_shutdown`, il nuovo si annuncia e la chat si ricollega.
+2. **Ponte** (`relay.rs`, `protocol.rs`). Apre una porta effimera su `127.0.0.1` con una chiave casuale di 256
+   bit e la annuncia all'app (`hello`) finché nessuno è collegato; accetta una connessione alla volta (la nuova
+   sostituisce la vecchia, al più 4 insieme) e solo da chi presenta la chiave, che viaggia soltanto sul canale
+   autenticato col segreto del tab. Collegata l'app dice all'estensione `attach` (manda la storia e poi gli
+   eventi); alla chiusura dice `detach` e riprende gli annunci. Gli eventi passano **così come sono** sul socket
+   (l'IPC è per frame piccoli); i comandi dell'app (`send`, `abort`) il ponte li ricostruisce da capo prima di
+   scriverli sullo stdout: all'estensione arriva solo ciò che il ponte ha costruito. Esce quando lo stdin si chiude.
+   Limiti: 1 MiB per un evento, 64 KiB per un comando, 32 KiB per un messaggio; una riga troppo lunga si scarta.
+   Le righe si separano **solo su LF** (U+2028 e U+2029 stanno dentro le stringhe JSON): niente `readline`.
+3. **Frame** (estensione → app, `t`): `hist_begin`/`hist`/`hist_end` (la storia da `sessionManager.getBranch()`,
+   ultime 400 voci, a ogni `attach`, con `busy`), `msg_start`/`msg_end` (messaggi ridotti per ruolo: `user`,
+   `assistant` con blocchi `text`/`thinking`/`tool`, `toolResult`, `bashExecution`, `custom`, `summary`), `delta`
+   (testo o ragionamento, raggruppati per 40 ms), `tool_start`/`tool_update`/`tool_end` (risultati parziali al più
+   ogni 250 ms; le chiamate fatte da un altro strumento, con `parentToolCallId`, si ignorano), `settled` (da
+   `agent_settled`), `compaction` (da `session_compact` e `session_compact_failed`), `prompt`/`prompt_end` (da
+   `ui_prompt_*`) ed `error`. Ogni testo ha un tetto (32 KiB, output 32 KiB, argomenti 64 KiB, diff 96 KiB) e una
+   riga oltre 1 MB (in byte) non si manda.
+4. **Mappatura** (`mapping.rs`, pura). Gli id vengono da Pi, così storia e dal vivo parlano degli stessi elementi:
+   `user:<ts>`, `text:<ts>:<indice>`, `think:<ts>:<indice>`, `tool:<id chiamata>`, `bash:<ts>` (il comando `!`
+   dell'utente); avvisi, domande e fine turno hanno un contatore. Il diff viene dagli argomenti di `edit`
+   (`oldText`/`newText`) e `write` (`content`), poi, a strumento finito, dal diff unificato che `edit` mette in
+   `details.patch`. `agent_settled` chiude gli strumenti rimasti aperti (`Interrotto` / `Non eseguito`) e produce il
+   `TurnEnd` (Interrotto se `aborted`, Fallito se l'ultima risposta era un errore); l'`usage` dei messaggi del turno
+   si somma lì. L'origine di un messaggio utente è `chat` o `automation` se l'ha inviato l'estensione (ne ricorda
+   gli ultimi 16), altrimenti `terminal`.
+5. **Comandi.** Invio: `pi.sendUserMessage(testo, { expandPromptTemplates: true })`, con `deliverAs: "steer"` se Pi
+   sta lavorando (`ctx.isIdle()` falso). Interruzione: `ctx.abort()`. Gli allegati arrivano come percorsi in fondo
+   al testo (comportamento di base del contratto: Pi legge i file e le immagini con `read`).
+6. **Sessione** (`session.rs`). Aspetta l'`hello` (da `on_frame`), si collega fuori dal thread dell'hub e traduce
+   gli eventi; la storia rimandata sostituisce la lista (`Snapshot`). Se il ponte sparisce la chat lo dice e si
+   ricollega al prossimo `hello`; se dopo 5 s non si è mai collegato avvisa che serve l'estensione attiva (Pi già
+   aperto prima dell'aggiornamento dell'app: va riavviato).
+7. **Cosa si perde.** I dialoghi delle estensioni (`ctx.ui.*`) restano nel terminale (la chat mostra una domanda
+   "rispondi nel terminale"); i nuovi tentativi automatici del modello (`auto_retry_*`) non sono eventi delle
+   estensioni, quindi si vede l'errore del modello come avviso e poi la risposta; niente permessi (Pi non li ha) né
+   todo; modello, ragionamento e modalità non si cambiano dalla chat (`live_controls` di base). La sessione di un
+   `pi` lanciato a mano fuori da un tab, o in modo RPC/JSON/print, non ha chat.
+
 ### Riepilogo: cosa dichiara Pi
 
 | Contratto | Pi |
@@ -1578,6 +1784,7 @@ Ogni errore è ignorato: la sessione non si rompe mai per il proxy. Verificato c
 | Effort | `--thinking` |
 | Avvio interattivo | sì, con `--append-system-prompt` |
 | Proxy Headroom | sì, tramite l'estensione (`COMPANION_PROXY_URL`, `COMPANION_PROXY_OPENAI_UPSTREAM`) |
+| Chat | sì, specchio dall'estensione tramite il processo ponte `--chat-bridge` |
 
 ### Cosa è stato verificato e cosa no
 
@@ -1588,3 +1795,170 @@ delle sessioni.
 
 Da verificare: il pacchetto installato dall'app, da capo a fondo (installazione,
 notifiche, worker, consumi) e l'ambiente WSL.
+
+La chat (sezione 15) è scritta sulla documentazione di Pi 1.6 (`docs/extensions.md`, `docs/json.md`,
+`docs/session-format.md`): le fixture dei test di mappatura sono costruite a mano su quei formati e nessun modello
+è stato chiamato. Da provare nell'app, con un modello a basso costo: streaming di testo e ragionamento, uno
+strumento `edit` e uno `write` (diff), invio dalla chat mentre Pi lavora (steer), interruzione, `/new` e `/resume`
+con la chat aperta, Pi in WSL.
+
+## Integrazione di riferimento n. 4: Codex
+
+Codex CLI ha il suo pacchetto (profilo `cli-companion` con MCP e hook, skill), il suo avvio per i worker
+(`codex --no-daemon --profile cli-companion ...`), i limiti dell'account (`app-server --stdio`) e i modelli (cache
+di Codex, o `model/list` del server di un tab). Questa sezione descrive il contratto che li usa tutti insieme nel
+modo più ricco: la **chat** (task T-Codex, analisi: `docs/analisi/codex-chat.md`). Codice: `agents/codex/chat/`.
+
+### Versioni: dalla 0.178 in poi
+
+`codex app-server` si dichiara `[experimental]` e il suo protocollo può cambiare fra una versione e l'altra. La chat
+si apre con ogni `0.x` da `0.178` in poi (`version.rs`: `MAJOR` e `MIN_MINOR`); con una versione precedente, un'altra
+major o una versione illeggibile il tab funziona come sempre, solo con il terminale, e `open` riporta «La chat richiede
+Codex 0.178 o successivo (versione trovata: ...)». Il formato dei messaggi si legge con tolleranza: se una versione più
+nuova cambia il protocollo davvero, a decidere sono `initialize` e l'apertura/ripresa del thread, che se falliscono
+lasciano il tab con il solo terminale e il motivo. Provare una nuova minor = registrare i flussi (vedi sotto),
+rigenerare gli schemi (`codex app-server generate-json-schema --out <cartella>`), aggiornare le fixture; se il
+protocollo si rompe, si adatta l'adattatore (`wire`, `items`, `mapping`).
+
+### 16. Chat: `ChatBridge`
+
+Architettura del **server condiviso**, come OpenCode: l'app avvia per ogni tab un `codex app-server` privato, il TUI nel
+terminale (`codex --remote ws://127.0.0.1:<porta>`) e la chat sono **due client dello stesso server**, quindi della
+stessa sessione. Un messaggio scritto da una parte compare nell'altra, un permesso si risponde da entrambe,
+l'interruzione dalla chat ferma il turno nel TUI.
+
+**Ciclo di vita.**
+
+1. *Apertura del terminale* (`prepare_launch`, `launch.rs`/`server.rs`). Porta libera su `127.0.0.1` e token casuale
+   (256 bit). Il processo parte **in un thread a parte** (la sonda degli hook costa un secondo la prima volta e
+   `prepare_launch` non può aspettare): `codex app-server --listen ws://127.0.0.1:<porta> --ws-auth capability-token
+   --ws-token-sha256 <digest> -c ...`, nella cartella del workspace e con l'ambiente del terminale
+   (`CLI_COMPANION_SESSION`, `_TOKEN`, `_PORT`). Il token resta **nella memoria dell'app** e nella variabile
+   `CLI_COMPANION_CODEX_REMOTE_TOKEN` della shell del tab: sulla riga di comando del server c'è solo il **digest
+   SHA-256** (`--ws-token-sha256`, provato), da cui il token non si ricava; nessun file del token su disco. In WSL non si
+   avvia nulla: il terminale parte con `--no-daemon` e la chat riporta «non ancora disponibile in WSL».
+2. *Riga di avvio* (`launch_command`, `command.rs`). Si attende il server (`GET /readyz`, fino a 40 s) e
+   `codex --no-daemon --profile cli-companion [--model ...] [-c ...] ["prompt"]` diventa `codex --remote
+   ws://127.0.0.1:<porta> --remote-auth-token-env <VAR> --profile cli-companion [...]`. Una **ripresa** (`... resume
+   <id>`) tiene `--profile` davanti e mette le opzioni del server **dopo l'id** (`codex resume <id> --remote ...`, la
+   forma provata). Una riga che già indica `--remote` o che non lancia `codex` non si tocca; se qualcosa fallisce la
+   riga resta quella originale e il tab si apre senza chat.
+3. *Chat* (`open`, `session.rs`). Un thread si collega al server (`rpc.rs`, `ws.rs`), poi cerca la conversazione (vedi
+   sotto) e vi si sottoscrive. Se la connessione cade si riconnette (0,5 s, raddoppiando fino a 5 s), rilegge la storia e
+   rimanda uno `Snapshot`; se il processo del server è finito manda `Closed` con il motivo. Chiudere la chat non ferma il
+   server: è del terminale.
+4. *Fine del terminale* (`release_launch`). Il server si ferma con il suo albero (`taskkill /T /F`; il gruppo di
+   processi su Linux); all'uscita dell'app si fermano tutti.
+
+**Il profilo non arriva al server: `-c` e il trust degli hook.** `app-server` non accetta `--profile`, e il TUI in
+modalità `--remote` non porta al server né il server MCP né gli hook del profilo (provato). Gli si danno con `-c`
+(`overrides.rs`), identici a quelli del profilo (un test li confronta con `package::profile`): `mcp_servers.cli-companion`
+e un `hooks.<Evento>` per `SessionStart`, `Stop`, `PermissionRequest`, `SessionEnd`. Gli hook dati con `-c` restano
+`untrusted` e non partono: servono `hooks.state` con l'impronta (`currentHash`) che solo Codex calcola. Una **sonda**
+(`trust.rs`: `codex app-server --stdio` con gli stessi hook, `hooks/list`) la legge; l'impronta dipende solo dal
+contenuto dell'hook, non dall'origine (provato: uguale a quella dello stesso hook nel `config.toml`), quindi la sonda si
+fa una volta per percorso dell'app e versione di Codex e si ricorda. Su Windows Codex si lancia da `cmd /c` (gli shim
+npm): ogni valore `-c` usa stringhe letterali TOML e contiene almeno uno spazio (così Rust lo mette sempre fra
+virgolette), e il percorso dell'app non può avere i caratteri che `cmd` interpreta (`exe_is_safe`; altrimenti il server
+non parte e il tab resta senza chat). `-c` è «Deprecated» nell'help: è il rischio dichiarato, mitigato dal ripiego al
+solo terminale.
+
+**Client WebSocket scritto a mano** (`ws.rs`, `sha1.rs`). Nel grafo delle dipendenze non c'è nessun client WebSocket;
+`tungstenite` avrebbe portato `sha1`, `rand`, `bytes` e altro in `Cargo.lock` senza poterlo verificare, per usare poche
+funzioni: handshake con `Authorization: Bearer` e verifica di `Sec-WebSocket-Accept` (SHA-1 scritto a mano, con i
+vettori di prova), frame di testo, ping/pong, chiusura, frammenti, lunghezze a 64 bit, limite di dimensione (32 MiB), nessuna
+estensione. Il token non compare mai in `Debug`, nei log o negli errori.
+
+**Sessione** (`session.rs`, `history.rs`). Il thread lo crea il TUI. La chat lo scopre da `thread/started` (arriva
+anche alle connessioni non sottoscritte) o, se si apre dopo il TUI, da `thread/loaded/list` + `thread/read` (si sceglie
+quello della ripresa, altrimenti il più recente; i sotto-agenti e i thread effimeri si escludono), poi si sottoscrive con
+`thread/resume`. Finché nessun messaggio è stato scritto il server non ha un rollout e risponde `no rollout found`:
+si riprova ogni secondo. La storia viene da `thread/turns/list` (gli ultimi 50 turni, in ordine inverso; ripiego su
+`thread/read` con i turni, che il server dichiara deprecato) e dà uno `Snapshot`; le richieste di approvazione in
+attesa vengono ricapitolate dal server dopo il resume. `/new`, `/fork` e `/resume` nel TUI aprono un altro thread: la
+chat riparte da uno `Snapshot` vuoto e lo segue. `initialize` chiede `experimentalApi` (serve a
+`thread/settings/update`) e disattiva le notifiche che la chat non usa.
+
+**Comandi.** Messaggio: `turn/start` con `clientUserMessageId` (`cli-companion:...`: il server lo restituisce in
+`userMessage.clientId`, [provato], così si distingue `Chat` da `Terminal`); con un turno in corso `turn/steer`, e se il
+turno è finito nel frattempo `turn/start`. Compare subito con un id provvisorio che l'elemento del server sostituisce.
+Interrompi: `turn/interrupt` (nessun turno = niente da fare). Permesso: la risposta alla richiesta del server con lo
+stesso `id` (`accept` / `acceptForSession` / `decline`); le opzioni della card vengono da `availableDecisions` (le regole
+persistenti, `acceptWithExecpolicyAmendment` e `applyNetworkPolicyAmendment`, **non** si mostrano) e la card si chiude su
+`serverRequest/resolved` anche se la risposta è partita dal TUI. Permessi aggiuntivi, domande all'utente
+(`requestUserInput`, elicitation) e le richieste legacy sono `Question`: si rispondono nel terminale.
+
+**Controlli a sessione aperta** (`live_controls`: modello, ragionamento e modalità sono tutti live).
+`thread/settings/update` applica la scelta subito al thread, quindi anche al prossimo messaggio scritto nel TUI; la
+scelta si ricorda anche per i `turn/start` della chat e, se il thread non c'è ancora, si applica quando compare.
+Modalità: `Plan` = read-only + `never`, `Default` = read-only + `on-request`, `AcceptEdits` = workspace-write +
+`on-request` (su Windows solo se `windowsSandbox/readiness` è `ready`, altrimenti errore con il motivo), `Bypass` solo
+all'avvio. L'elenco dei modelli viene da `model/list` di un server di tab pronto (`catalog.rs`, con `models_cache.json`
+come ripiego), con i livelli di ragionamento di ciascuno; il core valida il nome e i livelli (`Effort` conosce `low`...
+`max`: `ultra` e `persistent` non si scelgono dalla chat).
+
+**Allegati.** Le immagini vanno come `localImage` (Codex le legge dal disco e le passa al modello come `input_image`)
+se il modello le accetta (`inputModalities`, letto da `model/list`); gli altri file restano percorsi nel testo
+(`compose`). Un messaggio con la sola immagine compare come «[immagine]».
+
+**Mappatura** (`items.rs`, `mapping.rs`). Gli elementi hanno id `user:`, `text:`, `reasoning:`, `tool:` + `item.id`;
+`turn:<id>` per il fine turno, `permission:<id richiesta>`, `question:<id richiesta>`, `todo:<id turno>`. Gli
+strumenti hanno i nomi che il frontend riconosce per categoria: `exec_command` (titolo = il comando letto dalle azioni di
+Codex, input = la riga vera con la shell), `apply_patch` (diff veri: per un file nuovo o tolto il server manda il
+contenuto intero, per uno modificato i blocchi `@@` senza intestazione; l'adattatore li porta a diff unificati con
+percorsi relativi alla cartella di lavoro), `mcp__<server>__<tool>`, `web_search`, `view_image`, `subagent`.
+`agentMessage` e `reasoning` nascono al primo delta (un messaggio o ragionamento senza testo non compare) e si
+chiudono da `item/completed`; le parti del riassunto si separano con una riga vuota. `turn/plan/updated` → `Todo`.
+`thread/tokenUsage/updated` → consumi del `TurnEnd`: la crescita del totale del thread nel turno. Gli errori con
+`willRetry` sono un solo avviso per turno che si aggiorna; l'errore finale è una `Notice` e il turno `Failed`. Un avviso
+identico non si ripete. **Le notifiche e i campi che non si conoscono si ignorano**; i nomi stanno in `wire.rs`,
+`items.rs` e `mapping.rs`.
+
+**Perdite e limiti.**
+
+- Il testo grezzo del ragionamento si mostra solo se il modello non manda un riassunto; le durate, i token in cache e le
+  classificazioni dei comandi si perdono; le immagini generate e le ricerche web hanno solo titolo e stato.
+- La coda dei messaggi (`thread/queue/*`), il piano (`collaborationMode`) e i sotto-agenti non sono gestiti.
+- In WSL la chat non c'è (porta non provata); i worker Codex restano senza chat (task a parte).
+- Un `codex` digitato a mano nel terminale e un avvio personalizzato restano senza chat.
+- «Consenti per la sessione» ha nel frontend l'etichetta «Consenti sempre»: per Codex vale solo per la sessione.
+- Un'app uscita male (crash) lascia in vita i server dei suoi tab: ascoltano solo su `127.0.0.1` e con il loro token.
+- Con i dati di un account vero il server può mandare cose che qui non sono state viste (`apply_patch` di un modello
+  vero, output in streaming di un comando lungo, ragionamento grezzo, `requestUserInput`).
+
+**Fixture.** `agents/codex/chat/tests/fixtures/*.jsonl` sono flussi veri di Codex 0.178.0 registrati con un provider
+finto locale (`codex app-server` con `model_provider` su `127.0.0.1`, `CODEX_HOME` temporaneo): un turno di solo testo,
+comandi con approvazione accettata e rifiutata, `apply_patch` per file nuovo, modificato e tolto, un turno fallito dopo
+cinque tentativi. Per registrarne di nuovi dall'app: avviare una build di debug (nella release la variabile è ignorata) con `CLI_COMPANION_CODEX_RPC_LOG=<file>` e usare la
+chat: ogni messaggio del server si accoda al file (una riga JSON; contiene il contenuto della conversazione, solo per
+prove locali). Il server finto dei test (`tests/fake_server.rs`) parla WebSocket su `127.0.0.1`, con il token.
+
+### Riepilogo: cosa dichiara Codex
+
+| Contratto | Esito | Perché |
+| --- | --- | --- |
+| `package` | Sì | profilo `cli-companion` (MCP + hook) e skill nella cartella di Codex |
+| `hook-events` | Sì | `SessionStart`, `Stop`, `PermissionRequest`, `SessionEnd` |
+| `session-resume` | Sì | `codex resume {id}` |
+| `automation` | Sì | `codex --no-daemon --profile cli-companion --sandbox ... "<prompt>"` |
+| `usage-limits` | Sì | `app-server --stdio`, `account/rateLimits/read` |
+| `models`, `effort` | Sì | `model/list` del server di un tab, o `models_cache.json` |
+| `interactive-launch` | Sì | con `--model` e `-c model_reasoning_effort=...` |
+| Proxy Headroom, consumi, profilo di input | No | — |
+| Chat | Sì, server condiviso `app-server` su WebSocket | Codex 0.178 o successivo, solo Windows e Linux nativi |
+
+### Cosa è stato verificato e cosa no
+
+Verificato con Codex 0.178.0 su Windows (CLI, provider finto, `CODEX_HOME` temporaneo): `app-server` su WebSocket con
+`--ws-token-sha256` (e con il file del token), l'handshake e il formato dei frame, due client sullo stesso server
+(scoperta del thread, `no rollout found`, resume, richiesta pendente ricapitolata, `serverRequest/resolved`), `clientId`
+nell'`userMessage`, `thread/turns/list`, `thread/settings/update` con `experimentalApi`, `item/fileChange/*` con
+`apply_patch` (file nuovo, modificato, tolto) e la loro approvazione, gli errori con nuovi tentativi, gli override `-c`
+passati da `cmd /c` (MCP, quattro hook) e il trust con `hooks.state` (gli hook partono), l'uguaglianza dell'impronta fra
+`-c` e `config.toml`.
+
+**Da provare nell'app** (non si è potuta compilare né aprire un PTY): il TUI `--remote` nel PTY dell'app (ConPTY) con
+ridimensionamento e Ctrl+C; la riga riscritta (anche una ripresa e con `--model`/`-c model_reasoning_effort`, se il
+TUI remoto le applica); se il TUI mostra modello, ragionamento e modalità cambiati dalla chat; i permessi dei file e dei
+comandi con un account vero; `/new`, `/resume` e `/fork` con la chat aperta; l'immagine incollata; la chiusura del tab
+(server terminato) e l'uscita dell'app; il tab con una versione di Codex non supportata; WSL.

@@ -1,6 +1,6 @@
 import { PauseCircle } from "lucide-react";
 import { Button } from "../ui/button";
-import { openIntegrationSettings } from "../../app/actions/settings";
+import { openAgentSettings } from "../../app/actions/settings";
 import { unavailableDetail, unavailableText } from "../../lib/taskAgent";
 import type { TaskAgents } from "../../lib/taskAgent";
 import type { Task } from "../../lib/board";
@@ -35,8 +35,8 @@ export default function DetailAgentUnavailable({ task, agents, onChangeAgent }: 
             {task.bot ? "Cambia Bot" : "Cambia agente"}
           </Button>
         )}
-        <Button type="button" variant="outline" onClick={openIntegrationSettings} className={btn}>
-          Apri Integrazioni
+        <Button type="button" variant="outline" onClick={openAgentSettings} className={btn}>
+          Apri Agenti
         </Button>
       </div>
     </section>

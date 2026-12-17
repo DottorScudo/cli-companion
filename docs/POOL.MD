@@ -1,5 +1,13 @@
 # Pool predefinita: segretari, Bot e skill
 
+> **Segretari e Agents HUB rimossi nella 0.32.** L'Agents HUB, i segretari e i connettori non ci sono più (vedi
+> [design/piano-ui-essenziale.html](design/piano-ui-essenziale.html)). Le parti di questa analisi su Bot e skill
+> restano valide. Quelle sui segretari sono storiche: §1.2, il flusso di §1.5, §3, la colonna «Segretario» di §6, T5,
+> T6 e le decisioni D3, D7 e D8. Descrivono come si entrava nel flusso fino alla 0.31, quando i task `plan` li apriva
+> solo un segretario. Dalla 0.32 il lavoro parte da una sessione interattiva (Task Intake, Project Manager); la scelta
+> del tipo `plan` nel dialogo Nuovo task arriva con la fase 3 del piano. La proposta si decide nell'app; la domanda
+> di un worker (`ask_user`) si risponde nella sua sessione.
+
 Analisi (nessuna modifica al codice) della **pool predefinita** che cli-companion dovrebbe offrire out of the box a
 un **utente medio, non tecnico**, che usa l'Agents HUB e i worker per fare sviluppare e gestire un progetto. Copre il
 percorso intero: la richiesta scritta in chat a un segretario, l'instradamento verso un task, la scelta del Bot che
@@ -7,7 +15,7 @@ lo esegue, la skill che il Bot carica, il modello e l'effort. Lo stato attuale �
 dell'analisi (branch `main`, commit `fe7acec`); ogni affermazione ha il riferimento al file da cui viene. I punti
 che all'inizio non si erano potuti verificare nel codice sono stati verificati dopo (`pool-verify-unknowns`).
 
-Documenti collegati: [HUB.MD](HUB.MD) (segretari, motore, pianificazione dal thread), [BOARD.MD](BOARD.MD) (task,
+Documenti collegati: [archivio/HUB.MD](archivio/HUB.MD) (segretari, motore, pianificazione dal thread; archiviato), [BOARD.MD](BOARD.MD) (task,
 kind, Bot, skill del plugin, review e pianificazione), [DESIGN.MD](DESIGN.MD) (mappa dei moduli).
 
 Convenzione: i testi che leggerà il modello (prompt dei segretari, `task` dei Bot, SKILL.md) sono citati come bozza
@@ -21,7 +29,7 @@ Convenzione: i testi che leggerà il modello (prompt dei segretari, `task` dei B
 > prima release. Il blocco **must** è consegnato: T2 (skill `code-answer`, `bug-fix`), T1 (esito "Answer"), T3 (Bot
 > `quick-answer`, `bug-fixer`, migrazione v4), T4 (`task` esclusivi, migrazione v5), T5 (Coordinatore e Analista,
 > avviso «versione aggiornata»), T11 (documentazione: [BOARD.MD](BOARD.MD), "Skill del plugin e Bot" e
-> "Agente e modello di un task"; [HUB.MD](HUB.MD), "Segretari predefiniti" e "Pianificazione dal thread"). Restano da
+> "Agente e modello di un task"; [archivio/HUB.MD](archivio/HUB.MD), "Segretari predefiniti" e "Pianificazione dal thread"). Restano da
 > fare i task should/could (T9, T10): la seconda tappa di T2 ha consegnato `code-research`, `test-qa`,
 > `docs-writer` e `safe-refactor`, la terza `git-ops` e `release-prep`, la seconda tappa di
 > T3 i Bot `researcher`, `test-writer`, `docs-writer` e `refactorer` (accesi, migrazione v6 di `bots.json`), la terza
@@ -36,7 +44,7 @@ Convenzione: i testi che leggerà il modello (prompt dei segretari, `task` dei B
 
 | Attore | Cosa è | Dove è definito | Con quale modello parla |
 |---|---|---|---|
-| **Segretario** | un bot con un nome (`@mario`) che risponde nei thread dell'HUB | `src-tauri/src/hub/settings/presets.rs` (preset), `secretary.rs` (dato e tool), `secretaries.rs` (elenco, seeding) | **un solo** endpoint compatibile OpenAI per tutta l'app (`provider.base_url` + `provider.model`, vedi [HUB.MD](HUB.MD), "Segretari e provider"): spesso un modello locale (llama-server, Ollama) |
+| **Segretario** | un bot con un nome (`@mario`) che risponde nei thread dell'HUB | `src-tauri/src/hub/settings/presets.rs` (preset), `secretary.rs` (dato e tool), `secretaries.rs` (elenco, seeding) | **un solo** endpoint compatibile OpenAI per tutta l'app (`provider.base_url` + `provider.model`, vedi [archivio/HUB.MD](archivio/HUB.MD), "Segretari e provider"): spesso un modello locale (llama-server, Ollama). **Rimosso nella 0.32** |
 | **Bot** (Bot-agente) | la configurazione con cui parte un coding agent: agente, modello, effort, skill, `kinds` | `src-tauri/src/bots/presets.rs`, `bots/agent.rs`, migrazioni in `bots/migrations.rs` | il coding agent del workspace (Claude Code, OpenCode) con il modello risolto dalla fascia |
 | **Skill del plugin** | uno SKILL.md spedito nel pacchetto di ogni agente che dichiara `plugin-skills` | `src-tauri/src/agents/presets.rs`, testi in `src-tauri/src/agents/presets/<id>.md` | quello del Bot che la carica |
 | **Skill utente** | skill globali create dall'utente (con Skill Wizard) | `src-tauri/src/user_skills.rs`, tool MCP in `src-tauri/src/automation/skills.rs` | quello del Bot che la carica |
@@ -48,6 +56,8 @@ code of the projects and you never decide technical questions", `ENGINE_INSTRUCT
 o cambiare il codice passa da un task eseguito da un coding agent.
 
 ### 1.2 Segretari predefiniti (4)
+
+> Storico: i segretari sono stati tolti nella 0.32 con l'Agents HUB.
 
 `PRESETS: [SecretaryPreset; 4]` in `src-tauri/src/hub/settings/presets.rs`, prompt in
 `src-tauri/src/hub/settings/presets/<id>.md`.
@@ -87,17 +97,14 @@ salvati finché l'utente non usa «Ripristina predefinito» (`secretaries::resto
 Vincoli fissati dai test (`presets_are_well_formed`): nessun preset usa `ModelChoice::Id` (deve valere con ogni
 agente), `task` ASCII non vuoto, skill esistente fra quelle del plugin, `kinds` normalizzati. `general` è obbligatorio,
 non cancellabile né disattivabile (`ensure_general`). `bots/validate.rs`: nome al massimo 24 caratteri
-(`NAME_MAX_CHARS`), `task` al massimo 300 (`TASK_MAX_CHARS`). I nomi dei Bot non possono coincidere con quelli dei
-segretari (`ensure_free` in `bots/agent_bots.rs`).
+(`NAME_MAX_CHARS`), `task` al massimo 300 (`TASK_MAX_CHARS`). Fino alla 0.31 i nomi dei Bot non potevano coincidere
+con quelli dei segretari; il vincolo è caduto con i segretari.
 
 **Migrazioni** (`bots.rs`: `[adopt_envelope, add_agent_bots, add_task_kinds, add_answer_and_fix_bots]`, file alla
 `schema_version` 4): ogni passo è congelato e additivo, aggiunge in fondo i Bot il cui id manca e gira una volta sola,
 quindi un Bot cancellato non ricompare. I passi 2→3 e 3→4 danno un nome libero ("Reviewer 2", "Quick Answer 2") se
-il nome è già preso fra i Bot. I passi non conoscono i nomi dei segretari: sono funzioni pure del solo `bots.json`,
-che si carica prima di `hub_settings.json`. Per questo, all'avvio, caricati entrambi i file,
-`bots::rename_bots_named_like_secretaries` (`bots/secretary_names.rs`) dà il primo nome libero a ogni Bot che porta
-il nome di un segretario e salva solo se ne ha rinominato uno: vale anche per i Bot delle migrazioni future con un
-nome di una parola ("Researcher").
+il nome è già preso fra i Bot. Fino alla 0.31, all'avvio, `bots::rename_bots_named_like_secretaries` rinominava
+anche i Bot che portavano il nome di un segretario; nella 0.32 è stato tolto con i segretari.
 
 **Ripristino**: `agent_bots::restore_preset` riporta `task`, modello, effort, skill e `kinds` di un Bot al preset;
 `agent_bots::restore_presets` ricrea i preset che mancano. Un preset aggiunto a `PRESETS` diventa quindi
@@ -125,6 +132,9 @@ ripristinabile anche per chi lo aveva cancellato.
   `kind`), **non per enforcement**; l'unico isolamento garantito dall'app è il worktree del task `plan`.
 
 ### 1.5 Come un task finisce su un Bot
+
+> Storico per la parte dei segretari: fino alla 0.31 il flusso partiva da un segretario dell'HUB. Dal pianificatore in
+> giù il flusso resta lo stesso; vedi la nota in testa al documento.
 
 ```
 utente ──@segretario──▶ motore del segretario (hub/engine)
@@ -239,6 +249,8 @@ possibile se gestita male (B basso, M medio, A alto).
 ---
 
 ## 3. Pool di segretari proposta
+
+> Storico: i segretari sono stati tolti nella 0.32 con l'Agents HUB.
 
 Principio confermato: i segretari si dividono per **modo di lavorare con l'utente** (come oggi), non per dominio
 tecnico. La diversificazione per dominio va nei Bot (§4), dove c'è chi conosce il codice.
@@ -583,7 +595,8 @@ Struttura comune delle bozze: `## When this applies`, `## Rules`, `## Workflow`,
 
 ## 6. Matrice di instradamento
 
-Segretario = quello che l'utente probabilmente menziona; tra parentesi l'alternativa. "Plan→Work" = un task `plan` che
+Segretario = quello che l'utente probabilmente menziona; tra parentesi l'alternativa (colonna storica: i segretari sono
+stati tolti nella 0.32). "Plan→Work" = un task `plan` che
 propone task `work`, eseguiti dopo l'accettazione.
 
 | # | Richiesta | Segretario | Tipo di task | Bot | Skill | Fascia / effort |
@@ -718,7 +731,7 @@ che devono esistere)
 
 **T11 — Documentazione** · must · S · dopo T1–T5
 
-- [BOARD.MD](BOARD.MD) ("Skill del plugin e Bot", "Agente e modello di un task") e [HUB.MD](HUB.MD) ("Segretari
+- [BOARD.MD](BOARD.MD) ("Skill del plugin e Bot", "Agente e modello di un task") e [archivio/HUB.MD](archivio/HUB.MD) ("Segretari
   predefiniti", "Pianificazione dal thread") aggiornati; esempi non predefiniti di §4.4.
 
 Ordine consigliato: T2 → T1 → T3 → T4 → T5 → T11 (il nucleo "must"), poi T6, T7, T8, e solo dopo un periodo d'uso T9

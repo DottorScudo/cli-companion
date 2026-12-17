@@ -144,26 +144,17 @@ impl Board {
         task.questions().last().map(|q| q.id.clone()).ok_or(LifecycleError::Stale)
     }
 
-    /// La domanda in attesa `question_id` del worker `session` ha avuto risposta
-    /// (`answer` = testo consegnato dall'app, `None` = risposta data nel terminale).
+    /// La domanda in attesa `question_id` del worker `session` ha avuto risposta:
+    /// l'utente ha risposto nel terminale del worker.
     pub fn answer_question(
         &mut self,
         id: &str,
         session: &str,
         question_id: &str,
-        answer: Option<String>,
         now: i64,
     ) -> Result<(), LifecycleError> {
-        let event =
-            TaskEvent::QuestionAnswered { session: session.to_string(), question_id: question_id.to_string(), answer };
+        let event = TaskEvent::QuestionAnswered { session: session.to_string(), question_id: question_id.to_string() };
         self.apply_touching(id, event, now)
-    }
-
-    /// Annulla `answer_question` quando la consegna nel terminale e' fallita:
-    /// `false` se la risposta non e' piu' quella dell'ultima domanda del worker.
-    pub fn answer_undelivered(&mut self, id: &str, session: &str, question_id: &str, now: i64) -> bool {
-        let event = TaskEvent::AnswerUndelivered { session: session.to_string(), question_id: question_id.to_string() };
-        self.apply_touching(id, event, now).is_ok()
     }
 
     /// Riapre per `session` un task fallito perche' la sua sessione era finita

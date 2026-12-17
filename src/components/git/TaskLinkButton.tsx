@@ -9,13 +9,13 @@ interface TaskLinkButtonProps {
   className?: string;
 }
 
-/** Rimando al task nel Tasks Manager ("task Titolo ↗"). */
+/** Rimando al task nella sezione Task ("task Titolo ↗"). */
 export default function TaskLinkButton({ title, taskId, onOpen, className }: TaskLinkButtonProps) {
   return (
     <button
       type="button"
       onClick={() => onOpen(taskId)}
-      title={`Apri il task nel Tasks Manager${title ? `: ${title}` : ""}`}
+      title={`Apri il task nella sezione Task${title ? `: ${title}` : ""}`}
       className={cn(
         "inline-flex h-[18px] min-w-0 max-w-full items-center gap-1 rounded-full border border-status-running/40 bg-surface px-2 text-[10.5px] text-status-running transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
         className,

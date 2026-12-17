@@ -30,8 +30,6 @@ impl Reconciliation {
 /// Lo stato dei Bot che la riconciliazione legge.
 pub struct BotsContext<'a, F: Fn(&str) -> Option<String>> {
     pub bots: &'a [AgentBot],
-    /// Nomi che un Bot non puo' prendere (i segretari), in minuscolo.
-    pub taken: &'a [String],
     /// Il nome di un agente registrato; `None` = sconosciuto.
     pub agent_name: F,
 }
@@ -83,7 +81,7 @@ impl<F: Fn(&str) -> Option<String>> Planner<'_, F> {
             return true;
         }
         let Some(agent_name) = (self.context.agent_name)(agent) else { return false };
-        let Some(created) = derived_bot(&self.known, id, bot, agent, &agent_name, self.context.taken) else {
+        let Some(created) = derived_bot(&self.known, id, bot, agent, &agent_name) else {
             return false;
         };
         self.known.push(created.clone());
@@ -114,7 +112,7 @@ mod tests {
 
     fn run(workspaces: &[Workspace], settings: &LaunchSettings, bots: &[AgentBot]) -> Reconciliation {
         let names = |id: &str| (id == AGENT).then(|| "Other".to_string());
-        reconcile(workspaces, settings, &BotsContext { bots, taken: &[], agent_name: names })
+        reconcile(workspaces, settings, &BotsContext { bots, agent_name: names })
     }
 
     /// Applica il piano come lo fa l'avvio dell'app.

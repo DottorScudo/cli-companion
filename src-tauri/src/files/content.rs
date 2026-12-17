@@ -1,11 +1,12 @@
-//! Lettura di un file e sua classificazione per la visualizzazione.
+//! Lettura di un file e sua classificazione per la visualizzazione e per l'editor.
 
-use super::dto::FilesContent;
+use super::dto::{FilesContent, FilesEol};
 use super::fs::{FileSystem, RawBody, RawFile};
 use super::root::Root;
+use super::text::{content_hash, detect_eol, split_bom};
 use super::viewable::is_openable_file;
 
-/// Oltre questa dimensione un file non si legge.
+/// Oltre questa dimensione un file non si legge (ne' si salva, vedi `write`).
 pub const MAX_READ_BYTES: u64 = 1024 * 1024;
 /// Byte iniziali in cui si cerca un NUL per riconoscere un file binario.
 const BINARY_SNIFF_BYTES: usize = 8 * 1024;
@@ -17,16 +18,32 @@ pub fn read_file(fs: &dyn FileSystem, root: &Root, rel: &[&str]) -> Result<Files
     Ok(classify(fs.read(&file.path, MAX_READ_BYTES)?, openable))
 }
 
-/// Testo, binario o troppo grande. Il testo non UTF-8 si legge comunque, con i
-/// byte non validi sostituiti da U+FFFD.
-fn classify(file: RawFile, openable: bool) -> FilesContent {
+/// Testo, binario o troppo grande, con impronta, fine riga e BOM per l'editor. Il testo
+/// non UTF-8 si legge comunque, con i byte non validi sostituiti da U+FFFD (`lossy`).
+pub(super) fn classify(file: RawFile, openable: bool) -> FilesContent {
     let RawFile { size, body } = file;
-    let (text, binary, too_large) = match body {
-        RawBody::TooLarge => (None, false, true),
-        RawBody::Bytes(bytes) if bytes[..bytes.len().min(BINARY_SNIFF_BYTES)].contains(&0) => (None, true, false),
-        RawBody::Bytes(bytes) => (Some(String::from_utf8_lossy(&bytes).into_owned()), false, false),
+    let mut out = FilesContent {
+        size,
+        text: None,
+        binary: false,
+        too_large: false,
+        openable,
+        hash: None,
+        eol: FilesEol::None,
+        bom: false,
+        lossy: false,
     };
-    FilesContent { size, text, binary, too_large, openable }
+    let bytes = match body {
+        RawBody::TooLarge => return FilesContent { too_large: true, ..out },
+        RawBody::Bytes(bytes) => bytes,
+    };
+    out.hash = Some(content_hash(&bytes));
+    if bytes[..bytes.len().min(BINARY_SNIFF_BYTES)].contains(&0) {
+        return FilesContent { binary: true, ..out };
+    }
+    let (body, bom) = split_bom(&bytes);
+    let text = String::from_utf8_lossy(body).into_owned();
+    FilesContent { lossy: std::str::from_utf8(body).is_err(), eol: detect_eol(body), bom, text: Some(text), ..out }
 }
 
 #[cfg(test)]
@@ -50,9 +67,21 @@ mod tests {
                 text: Some("ciao è 日本\n".into()),
                 binary: false,
                 too_large: false,
-                openable: false
+                openable: false,
+                hash: Some(content_hash("ciao è 日本\n".as_bytes())),
+                eol: FilesEol::Lf,
+                bom: false,
+                lossy: false,
             }
         );
+    }
+
+    #[test]
+    fn the_bom_leaves_the_text_and_the_line_ending_is_reported() {
+        let raw = b"\xEF\xBB\xBFa\r\nb\r\n";
+        let c = classify_text(raw);
+        assert_eq!((c.text.as_deref(), c.bom, c.eol), (Some("a\r\nb\r\n"), true, FilesEol::Crlf));
+        assert_eq!(c.hash, Some(content_hash(raw)), "l'impronta e' dei byte su disco, BOM compreso");
     }
 
     #[test]
@@ -65,13 +94,15 @@ mod tests {
     fn invalid_utf8_is_read_lossily() {
         let c = classify_text(b"caf\xe9 ok");
         assert_eq!(c.text.as_deref(), Some("caf\u{fffd} ok"));
-        assert!(!c.binary);
+        assert!(!c.binary && c.lossy);
+        assert!(!classify_text(b"ok").lossy);
     }
 
     #[test]
     fn a_nul_in_the_first_bytes_means_binary() {
         let c = classify_text(b"MZ\x00\x01rest");
-        assert_eq!(c, FilesContent { size: 8, text: None, binary: true, too_large: false, openable: false });
+        assert_eq!((c.size, c.text, c.binary, c.too_large), (8, None, true, false));
+        assert_eq!(c.hash, Some(content_hash(b"MZ\x00\x01rest")));
     }
 
     #[test]
@@ -87,10 +118,7 @@ mod tests {
     #[test]
     fn a_file_over_the_cap_is_too_large_with_its_real_size() {
         let c = classify(RawFile { size: MAX_READ_BYTES + 1, body: RawBody::TooLarge }, false);
-        assert_eq!(
-            c,
-            FilesContent { size: MAX_READ_BYTES + 1, text: None, binary: false, too_large: true, openable: false }
-        );
+        assert_eq!((c.size, c.text, c.binary, c.too_large, c.hash), (MAX_READ_BYTES + 1, None, false, true, None));
     }
 
     #[test]

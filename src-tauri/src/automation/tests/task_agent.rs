@@ -77,11 +77,11 @@ fn an_accepted_proposal_saves_the_agent_resolved_at_that_moment() {
 
     // L'agente del workspace e' cambiato dopo la proposta: conta quello di adesso.
     set_workspace_agent(&h, Some(GONE));
-    let err = boards::proposal_decide(&st, &h, "ws-1", proposal, true).unwrap_err();
+    let err = proposal_decide(&st, &h, "ws-1", proposal, true).unwrap_err();
     assert_eq!(err, "task 'a': unknown agent: gone");
     assert_eq!(view(&st, &h).proposals.len(), 1);
     set_workspace_agent(&h, Some(default_id()));
-    boards::proposal_decide(&st, &h, "ws-1", proposal, true).unwrap();
+    proposal_decide(&st, &h, "ws-1", proposal, true).unwrap();
     assert_eq!((agent_of(&st, &h, "a"), agent_of(&st, &h, "b")), (default_id().into(), default_id().into()));
 }
 

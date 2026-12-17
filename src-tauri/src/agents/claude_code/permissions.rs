@@ -321,7 +321,7 @@ mod tests {
     fn readable_folders_alone_write_a_read_only_settings_file() {
         let dir = std::env::temp_dir().join(format!("cc-readable-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let channel = PathBuf::from(r"C:\data\hub_attachments\channels\ws-1");
+        let channel = PathBuf::from(r"C:\data\attachments\sessions\tab-1");
         let p = ClaudeCode
             .prepare(
                 &dir,
@@ -334,7 +334,7 @@ mod tests {
             .unwrap()
             .unwrap();
         let j: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
-        let pattern = "//c/data/hub_attachments/channels/ws-1/**";
+        let pattern = "//c/data/attachments/sessions/tab-1/**";
         assert_eq!(j["permissions"]["allow"], serde_json::json!(["Bash(git:*)", format!("Read({pattern})")]));
         assert_eq!(j["permissions"]["deny"], serde_json::json!(["Bash(rm:*)", format!("Edit({pattern})")]));
         // Nessuna regola del workspace: il file serve comunque, per la lettura.

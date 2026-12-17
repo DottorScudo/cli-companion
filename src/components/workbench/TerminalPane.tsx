@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useStore } from "../../hooks/useStore";
 import { useTerminalBranch } from "../../hooks/useTerminalBranch";
 import { useOverlayShown } from "../../hooks/useView";
@@ -10,7 +10,6 @@ import {
   paneDragStart,
   paneDrop,
   toggleMaximizePane,
-  togglePinPane,
 } from "../../app/actions/panes";
 import { choosePaneView } from "../../app/actions/chat";
 import { closeTab, handleExit, handleInput, handleStatus, handleTitle } from "../../app/actions/tabs";
@@ -18,21 +17,37 @@ import { registerFlush } from "../../app/lifecycle";
 import { resolveInputOverride, tabAgentId, tabStatus } from "../../lib/agents";
 import { awaitsTerminalAnswer, chatAvailable } from "../../lib/chat";
 import { automationTooltip, isIntakeLaunch } from "../../lib/automation";
-import { GLOBAL_ID } from "../../lib/layout";
 import { usageText, usageTooltip } from "../../lib/usage";
-import { botImageResolver, configStore, shownBot } from "../../stores/config";
+import { configStore } from "../../stores/config";
 import { layoutStore, samePaneLayout, shownPaneLayouts } from "../../stores/layout";
 import { paneDragStore } from "../../stores/paneDrag";
 import { paneViewOf, paneViewStore } from "../../stores/paneView";
-import { tabLabel } from "../../stores/selectors";
+import { allLaunches } from "../../lib/launch";
+import { sessionTitle } from "../../lib/chatSession";
+import { panelWidthPercent, showChanges, showFile } from "../../lib/reviewPanel";
+import type { ReviewPanelState } from "../../lib/reviewPanel";
 import { runtimeStore } from "../../stores/tabRuntime";
 import { findTab, tabsStore } from "../../stores/tabs";
 import { usageStore } from "../../stores/usage";
 import { workspaceById, workspacesStore } from "../../stores/workspaces";
 import TerminalView from "../TerminalView";
+import { useChatSummary } from "../chat/useChatSummary";
+import ReviewPanel from "../review/ReviewPanel";
 
 interface Props {
   tabId: string;
+}
+
+/** Quando ogni tab e' comparso in questa esecuzione dell'app: il tempo trascorso dell'intestazione. */
+const startedAt = new Map<string, number>();
+
+function sessionStart(tabId: string): number {
+  let at = startedAt.get(tabId);
+  if (at === undefined) {
+    at = Date.now();
+    startedAt.set(tabId, at);
+  }
+  return at;
 }
 
 /**
@@ -50,7 +65,7 @@ function TerminalPane({ tabId }: Props) {
   const overlayShown = useOverlayShown();
   const sessionUsage = useStore(usageStore, (s) => s.sessions[tabId]);
   const showUsage = useStore(configStore, (s) => s.showUsage);
-  const bots = useStore(configStore, (s) => s.botSettings);
+  const bots = useStore(configStore, (s) => s.botSettings.agents);
   const builtins = useStore(configStore, (s) => s.builtinLaunches);
   const profiles = useStore(configStore, (s) => s.agentProfiles);
   const storedView = useStore(paneViewStore, (s) => paneViewOf(s, tabId));
@@ -60,6 +75,22 @@ function TerminalPane({ tabId }: Props) {
   const busy = rt?.busy === true;
   const automation = rt?.automation;
   const ended = agent?.ended === true;
+
+  const summary = useChatSummary(tabId);
+  // Pannello destro (Modifiche e File): `null` = chiuso.
+  const [panel, setPanel] = useState<ReviewPanelState | null>(null);
+  const hasChanges = summary.files.length > 0;
+  const openChanges = useCallback(() => setPanel((prev) => showChanges(prev, hasChanges)), [hasChanges]);
+  const openFile = useCallback((path: string) => setPanel((prev) => showFile(prev, path)), []);
+  const togglePanel = useCallback(
+    () => setPanel((prev) => (prev === null ? showChanges(null, hasChanges) : null)),
+    [hasChanges],
+  );
+  const closePanel = useCallback(() => setPanel(null), []);
+  const changePanel = useCallback(
+    (update: (prev: ReviewPanelState) => ReviewPanelState) => setPanel((prev) => (prev === null ? prev : update(prev))),
+    [],
+  );
 
   const status = useMemo(() => tabStatus(agent, busy), [agent, busy]);
   const automationInfo = useMemo(
@@ -74,58 +105,118 @@ function TerminalPane({ tabId }: Props) {
     [showUsage, sessionUsage, ended],
   );
 
+  const agentId = tab ? tabAgentId({ agent, startCommand: tab.startCommand }, profiles) : null;
+  // Senza la capability (o senza agente riconosciuto) la vista e' sempre il terminale.
+  const chatAgentId = chatAvailable(profiles, agentId) ? agentId : null;
+  const agentName = profiles.find((p) => p.agent_id === agentId)?.agent_name ?? null;
+  const changes = chatAgentId !== null ? summary.files.length : 0;
+  const panelOpen = panel !== null;
+  const sessionMeta = useMemo(
+    () => ({ agentName, startedAt: sessionStart(tabId), changes, panelOpen, onTogglePanel: togglePanel }),
+    [agentName, tabId, changes, panelOpen, togglePanel],
+  );
+  const working = agent?.phase === "running" && agent.ended !== true;
+  const chatInfo = useMemo(
+    () => ({
+      agentName: agentName ?? "l'agente",
+      workspaceName: workspace?.name ?? "questo progetto",
+      workspaceId: tab?.workspaceId ?? null,
+      working,
+      workerTitle: automation?.title ?? null,
+      workerPermission: automation ? (workspace?.worker_permission ?? null) : null,
+      onShowChanges: openChanges,
+      onOpenFile: openFile,
+    }),
+    [
+      agentName,
+      workspace?.name,
+      tab?.workspaceId,
+      working,
+      automation,
+      workspace?.worker_permission,
+      openChanges,
+      openFile,
+    ],
+  );
+
+  // Titolo automatico: task del worker, primo messaggio della chat, avvio + titolo del terminale.
+  const launchName =
+    tab?.launchId && workspace ? allLaunches(workspace, builtins).find((l) => l.id === tab.launchId)?.name : undefined;
+  const label = sessionTitle({
+    workerTitle: automation?.title,
+    chatTitle: chatAgentId !== null ? summary.title : null,
+    launchName,
+    terminalTitle: rt?.title,
+    workspaceName: workspace?.name,
+  });
+  const cwd = tab?.cwd ?? null;
+  const files = summary.files;
+  const sidePanel = useMemo(
+    () =>
+      panel !== null && workspace ? (
+        <ReviewPanel
+          workspace={workspace}
+          cwd={cwd}
+          title={label}
+          branch={branch}
+          files={files}
+          state={panel}
+          onChange={changePanel}
+          onClose={closePanel}
+        />
+      ) : null,
+    [panel, workspace, cwd, label, branch, files, changePanel, closePanel],
+  );
+
   // Tab chiuso nel frattempo: la griglia lo toglie al prossimo render.
   if (!tab) return null;
 
-  const label = tabLabel(tab, rt, workspace, builtins);
-  const agentId = tabAgentId({ agent, startCommand: tab.startCommand }, profiles);
   const imagePasteSeq = workspace ? resolveInputOverride(profiles, agentId, workspace.kind, "image-paste") : null;
-  // Senza la capability (o senza agente riconosciuto) la vista e' sempre il terminale.
-  const chatAgentId = chatAvailable(profiles, agentId) ? agentId : null;
   const awaitingAnswer = awaitsTerminalAnswer(agent);
 
   return (
-    <TerminalView
-      tabId={tabId}
-      workspaceId={tab.workspaceId}
-      initialCommand={tab.startCommand}
-      imagePasteSeq={imagePasteSeq}
-      restore={tab.restored}
-      rect={pane?.rect ?? null}
-      active={pane?.visible ?? false}
-      focused={(pane?.focused ?? false) && !overlayShown}
-      label={label}
-      bot={shownBot(bots, tab.bot)}
-      botImage={bots.enabled ? botImageResolver(bots)(tab.bot) : undefined}
-      labelPrefix={pane?.groupWorkspaceId === GLOBAL_ID ? workspace?.name : undefined}
-      status={status}
-      cwd={tab.cwd}
-      intake={isIntakeLaunch(tab.launchId, bots.agents)}
-      usage={usage}
-      branch={branch}
-      chatAgentId={chatAgentId}
-      awaitingAnswer={awaitingAnswer}
-      paneView={chatAgentId === null ? "terminal" : storedView}
-      onPaneViewChange={choosePaneView}
-      automation={automationInfo}
-      maximized={pane?.maximized ?? false}
-      pinned={pane?.pinned ?? false}
-      dropTarget={dropTarget}
-      onActivate={activatePane}
-      onClose={closeTab}
-      onToggleMaximize={toggleMaximizePane}
-      onTogglePin={togglePinPane}
-      onPaneDragStart={paneDragStart}
-      onPaneDragOver={paneDragOver}
-      onPaneDragLeave={paneDragLeave}
-      onPaneDrop={paneDrop}
-      onPaneDragEnd={paneDragEnd}
-      registerFlush={registerFlush}
-      onExit={handleExit}
-      onTitle={handleTitle}
-      onStatus={handleStatus}
-      onInput={handleInput}
-    />
+    <>
+      <TerminalView
+        tabId={tabId}
+        workspaceId={tab.workspaceId}
+        initialCommand={tab.startCommand}
+        imagePasteSeq={imagePasteSeq}
+        restore={tab.restored}
+        rect={pane?.rect ?? null}
+        active={pane?.visible ?? false}
+        focused={(pane?.focused ?? false) && !overlayShown}
+        label={label}
+        status={status}
+        cwd={tab.cwd}
+        intake={isIntakeLaunch(tab.launchId, bots)}
+        usage={usage}
+        branch={branch}
+        chatAgentId={chatAgentId}
+        awaitingAnswer={awaitingAnswer}
+        paneView={chatAgentId === null ? "terminal" : storedView}
+        onPaneViewChange={choosePaneView}
+        automation={automationInfo}
+        maximized={pane?.maximized ?? false}
+        dropTarget={dropTarget}
+        onActivate={activatePane}
+        onClose={closeTab}
+        onToggleMaximize={toggleMaximizePane}
+        onPaneDragStart={paneDragStart}
+        onPaneDragOver={paneDragOver}
+        onPaneDragLeave={paneDragLeave}
+        onPaneDrop={paneDrop}
+        onPaneDragEnd={paneDragEnd}
+        registerFlush={registerFlush}
+        onExit={handleExit}
+        onTitle={handleTitle}
+        onStatus={handleStatus}
+        onInput={handleInput}
+        sessionMeta={sessionMeta}
+        chatInfo={chatAgentId !== null ? chatInfo : undefined}
+        sidePanel={sidePanel}
+        sidePanelWidth={panelWidthPercent(panel?.wide ?? false)}
+      />
+    </>
   );
 }
 

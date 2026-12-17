@@ -6,10 +6,10 @@ import { useStore } from "../../hooks/useStore";
 import { configStore } from "../../stores/config";
 import HeadroomCard from "./HeadroomCard";
 import IntegrationCard from "./IntegrationCard";
-import IntegrationsGeneral from "./IntegrationsGeneral";
-import { SettingsPage } from "./shared";
+import NotifyTestRow from "./NotifyTestRow";
+import { Advanced } from "./shared";
 
-/** Generale › Integrazioni: abilitazione, predefinita e pacchetto per ambiente dei coding agent. */
+/** App › Agenti: un riquadro per agente (attivo, predefinito, ambienti); sotto “Avanzate” Headroom e prova notifiche. */
 export default function IntegrationsPage() {
   const integrations = useStore(configStore, (s) => s.integrations);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -22,10 +22,7 @@ export default function IntegrationsPage() {
   }, []);
 
   return (
-    <SettingsPage
-      title="Integrazioni"
-      description="I coding agent che cli-companion sa usare: abilita quelli che ti servono, scegli il predefinito e installa il pacchetto negli ambienti in cui li lanci."
-    >
+    <div className="flex flex-col gap-3">
       {loadError && <p className="text-xs text-destructive">{loadError}</p>}
       {integrations.length === 0 && !loadError && (
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -36,8 +33,10 @@ export default function IntegrationsPage() {
       {integrations.map((info) => (
         <IntegrationCard key={info.id} info={info} />
       ))}
-      {integrations.length > 0 && <IntegrationsGeneral integrations={integrations} />}
-      <HeadroomCard />
-    </SettingsPage>
+      <Advanced>
+        <HeadroomCard />
+        <NotifyTestRow />
+      </Advanced>
+    </div>
   );
 }

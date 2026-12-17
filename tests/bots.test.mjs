@@ -9,8 +9,6 @@ import {
   EYE_STYLES,
   HEAD_SHAPES,
   assignRestoredNames,
-  botImageHref,
-  botImageOf,
   botLook,
   botPixels,
   pickBotName,
@@ -47,31 +45,6 @@ describe("pickBotName", () => {
     assert.equal(
       pickBotName(POOL, new Set(["bolt"]), () => 0),
       "Pixel",
-    );
-  });
-
-  it("non da mai un nome riservato, senza badare alle maiuscole", () => {
-    assert.equal(
-      pickBotName(POOL, [], () => 0, ["BOLT"]),
-      "Pixel",
-    );
-    assert.equal(
-      pickBotName(POOL, ["Pixel"], () => 0, new Set(["bolt"])),
-      "Gizmo",
-    );
-  });
-
-  it("con la pool tutta riservata o occupata aggiunge il suffisso", () => {
-    assert.equal(
-      pickBotName(POOL, ["Bolt"], () => 0, ["pixel", "Gizmo"]),
-      "Bolt 2",
-    );
-  });
-
-  it("un nome riservato fuori dalla pool non cambia nulla", () => {
-    assert.equal(
-      pickBotName(POOL, [], () => 0, ["mario"]),
-      "Bolt",
     );
   });
 
@@ -149,32 +122,6 @@ describe("assignRestoredNames", () => {
     assert.equal(names.get("b"), "Pixel");
   });
 
-  it("un tab con un nome diventato riservato ne riceve un altro, gli altri tengono il loro", () => {
-    const names = assignRestoredNames(
-      [
-        { tabId: "a", botName: "Bolt" },
-        { tabId: "b", botName: "Pixel" },
-      ],
-      POOL,
-      () => 0,
-      ["bolt"],
-    );
-    assert.notEqual(names.get("a"), "Bolt");
-    assert.equal(names.get("a"), "Gizmo");
-    assert.equal(names.get("b"), "Pixel");
-  });
-
-  it("i nomi assegnati ai tab senza nome non sono riservati", () => {
-    const names = assignRestoredNames([{ tabId: "a" }, { tabId: "b" }, { tabId: "c" }], POOL, () => 0, [
-      "Bolt",
-      "Pixel",
-    ]);
-    const assigned = [...names.values()];
-    assert.equal(assigned[0], "Gizmo");
-    assert.equal(new Set(assigned).size, 3);
-    for (const name of assigned) assert.ok(!["bolt", "pixel"].includes(name.toLowerCase()));
-  });
-
   it("il secondo tab con lo stesso nome ne riceve uno nuovo", () => {
     const names = assignRestoredNames(
       [
@@ -248,66 +195,5 @@ describe("botPixels", () => {
 
   it("lo stesso aspetto produce lo stesso disegno", () => {
     assert.deepEqual(botPixels(botLook("Bolt")), botPixels(botLook("Bolt")));
-  });
-});
-
-describe("botImageOf", () => {
-  const img = (color = "#ff0000") => ({ png: "iVBORw0KGgo=", color });
-  const settings = (images, names = POOL) => ({ names, images });
-
-  it("trova l'immagine per nome esatto", () => {
-    const bolt = img();
-    assert.equal(botImageOf(settings({ Bolt: bolt }), "Bolt"), bolt);
-  });
-
-  it("ignora le maiuscole e usa l'ortografia della pool", () => {
-    const bolt = img();
-    assert.equal(botImageOf(settings({ Bolt: bolt }), "bOLT"), bolt);
-  });
-
-  it("un nome con suffisso usa l'immagine del nome base", () => {
-    const bolt = img();
-    assert.equal(botImageOf(settings({ Bolt: bolt }), "Bolt 2"), bolt);
-    assert.equal(botImageOf(settings({ Bolt: bolt }), "bolt 12"), bolt);
-  });
-
-  it("senza immagine per la base: undefined", () => {
-    assert.equal(botImageOf(settings({ Pixel: img() }), "Bolt 2"), undefined);
-    assert.equal(botImageOf(settings({}), "Bolt"), undefined);
-  });
-
-  it("base fuori pool o pool vuota: undefined", () => {
-    assert.equal(botImageOf(settings({ Bolt: img() }, ["Pixel"]), "Bolt 2"), undefined);
-    assert.equal(botImageOf(settings({}, []), "Bot 3"), undefined);
-  });
-
-  it("un nome della pool col suffisso vince sulla base", () => {
-    const exact = img("#00ff00");
-    const result = botImageOf(settings({ Bolt: img(), "Bolt 2": exact }, ["Bolt", "Bolt 2"]), "Bolt 2");
-    assert.equal(result, exact);
-  });
-
-  it("campo images assente: undefined", () => {
-    assert.equal(botImageOf({ names: POOL }, "Bolt"), undefined);
-  });
-
-  it("scarta immagini malformate", () => {
-    for (const bad of [
-      { png: "", color: "#ff0000" },
-      { png: 'abc" onload="x', color: "#ff0000" },
-      { png: "abc def", color: "#ff0000" },
-      { png: "iVBORw0KGgo=", color: "red" },
-      { png: "iVBORw0KGgo=", color: "#ff00" },
-      { png: "iVBORw0KGgo=", color: "#gg0000" },
-    ]) {
-      assert.equal(botImageOf(settings({ Bolt: bad }), "Bolt"), undefined);
-    }
-    assert.ok(botImageOf(settings({ Bolt: img("#ABCDEF") }), "Bolt"));
-  });
-});
-
-describe("botImageHref", () => {
-  it("costruisce l'URL data", () => {
-    assert.equal(botImageHref({ png: "AAAA", color: "#000000" }), "data:image/png;base64,AAAA");
   });
 });

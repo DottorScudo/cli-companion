@@ -50,8 +50,8 @@ pub trait WorkerPermissions: Sync {
     /// il risultato non e' usabile in modo sicuro in una riga di comando.
     ///
     /// `readable` sono cartelle dell'host fuori dalla cartella di lavoro che il
-    /// worker deve poter leggere senza conferme (gli allegati dell'Agents HUB
-    /// del suo workspace): l'integrazione concede la sola lettura di quelle
+    /// worker deve poter leggere senza conferme (per esempio gli allegati di
+    /// una sessione; oggi nessuna): l'integrazione concede la sola lettura di quelle
     /// cartelle e del loro contenuto, mai la scrittura. Una cartella che non sa
     /// esprimere in modo sicuro nel suo formato la salta (il worker chiedera'
     /// il permesso), senza fermare l'avvio.

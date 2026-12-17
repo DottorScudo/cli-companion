@@ -5,8 +5,8 @@
 //! e' una richiesta RPC al listener dell'app (stesso socket delle notifiche,
 //! vedi `ipc::rpc_call`).
 //!
-//! L'insieme dei tool dipende dal ruolo e dagli interruttori accesi (Agents
-//! HUB, Progetto del workspace), tutti da `whoami`: un worker legge il task e
+//! L'insieme dei tool dipende dal ruolo e dagli interruttori accesi (il
+//! Progetto del workspace), tutti da `whoami`: un worker legge il task e
 //! riferisce l'esito, un revisore (worker di un task di revisione) verifica il
 //! risultato integrato e puo' proporre task di correzione; una sessione normale
 //! (Intake compreso) propone task e consulta la coda. Fuori da cli-companion

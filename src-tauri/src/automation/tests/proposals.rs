@@ -43,7 +43,7 @@ fn update_replaces_the_tasks_and_the_user_decides_the_new_ones() {
     // La board e' pubblicata e salvata con la proposta corretta.
     assert_eq!(h.board_events.lock().unwrap().last().unwrap().proposals[0].tasks[0].id, "c");
     assert_eq!(h.saved.lock().unwrap()["ws-1"].proposals[0].tasks[0].id, "c");
-    boards::proposal_decide(&st, &h, "ws-1", &pid, true).unwrap();
+    proposal_decide(&st, &h, "ws-1", &pid, true).unwrap();
     assert_ne!(task(&st, &h, "c"), Value::Null);
     assert_eq!(task(&st, &h, "a"), Value::Null);
 }

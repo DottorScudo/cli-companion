@@ -1,5 +1,7 @@
 //! Codex CLI. Un profilo separato per MCP e hook, un processo per tab.
+mod chat;
 mod launch;
+mod models;
 mod package;
 mod usage_limits;
 
@@ -57,7 +59,7 @@ impl AgentIntegration for Codex {
             interactive_launch: Some(self),
             proxy_routing: None,
             exploration_delegation: None,
-            chat_bridge: None,
+            chat_bridge: Some(self),
         }
     }
 }

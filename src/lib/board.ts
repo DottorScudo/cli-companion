@@ -36,7 +36,7 @@ export type { TaskSpec } from "../bindings/TaskSpec.ts";
 export type { TestRun as TaskTestResult } from "../bindings/TestRun.ts";
 export type { Verdict as ReviewVerdict } from "../bindings/Verdict.ts";
 
-/** Stato mostrato: i quattro stati più "Richiede attenzione" (running con `attention`) e "In attesa di risposta" (running con una domanda pendente). */
+/** Stato mostrato: i quattro stati più "Aspetta te" (running con `attention`) e "In attesa di risposta" (running con una domanda pendente). */
 export type DisplayStatus = TaskStatus | "attention" | "question";
 
 // ---------------------------------------------------------------- stati
@@ -60,7 +60,7 @@ interface StatusMeta {
 }
 
 /**
- * Da fare = grigio, In corso = ambra, Richiede attenzione = arancione, Fatto =
+ * Da fare = grigio, In corso = ambra, Aspetta te = arancione, Fatto =
  * verde, Fallito = rosso. Il blu (primary) è solo per ciò che l'utente può
  * decidere: azioni, proposte e domande dei worker (In attesa di risposta).
  */
@@ -78,7 +78,7 @@ const META: Record<DisplayStatus, StatusMeta> = {
     border: "border-status-running/70",
   },
   attention: {
-    label: "Richiede attenzione",
+    label: "Aspetta te",
     text: "text-status-attention",
     dot: "bg-status-attention",
     border: "border-status-attention/70",
@@ -497,6 +497,18 @@ export function deliveryLabel(mode: string): string {
 /** Riga di spiegazione di una modalità (impostazioni). */
 export function deliveryHelp(mode: DeliveryMode): string {
   return DELIVERY_HELP[mode];
+}
+
+/** I passi di una modalità, nell'ordine in cui avvengono (le schede della consegna nelle impostazioni). */
+const DELIVERY_FLOW: Record<DeliveryMode, readonly string[]> = {
+  commit: ["commit"],
+  push: ["commit", "push"],
+  local_merge: ["branch", "commit", "merge"],
+  pr: ["branch", "PR", "merge"],
+};
+
+export function deliveryFlow(mode: DeliveryMode): readonly string[] {
+  return DELIVERY_FLOW[mode];
 }
 
 export function mergeMethodLabel(m: string): string {

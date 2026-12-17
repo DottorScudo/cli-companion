@@ -1,26 +1,14 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_SORT,
-  MANAGER_VIEWS,
-  availableViews,
-  effectiveView,
-  MANAGER_PREFS_KEY,
+  DEFAULT_TASKS_VIEW,
+  TASKS_VIEWS,
   acceptsDrop,
   dragIntent,
-  defaultPrefs,
-  isTypingTarget,
+  isTasksView,
   kanbanColumns,
   kanbanMeta,
-  listRows,
-  listSubtitle,
-  queuePositions,
-  readPrefs,
   reorderTarget,
-  sortTasks,
-  statusCounts,
-  toggleSort,
-  writePrefs,
 } from "../src/lib/taskViews.ts";
 import {
   buildPatch,
@@ -53,11 +41,6 @@ const task = (id, over = {}) => ({
   ...over,
 });
 
-const memory = (initial) => {
-  const data = new Map(initial === undefined ? [] : [[MANAGER_PREFS_KEY, initial]]);
-  return { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v), data };
-};
-
 describe("kanban", () => {
   const tasks = [
     task("q1"),
@@ -70,7 +53,7 @@ describe("kanban", () => {
     task("f2", { status: "failed", updated_at: 9 }),
   ];
   it("colonne: coda in ordine, fatti degli ultimi 7 giorni dal più recente, falliti dal più recente", () => {
-    const c = kanbanColumns(tasks, "", NOW);
+    const c = kanbanColumns(tasks, NOW);
     assert.deepEqual(
       c.queued.map((t) => t.id),
       ["q1", "q2"],
@@ -88,15 +71,6 @@ describe("kanban", () => {
       c.failed.map((t) => t.id),
       ["f2", "f1"],
     );
-  });
-  it("la ricerca filtra le card", () => {
-    const c = kanbanColumns(tasks, "importa", NOW);
-    assert.deepEqual(
-      c.queued.map((t) => t.id),
-      ["q2"],
-    );
-    assert.equal(c.running.length, 0);
-    assert.equal(c.doneOlder, 0);
   });
   it("trascinare: il backend dice se si riordina, si riprova o niente", () => {
     assert.equal(dragIntent({ can_reorder: true, allowed_actions: ["to_top", "delete"] }), "reorder");
@@ -139,169 +113,6 @@ describe("kanban", () => {
       "tentativo 1",
       "aggiornato 5 min fa",
     ]);
-  });
-});
-
-describe("lista", () => {
-  const tasks = [
-    task("a", { title: "Zeta", updated_at: 10, status: "done", started_at: 1000, finished_at: 3000 }),
-    task("b", { title: "alfa", updated_at: 30, status: "running", started_at: NOW - 10_000 }),
-    task("c", { title: "Beta", updated_at: 20, status: "queued", repo: "api" }),
-    task("d", { title: "Delta", updated_at: 5, status: "failed", started_at: 1000, finished_at: 31_000 }),
-  ];
-  it("ordinamento di default: aggiornati per primi", () => {
-    assert.deepEqual(
-      sortTasks(tasks, DEFAULT_SORT, NOW).map((t) => t.id),
-      ["b", "c", "a", "d"],
-    );
-    assert.deepEqual(
-      tasks.map((t) => t.id),
-      ["a", "b", "c", "d"],
-    );
-  });
-  it("per titolo ignora le maiuscole; per durata i senza durata vanno sempre in fondo", () => {
-    assert.deepEqual(
-      sortTasks(tasks, { key: "title", desc: false }, NOW).map((t) => t.id),
-      ["b", "c", "d", "a"],
-    );
-    assert.deepEqual(
-      sortTasks(tasks, { key: "duration", desc: true }, NOW).map((t) => t.id),
-      ["d", "b", "a", "c"],
-    );
-    assert.deepEqual(
-      sortTasks(tasks, { key: "duration", desc: false }, NOW).map((t) => t.id),
-      ["a", "b", "d", "c"],
-    );
-  });
-  it("toggleSort", () => {
-    assert.deepEqual(toggleSort(DEFAULT_SORT, "updated"), { key: "updated", desc: false });
-    assert.deepEqual(toggleSort(DEFAULT_SORT, "title"), { key: "title", desc: false });
-    assert.deepEqual(toggleSort({ key: "title", desc: false }, "duration"), { key: "duration", desc: true });
-  });
-  it("conteggi: seguono ricerca e repo, non gli stati", () => {
-    assert.deepEqual(statusCounts(tasks, { query: "", repos: [], agents: [] }), {
-      queued: 1,
-      running: 1,
-      done: 1,
-      failed: 1,
-    });
-    assert.deepEqual(statusCounts(tasks, { query: "alfa", repos: [], agents: [] }), {
-      queued: 0,
-      running: 1,
-      done: 0,
-      failed: 0,
-    });
-    assert.deepEqual(statusCounts(tasks, { query: "", repos: ["api"], agents: [] }), {
-      queued: 1,
-      running: 0,
-      done: 0,
-      failed: 0,
-    });
-    assert.deepEqual(statusCounts(tasks, { query: "", repos: [], agents: ["nessuno"] }), {
-      queued: 0,
-      running: 0,
-      done: 0,
-      failed: 0,
-    });
-  });
-  it("righe: filtri e ordinamento", () => {
-    const rows = listRows(tasks, { query: "", statuses: ["done", "failed"], repos: [], agents: [] }, DEFAULT_SORT, NOW);
-    assert.deepEqual(
-      rows.map((t) => t.id),
-      ["a", "d"],
-    );
-  });
-  it("sottotitolo per stato", () => {
-    const all = [task("x"), task("y", { waiting_on: ["x"] }), task("z")];
-    const pos = queuePositions(all);
-    assert.equal(listSubtitle(all[0], all, pos), "Prossimo in coda");
-    assert.equal(listSubtitle(all[1], all, pos), "attende Task x");
-    assert.equal(listSubtitle({ ...all[1], blocked_by: ["x"] }, all, pos), "bloccato da Task x");
-    const failed = task("f", {
-      status: "failed",
-      fail_reason: "interrupted",
-      note: "interrupted: the app was restarted",
-    });
-    assert.equal(listSubtitle(failed, all, pos), "App riavviata · interrupted: the app was restarted");
-    assert.equal(listSubtitle(all[2], all, pos), "In coda, posizione 3");
-    assert.equal(
-      listSubtitle(task("d", { status: "done", report: { status: "completed", summary: "ok" } }), all, pos),
-      "ok",
-    );
-    assert.equal(
-      listSubtitle(task("f", { status: "failed", note: "stopped by the user" }), all, pos),
-      "stopped by the user",
-    );
-  });
-});
-
-describe("preferenze", () => {
-  it("default con storage assente, vuoto o rotto", () => {
-    assert.deepEqual(readPrefs(null, "w"), defaultPrefs());
-    assert.deepEqual(readPrefs(memory(), "w"), defaultPrefs());
-    assert.deepEqual(readPrefs(memory("{rotto"), "w"), defaultPrefs());
-    assert.deepEqual(readPrefs(memory("[]"), "w"), defaultPrefs());
-  });
-  it("scrittura e lettura per workspace", () => {
-    const m = memory();
-    const p = {
-      view: "list",
-      list: {
-        statuses: ["done"],
-        repos: ["api"],
-        agents: ["ag-one"],
-        sort: { key: "title", desc: false },
-      },
-    };
-    writePrefs(m, "w1", p);
-    writePrefs(m, "w2", { ...defaultPrefs(), view: "graph" });
-    assert.deepEqual(readPrefs(m, "w1"), p);
-    assert.equal(readPrefs(m, "w2").view, "graph");
-    assert.deepEqual(readPrefs(m, "w3"), defaultPrefs());
-  });
-  it("campi di versioni precedenti ignorati", () => {
-    const m = memory(
-      JSON.stringify({ w: { view: "list", ["go" + "al"]: "x", list: { ["groupBy" + "Go" + "al"]: true } } }),
-    );
-    assert.deepEqual(readPrefs(m, "w"), { ...defaultPrefs(), view: "list" });
-  });
-  it("valori non validi scartati", () => {
-    const m = memory(
-      JSON.stringify({
-        w: {
-          view: "boh",
-          list: { statuses: ["done", "x", 3], repos: ["a", 1], agents: ["ag-one", 2], sort: { key: "zzz" } },
-        },
-      }),
-    );
-    const p = readPrefs(m, "w");
-    assert.equal(p.view, "kanban");
-    assert.deepEqual(p.list.statuses, ["done"]);
-    assert.deepEqual(p.list.repos, ["a"]);
-    assert.deepEqual(p.list.agents, ["ag-one"]);
-    assert.deepEqual(p.list.sort, DEFAULT_SORT);
-  });
-  it("accessor che lancia: nessun errore", () => {
-    const boom = {
-      getItem() {
-        throw new Error("blocked");
-      },
-      setItem() {
-        throw new Error("blocked");
-      },
-    };
-    assert.deepEqual(readPrefs(boom, "w"), defaultPrefs());
-    assert.doesNotThrow(() => writePrefs(boom, "w", defaultPrefs()));
-  });
-});
-
-describe("tastiera", () => {
-  it("campi di testo", () => {
-    assert.equal(isTypingTarget({ tagName: "INPUT" }), true);
-    assert.equal(isTypingTarget({ tagName: "textarea" }), true);
-    assert.equal(isTypingTarget({ tagName: "DIV", isContentEditable: true }), true);
-    assert.equal(isTypingTarget({ tagName: "BUTTON" }), false);
-    assert.equal(isTypingTarget(null), false);
   });
 });
 
@@ -376,25 +187,23 @@ describe("form task", () => {
   });
 });
 
-describe("vista Progetto del manager", () => {
-  const ids = (views) => views.map((v) => v.id);
-
-  it("c'e' solo con il Progetto acceso", () => {
-    assert.deepEqual(ids(availableViews(false)), ["kanban", "list", "graph"]);
-    assert.deepEqual(ids(availableViews(true)), ["kanban", "list", "graph", "project"]);
-    assert.equal(MANAGER_VIEWS.find((v) => v.id === "project").label, "Progetto");
+describe("viste della sezione Task", () => {
+  it("Coda, Bacheca e Piano, nell'ordine; la Coda è quella predefinita", () => {
+    assert.deepEqual(
+      TASKS_VIEWS.map((v) => [v.value, v.label]),
+      [
+        ["queue", "Coda"],
+        ["board", "Bacheca"],
+        ["plan", "Piano"],
+      ],
+    );
+    assert.equal(DEFAULT_TASKS_VIEW, "queue");
   });
 
-  it("una vista Progetto ricordata ma non piu' disponibile ripiega sul Kanban", () => {
-    assert.equal(effectiveView("project", false), "kanban");
-    assert.equal(effectiveView("project", true), "project");
-    assert.equal(effectiveView("list", false), "list");
-    assert.equal(effectiveView("graph", true), "graph");
-  });
-
-  it("la vista Progetto si ricorda per workspace", () => {
-    const m = memory();
-    writePrefs(m, "w1", { ...defaultPrefs(), view: "project" });
-    assert.equal(readPrefs(m, "w1").view, "project");
+  it("una vista sconosciuta (anche delle versioni precedenti) non vale", () => {
+    assert.equal(isTasksView("board"), true);
+    assert.equal(isTasksView("kanban"), false);
+    assert.equal(isTasksView("project"), false);
+    assert.equal(isTasksView(undefined), false);
   });
 });

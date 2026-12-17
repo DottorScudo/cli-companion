@@ -1,11 +1,7 @@
 import { useEffect } from "react";
-import { useOfficeShortcut } from "../components/office/useOfficeShortcut";
-import { closeOffice, toggleMaximizeActivePane, toggleManager, toggleOffice, toggleWorld } from "../app/actions/view";
-import { configStore } from "../stores/config";
-import { hubStore } from "../stores/hub";
+import { toggleMaximizeActivePane, toggleManager } from "../app/actions/view";
 import { layoutStore, viewWorkspaceId } from "../stores/layout";
 import { modalOpen, uiStore } from "../stores/ui";
-import { useStore } from "./useStore";
 
 /** Ctrl+Maiusc+<key> senza altri modificatori. */
 function isChord(e: KeyboardEvent, key: string): boolean {
@@ -20,7 +16,7 @@ function useCaptureShortcut(handler: (e: KeyboardEvent) => void): void {
   }, [handler]);
 }
 
-/** Ctrl+Maiusc+B: apre/chiude il Tasks Manager del workspace attivo (non nella vista Globale). */
+/** Ctrl+Maiusc+B: apre la sezione Task del workspace mostrato, o torna alle sue Sessioni. */
 function onToggleManagerKey(e: KeyboardEvent): void {
   if (!isChord(e, "b")) return;
   // Con un dialogo aperto la scorciatoia non fa nulla.
@@ -39,26 +35,8 @@ function onToggleMaximizeKey(e: KeyboardEvent): void {
   toggleMaximizeActivePane();
 }
 
-/** Ctrl+Maiusc+H: passa dai terminali all'Agents HUB e viceversa (solo con l'HUB acceso). */
-function onToggleWorldKey(e: KeyboardEvent): void {
-  if (!isChord(e, "h")) return;
-  if (!hubStore.getState().enabled || modalOpen(uiStore.getState())) return;
-  e.preventDefault();
-  e.stopPropagation();
-  toggleWorld();
-}
-
-/** Scorciatoie globali: Ctrl+Maiusc+B (Tasks Manager), +M (massimizza), +H (Agents HUB), +O (Ufficio). */
+/** Scorciatoie globali di sempre: Ctrl+Maiusc+B (sezione Task) e +M (massimizza). */
 export function useShortcuts(): void {
   useCaptureShortcut(onToggleManagerKey);
   useCaptureShortcut(onToggleMaximizeKey);
-  useCaptureShortcut(onToggleWorldKey);
-
-  // Ufficio: Ctrl+Maiusc+O e pulsante della sidebar. Spegnere i bot lo chiude,
-  // così riaccenderli non lo riapre da solo.
-  const botsEnabled = useStore(configStore, (s) => s.botSettings.enabled);
-  useOfficeShortcut(botsEnabled, toggleOffice);
-  useEffect(() => {
-    if (!botsEnabled) closeOffice();
-  }, [botsEnabled]);
 }

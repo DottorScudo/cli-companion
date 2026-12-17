@@ -354,7 +354,7 @@ mod tests {
 
     #[test]
     fn readable_folders_are_reachable_but_never_editable() {
-        let dir = r"C:\data\hub_attachments\channels\ws-1\*".to_string();
+        let dir = r"C:\data\attachments\sessions\tab-1\*".to_string();
         let json = config_json(&strings(&["edit"]), &[], std::slice::from_ref(&dir)).unwrap();
         let v: Value = serde_json::from_str(&json).unwrap();
         let expected = serde_json::json!([
@@ -365,7 +365,7 @@ mod tests {
         assert_eq!(v["agents"]["build"]["permissions"], expected);
         // Senza regole del workspace il file serve comunque, per la lettura.
         let data = temp_dir("readable");
-        let channel = PathBuf::from(r"C:\data\hub_attachments\channels\ws-1");
+        let channel = PathBuf::from(r"C:\data\attachments\sessions\tab-1");
         let path = OpenCode.prepare(&data, "ws-1", TargetKind::Windows, &[], &[], &[channel]).unwrap().unwrap();
         assert!(std::fs::read_to_string(path).unwrap().contains("external_directory"));
         let skipped = OpenCode.prepare(&data, "ws-2", TargetKind::Windows, &[], &[], &[PathBuf::from("rel")]);

@@ -1,5 +1,5 @@
 // Integrazioni con i coding agent: lettura dell'elenco nello store e azioni
-// della pagina Impostazioni › Integrazioni. Le regole (almeno una abilitata,
+// della pagina Impostazioni › Agenti. Le regole (almeno una abilitata,
 // la predefinita non si disabilita) sono del backend: qui se ne mostra l'errore.
 
 import { api } from "../../lib/tauri";

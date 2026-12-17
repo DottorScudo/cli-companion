@@ -50,11 +50,11 @@ export function launchBlockReason(
   const where = env.status.env_label;
   switch (env.readiness) {
     case "not-found":
-      return `${info.name} non è stato trovato in ${where}: installalo dalle Integrazioni.`;
+      return `${info.name} non è stato trovato in ${where}: installalo da Impostazioni › Agenti.`;
     case "not-installed":
-      return `Il pacchetto di ${info.name} non è installato in ${where}: installalo dalle Integrazioni.`;
+      return `Il pacchetto di ${info.name} non è installato in ${where}: installalo da Impostazioni › Agenti.`;
     case "outdated":
-      return `Il pacchetto di ${info.name} in ${where} è da aggiornare: aggiornalo dalle Integrazioni.`;
+      return `Il pacchetto di ${info.name} in ${where} è da aggiornare: aggiornalo da Impostazioni › Agenti.`;
     case "ready":
     case "disabled":
       return null;

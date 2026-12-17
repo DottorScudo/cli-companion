@@ -17,6 +17,7 @@ import type { FilesGitStatus } from "../bindings/FilesGitStatus.ts";
 import type { FilesListing } from "../bindings/FilesListing.ts";
 import type { FilesOpenAction } from "../bindings/FilesOpenAction.ts";
 import type { FilesRoot } from "../bindings/FilesRoot.ts";
+import type { FilesWriteOutcome } from "../bindings/FilesWriteOutcome.ts";
 import type { GitBranchList } from "../bindings/GitBranchList.ts";
 import type { GitCommit } from "../bindings/GitCommit.ts";
 import type { GitCommitDetail } from "../bindings/GitCommitDetail.ts";
@@ -28,6 +29,11 @@ import type { GitStatusSummary } from "../bindings/GitStatusSummary.ts";
 import type { HeadroomSettings } from "../bindings/HeadroomSettings.ts";
 import type { HeadroomStatus } from "../bindings/HeadroomStatus.ts";
 import type { ChatEvent } from "../bindings/ChatEvent.ts";
+// fase 4a: chat
+import type { Attachment } from "../bindings/Attachment.ts";
+import type { AttachmentPreview } from "../bindings/AttachmentPreview.ts";
+import type { ChatControls } from "../bindings/ChatControls.ts";
+import type { Effort } from "../bindings/Effort.ts";
 import type { ChatFeatures } from "../bindings/ChatFeatures.ts";
 import type { ChatItem } from "../bindings/ChatItem.ts";
 import type { ChatOrigin } from "../bindings/ChatOrigin.ts";
@@ -41,35 +47,8 @@ import type { TodoStatus } from "../bindings/TodoStatus.ts";
 import type { ToolStatus } from "../bindings/ToolStatus.ts";
 import type { TurnOutcome } from "../bindings/TurnOutcome.ts";
 import type { BuiltinLaunch } from "../bindings/BuiltinLaunch.ts";
-import type { ConnectorActionId } from "../bindings/ConnectorActionId.ts";
-import type { ConnectorActionOutcome } from "../bindings/ConnectorActionOutcome.ts";
-import type { ConnectorConfigField } from "../bindings/ConnectorConfigField.ts";
-import type { ConnectorDeleteOutcome } from "../bindings/ConnectorDeleteOutcome.ts";
-import type { ConnectorDescriptor } from "../bindings/ConnectorDescriptor.ts";
-import type { ConnectorInstanceView } from "../bindings/ConnectorInstanceView.ts";
-import type { ConnectorLink } from "../bindings/ConnectorLink.ts";
-import type { ConnectorRoute } from "../bindings/ConnectorRoute.ts";
-import type { ConnectorRouteInput } from "../bindings/ConnectorRouteInput.ts";
-import type { ConnectorStatus } from "../bindings/ConnectorStatus.ts";
 import type { Delivery } from "../bindings/Delivery.ts";
 import type { E2eEvent as E2eUpdateEvent } from "../bindings/E2eEvent.ts";
-import type { HubActionRequest } from "../bindings/HubActionRequest.ts";
-import type { HubAttachment } from "../bindings/HubAttachment.ts";
-import type { HubEvent } from "../bindings/HubEvent.ts";
-import type { HubLanguage } from "../bindings/HubLanguage.ts";
-import type { HubMessage } from "../bindings/HubMessage.ts";
-import type { HubMessageOrigin } from "../bindings/HubMessageOrigin.ts";
-import type { HubNotice } from "../bindings/HubNotice.ts";
-import type { HubSecretary } from "../bindings/HubSecretary.ts";
-import type { HubSecretaryChannels } from "../bindings/HubSecretaryChannels.ts";
-import type { HubSecretaryPreset } from "../bindings/HubSecretaryPreset.ts";
-import type { HubSecretaryStatus } from "../bindings/HubSecretaryStatus.ts";
-import type { HubSecretaryTool } from "../bindings/HubSecretaryTool.ts";
-import type { HubSettings } from "../bindings/HubSettings.ts";
-import type { HubSettingsView } from "../bindings/HubSettingsView.ts";
-import type { HubThread } from "../bindings/HubThread.ts";
-import type { HubThreadRef } from "../bindings/HubThreadRef.ts";
-import type { HubThreadSummary } from "../bindings/HubThreadSummary.ts";
 import type { IntegrationEnv } from "../bindings/IntegrationEnv.ts";
 import type { IntegrationInfo } from "../bindings/IntegrationInfo.ts";
 import type { IntegrationsState } from "../bindings/IntegrationsState.ts";
@@ -114,34 +93,8 @@ export type {
   ChatItem,
   ChatOrigin,
   ChatUsage,
-  ConnectorActionId,
-  ConnectorActionOutcome,
-  ConnectorConfigField,
-  ConnectorDeleteOutcome,
-  ConnectorDescriptor,
-  ConnectorInstanceView,
-  ConnectorLink,
-  ConnectorRoute,
-  ConnectorRouteInput,
-  ConnectorStatus,
   Delivery,
   FileDiff,
-  HubAttachment,
-  HubEvent,
-  HubLanguage,
-  HubMessage,
-  HubMessageOrigin,
-  HubNotice,
-  HubSecretary,
-  HubSecretaryChannels,
-  HubSecretaryPreset,
-  HubSecretaryStatus,
-  HubSecretaryTool,
-  HubSettings,
-  HubSettingsView,
-  HubThread,
-  HubThreadRef,
-  HubThreadSummary,
   IntegrationEnv,
   IntegrationInfo,
   IntegrationsState,
@@ -161,6 +114,9 @@ export type {
   Workspace,
 };
 export type { DeliveryMode } from "../bindings/DeliveryMode.ts";
+// fase 4a: chat
+export type { Attachment, AttachmentPreview, ChatControls, Effort };
+export type { ChatControl } from "../bindings/ChatControl.ts";
 export type { E2eConfig } from "../bindings/E2eConfig.ts";
 export type { Launch } from "../bindings/Launch.ts";
 export type { MergeMethod } from "../bindings/MergeMethod.ts";
@@ -173,9 +129,6 @@ export interface NewWorkspace {
   distro?: string;
   shell?: string;
 }
-
-/** Header con il nome del file di `hub_stage_attachment_bytes` (`FILE_NAME_HEADER` in `hub/attachments/commands.rs`). */
-const HUB_FILE_NAME_HEADER = "x-hub-file-name";
 
 export const api = {
   listWorkspaces: () => invoke<Workspace[]>("list_workspaces"),
@@ -321,18 +274,62 @@ export const api = {
   chatOpen: (tabId: string, agentId: string, onEvent: Channel<ChatEvent>) =>
     invoke<ChatFeatures>("chat_open", { tabId, agentId, onEvent }),
 
-  chatSend: (tabId: string, text: string) => invoke<void>("chat_send", { tabId, text }),
+  /** Con `attachments` (id dello staging) gli allegati passano nella cartella della sessione del tab. */
+  chatSend: (tabId: string, text: string, attachments: readonly string[] = []) =>
+    invoke<void>("chat_send", { tabId, text, attachments }),
 
   chatInterrupt: (tabId: string) => invoke<void>("chat_interrupt", { tabId }),
 
   chatReplyPermission: (tabId: string, permissionId: string, decision: PermissionDecision) =>
     invoke<void>("chat_reply_permission", { tabId, permissionId, decision }),
 
+  /**
+   * Annuncia che il terminale `tabId` si aprirà con l'avvio di `agentId`: alla sua apertura l'agente può prepararsi
+   * (es. un server locale da cui la chat legge la sessione). Va chiamata prima dell'apertura del terminale.
+   */
+  chatStageLaunch: (agentId: string, tabId: string) => invoke<void>("chat_stage_launch", { agentId, tabId }),
+
+  /** La riga di avvio da scrivere nel terminale `tabId`, riscritta dall'agente per la chat (invariata se non serve). */
+  chatLaunchCommand: (tabId: string, command: string) => invoke<string>("chat_launch_command", { tabId, command }),
+
   /** Il tab mostra la chat o il terminale: col terminale i permessi in attesa tornano al dialogo dell'agente. */
   chatSetView: (tabId: string, visible: boolean) => invoke<void>("chat_set_view", { tabId, visible }),
 
   /** Idempotente. */
   chatClose: (tabId: string) => invoke<void>("chat_close", { tabId }),
+
+  // fase 4a: chat
+  /**
+   * Modello, ragionamento e modalita' del composer: cosa offre l'agente (letto dall'agente
+   * nell'ambiente di `tabId`, in memoria per un'ora) e cosa cambia a sessione aperta.
+   */
+  chatControls: (agentId: string, tabId?: string) => invoke<ChatControls>("chat_controls", { agentId, tabId }),
+
+  chatSetModel: (tabId: string, model: string) => invoke<void>("chat_set_model", { tabId, model }),
+
+  /** Uno dei livelli dell'agente: il backend rifiuta quelli che non sa applicare a sessione aperta. */
+  chatSetEffort: (tabId: string, effort: string) => invoke<void>("chat_set_effort", { tabId, effort }),
+
+  chatSetMode: (tabId: string, mode: PermissionMode) => invoke<void>("chat_set_mode", { tabId, mode }),
+
+  /** Copia nello staging un file scelto con il dialog del sistema. */
+  attachmentsStageFile: (path: string) => invoke<Attachment>("attachments_stage_file", { path }),
+
+  /** Mette nello staging i byte (base64) di un file incollato o trascinato. */
+  attachmentsStageBytes: (name: string, dataBase64: string) =>
+    invoke<Attachment>("attachments_stage_bytes", { name, dataBase64 }),
+
+  /** Toglie dallo staging gli allegati rimossi dal composer. */
+  attachmentsDiscard: (ids: readonly string[]) => invoke<void>("attachments_discard", { ids }),
+
+  attachmentsList: (session: string) => invoke<Attachment[]>("attachments_list", { session }),
+
+  /** Anteprima di un'immagine: nello staging (`session` null) o gia' inviata nella sessione. */
+  attachmentsPreview: (session: string | null, id: string) =>
+    invoke<AttachmentPreview>("attachments_preview", { session, id }),
+
+  /** Toglie gli allegati della sessione (tab chiuso dall'utente). */
+  attachmentsForgetSession: (session: string) => invoke<void>("attachments_forget_session", { session }),
 
   testAgentNotify: () => invoke<string>("test_agent_notify"),
 
@@ -342,21 +339,9 @@ export const api = {
   showAgentNotification: (tabId: string, title: string, body: string) =>
     invoke<void>("show_agent_notification", { tabId, title, body }),
 
-  /** Toast cliccabile di un thread dell'HUB (solo Windows): al click focus + `hub-notification-activated`. */
-  showHubNotification: (channel: string, threadId: string, title: string, body: string) =>
-    invoke<void>("show_hub_notification", { channel, threadId, title, body }),
-
   setShowUsage: (enabled: boolean) => invoke<LaunchSettings>("set_show_usage", { enabled }),
 
   getBotSettings: () => invoke<BotSettings>("get_bot_settings"),
-
-  setBotSettings: (enabled: boolean, names: string[]) => invoke<BotSettings>("set_bot_settings", { enabled, names }),
-
-  resetBotNames: () => invoke<BotSettings>("reset_bot_names"),
-
-  setBotImage: (name: string, png: string, color: string) => invoke<BotSettings>("set_bot_image", { name, png, color }),
-
-  removeBotImage: (name: string) => invoke<BotSettings>("remove_bot_image", { name }),
 
   // Bot-agente (backend: src-tauri/src/bots/commands.rs): globali, salvati in bots.json.
   // Le modifiche restituiscono le impostazioni dei bot salvate.
@@ -369,7 +354,7 @@ export const api = {
   /** Rifiutato per il Bot `general`. */
   deleteAgentBot: (id: string) => invoke<BotSettings>("delete_agent_bot", { id }),
 
-  /** Compito, modello, effort e skill tornano quelli del predefinito; nome e immagine restano. */
+  /** Compito, modello, effort e skill tornano quelli del predefinito; il nome resta. */
   restoreAgentBotPreset: (id: string) => invoke<BotSettings>("restore_agent_bot_preset", { id }),
 
   /** Ricrea i Bot predefiniti che mancano. */
@@ -377,112 +362,6 @@ export const api = {
 
   /** Skill selezionabili per un Bot: del plugin, poi dell'utente. */
   listBotSkills: () => invoke<BotSkillOption[]>("list_bot_skills"),
-
-  // Agents HUB (backend: src-tauri/src/hub). `channel` = "general" o l'id di un workspace.
-  // Le impostazioni si leggono e scrivono anche con l'HUB spento; ogni comando
-  // ritorna quelle salvate con la sola presenza della API key (mai la chiave).
-  hubGetSettings: () => invoke<HubSettingsView>("hub_get_settings"),
-
-  hubSetEnabled: (enabled: boolean) => invoke<HubSettingsView>("hub_set_enabled", { enabled }),
-
-  /** Endpoint compatibile OpenAI e modello; stringhe vuote = non configurato. */
-  hubSetProvider: (baseUrl: string, model: string) => invoke<HubSettingsView>("hub_set_provider", { baseUrl, model }),
-
-  /** Salva la API key nel portachiavi del sistema. */
-  hubSetApiKey: (key: string) => invoke<HubSettingsView>("hub_set_api_key", { key }),
-
-  hubClearApiKey: () => invoke<HubSettingsView>("hub_clear_api_key"),
-
-  hubSetLanguage: (language: HubLanguage) => invoke<HubSettingsView>("hub_set_language", { language }),
-
-  hubSetNotifications: (enabled: boolean) => invoke<HubSettingsView>("hub_set_notifications", { enabled }),
-
-  hubSetSession: (idleMinutes: number, maxSteps: number) =>
-    invoke<HubSettingsView>("hub_set_session", { idleMinutes, maxSteps }),
-
-  /** I segretari predefiniti, con i testi per l'interfaccia. */
-  hubListSecretaryPresets: () => invoke<HubSecretaryPreset[]>("hub_list_secretary_presets"),
-
-  /** `channels` null = tutti i canali; altrimenti "general" o id di workspace. `preset` = id del preset da cui nasce. */
-  hubCreateSecretary: (
-    name: string,
-    systemPrompt: string,
-    tools: HubSecretaryTool[],
-    channels: string[] | null,
-    preset: string | null,
-  ) => invoke<HubSettingsView>("hub_create_secretary", { name, systemPrompt, tools, channels, preset }),
-
-  /** Riporta prompt e tool del segretario a quelli del suo preset; nome, immagine e canali restano. */
-  hubRestoreSecretaryPreset: (name: string) => invoke<HubSettingsView>("hub_restore_secretary_preset", { name }),
-
-  /** Sostituisce i campi del segretario `name` (anche il nome); l'immagine resta. */
-  hubUpdateSecretary: (
-    name: string,
-    newName: string,
-    systemPrompt: string,
-    tools: HubSecretaryTool[],
-    channels: string[] | null,
-  ) => invoke<HubSettingsView>("hub_update_secretary", { name, newName, systemPrompt, tools, channels }),
-
-  hubDeleteSecretary: (name: string) => invoke<HubSettingsView>("hub_delete_secretary", { name }),
-
-  hubSetSecretaryImage: (name: string, png: string, color: string) =>
-    invoke<HubSettingsView>("hub_set_secretary_image", { name, png, color }),
-
-  hubRemoveSecretaryImage: (name: string) => invoke<HubSettingsView>("hub_remove_secretary_image", { name }),
-
-  hubListThreads: (channel: string) => invoke<HubThreadSummary[]>("hub_list_threads", { channel }),
-
-  hubGetThread: (channel: string, threadId: string) => invoke<HubThread>("hub_get_thread", { channel, threadId }),
-
-  hubCreateThread: (channel: string, title: string) => invoke<HubThread>("hub_create_thread", { channel, title }),
-
-  /**
-   * Messaggio dell'utente; `replyTo` = id di un messaggio dello stesso thread; `attachments` = id degli allegati
-   * già caricati con `hubStageAttachment*` (con almeno uno il testo può essere vuoto).
-   */
-  hubSend: (
-    channel: string,
-    threadId: string,
-    body: string,
-    replyTo: string | null = null,
-    attachments: string[] = [],
-  ) => invoke<HubMessage>("hub_send", { channel, threadId, body, replyTo, attachments }),
-
-  /**
-   * Decide la richiesta di azione di un segretario (la scheda nel thread): `confirm` la esegue,
-   * altrimenti la annulla. Una richiesta scaduta o non più valida torna aggiornata (stato e nota)
-   * senza errore; una già decisa è un errore.
-   */
-  hubResolveActionRequest: (channel: string, threadId: string, messageId: string, confirm: boolean) =>
-    invoke<HubActionRequest>("hub_resolve_action_request", { channel, threadId, messageId, confirm }),
-
-  /** Chiude (`closed`) o riapre il thread; riaprire non sveglia nessun segretario. Torna il thread aggiornato. */
-  hubSetThreadState: (channel: string, threadId: string, closed: boolean) =>
-    invoke<HubThreadSummary>("hub_set_thread_state", { channel, threadId, closed }),
-
-  /** Elimina il thread (aperto o chiuso) e i suoi allegati; i task collegati restano sulla board. */
-  hubDeleteThread: (channel: string, threadId: string) => invoke<void>("hub_delete_thread", { channel, threadId }),
-
-  /** Carica nello staging il file scelto con il dialog (percorso assoluto); poi l'id va a `hubSend`. */
-  hubStageAttachmentFile: (path: string) => invoke<HubAttachment>("hub_stage_attachment_file", { path }),
-
-  /** Carica nello staging i byte di un file senza percorso (immagine incollata, file trascinato). */
-  hubStageAttachmentBytes: (name: string, bytes: Uint8Array) =>
-    invoke<HubAttachment>("hub_stage_attachment_bytes", bytes, {
-      headers: { [HUB_FILE_NAME_HEADER]: encodeURIComponent(name) },
-    }),
-
-  /** I byte di un allegato (per l'anteprima con un Blob URL). */
-  hubReadAttachment: (channel: string, threadId: string, attachmentId: string) =>
-    invoke<ArrayBuffer>("hub_read_attachment", { channel, threadId, attachmentId }),
-
-  /** Percorso assoluto di un allegato (per aprirlo con l'app predefinita). */
-  hubAttachmentPath: (channel: string, threadId: string, attachmentId: string) =>
-    invoke<string>("hub_attachment_path", { channel, threadId, attachmentId }),
-
-  /** Segretari svegli adesso, per canale e thread (poi `hub-secretary-status`). */
-  hubSecretaryStatus: () => invoke<HubSecretaryStatus[]>("hub_secretary_status"),
 
   // Progetto del workspace (backend: src-tauri/src/project/commands.rs). Si legge anche spento;
   // ogni modifica emette `project-update`.
@@ -498,57 +377,6 @@ export const api = {
 
   projectBacklogClose: (workspaceId: string, itemId: string) =>
     invoke<ProjectView>("project_backlog_close", { workspaceId, itemId }),
-
-  // Connettori dell'Agents HUB (backend: src-tauri/src/connectors/commands). I segreti
-  // passano solo da `connectorSetSecret` e non tornano mai: si vede se uno slot è impostato.
-  connectorListDescriptors: () => invoke<ConnectorDescriptor[]>("connector_list_descriptors"),
-
-  connectorListInstances: () => invoke<ConnectorInstanceView[]>("connector_list_instances"),
-
-  /** Lo stato di salute di tutte le istanze (poi `connector-status`). */
-  connectorStatus: () => invoke<ConnectorStatus[]>("connector_status"),
-
-  /** Crea un'istanza disabilitata; i segreti si impostano dopo. */
-  connectorCreateInstance: (connector: string, label: string, config: Record<string, unknown>) =>
-    invoke<ConnectorInstanceView>("connector_create_instance", { connector, label, config }),
-
-  connectorUpdateInstance: (id: string, label: string, config: Record<string, unknown>) =>
-    invoke<ConnectorInstanceView>("connector_update_instance", { id, label, config }),
-
-  connectorDeleteInstance: (id: string) => invoke<ConnectorDeleteOutcome>("connector_delete_instance", { id }),
-
-  connectorSetEnabled: (id: string, enabled: boolean) =>
-    invoke<ConnectorInstanceView>("connector_set_enabled", { id, enabled }),
-
-  connectorSetSecret: (id: string, slot: string, value: string) =>
-    invoke<ConnectorInstanceView>("connector_set_secret", { id, slot, value }),
-
-  connectorClearSecret: (id: string, slot: string) =>
-    invoke<ConnectorInstanceView>("connector_clear_secret", { id, slot }),
-
-  /** Prova di credenziali e rete (azione `test`, se il connettore la dichiara). */
-  connectorTest: (id: string) => invoke<ConnectorActionOutcome>("connector_test", { id }),
-
-  /** Un'azione dichiarata dal connettore; con `pair` l'esito porta il codice di abbinamento. */
-  connectorRunAction: (id: string, action: ConnectorActionId) =>
-    invoke<ConnectorActionOutcome>("connector_run_action", { id, action }),
-
-  /** Le regole, filtrabili per canale e per thread (quelle che puntano a quel thread). */
-  connectorListRoutes: (channel: string | null, threadId: string | null) =>
-    invoke<ConnectorRoute[]>("connector_list_routes", { channel, threadId }),
-
-  connectorCreateRoute: (instance: string, route: ConnectorRouteInput) =>
-    invoke<ConnectorRoute>("connector_create_route", { instance, route }),
-
-  connectorUpdateRoute: (id: string, route: ConnectorRouteInput) =>
-    invoke<ConnectorRoute>("connector_update_route", { id, route }),
-
-  connectorDeleteRoute: (id: string) => invoke<void>("connector_delete_route", { id }),
-
-  /** Gli account esterni collegati a un'istanza di contatto. */
-  connectorListLinks: (instance: string) => invoke<ConnectorLink[]>("connector_list_links", { instance }),
-
-  connectorDeleteLink: (id: string) => invoke<void>("connector_delete_link", { id }),
 
   agentUsageLimits: (agentId: string, env: string) => invoke<UsageLimitsReply>("agent_usage_limits", { agentId, env }),
 
@@ -610,6 +438,13 @@ export const api = {
   /** Task manuale (senza proposta); l'id lo genera il backend dal titolo. */
   taskCreate: (workspaceId: string, spec: NewTaskSpec) => invoke<BoardView>("task_create", { workspaceId, spec }),
 
+  /**
+   * Task di pianificazione creato a mano: entra in coda (`PlanRequest`). Legge titolo, richiesta (`task`) e, se
+   * presenti, `model`, `repo` e `bot`; dipendenze e E2E non servono a un piano.
+   */
+  planTaskCreate: (workspaceId: string, spec: Pick<NewTaskSpec, "title" | "task" | "model" | "repo" | "bot">) =>
+    invoke<BoardView>("plan_task_create", { workspaceId, spec }),
+
   /** Solo i task Da fare / Falliti; `repo` e `model` a null tornano al valore predefinito. */
   taskUpdate: (workspaceId: string, taskId: string, patch: TaskPatch) =>
     invoke<BoardView>("task_update", { workspaceId, taskId, patch }),
@@ -652,6 +487,31 @@ export const api = {
   deleteScrollback: (tabId: string) => invoke<void>("delete_scrollback", { tabId }),
 
   pruneScrollback: (keep: string[]) => invoke<void>("prune_scrollback", { keep }),
+
+  // backend fasi 3, 5, 6
+  // Salvataggio dell'editor (tab File): `expectedHash` e' `FilesContent.hash` letto all'apertura (null per un file
+  // nuovo, con `create`). Un file cambiato nel frattempo risponde `{ result: "conflict", current }`, non un errore.
+  filesWrite: (
+    workspaceId: string,
+    root: FilesRoot,
+    relPath: string,
+    text: string,
+    expectedHash: string | null,
+    create: boolean = false,
+  ) => invoke<FilesWriteOutcome>("files_write", { workspaceId, root, relPath, text, expectedHash, create }),
+  // "Apri in": VS Code sulla cartella del workspace (con `path`, relativo con "/", anche sul file) e il terminale.
+  openInEditor: (workspaceId: string, path: string | null = null) =>
+    invoke<void>("open_in_editor", { workspaceId, path }),
+  openInTerminal: (workspaceId: string) => invoke<void>("open_in_terminal", { workspaceId }),
+  // Consegna dal pannello della sessione (backend: src-tauri/src/git/publish.rs), sulla radice dell'editor.
+  // `paths`: relativi alla radice, con "/". Risposte: hash corto del commit, nome del branch, indirizzo della pull request.
+  gitCommit: (workspaceId: string, root: FilesRoot, paths: string[], message: string) =>
+    invoke<string>("git_commit", { workspaceId, root, paths, message }),
+  gitPush: (workspaceId: string, root: FilesRoot) => invoke<string>("git_push", { workspaceId, root }),
+  gitPrCreate: (workspaceId: string, root: FilesRoot, title: string, body: string) =>
+    invoke<string>("git_pr_create", { workspaceId, root, title, body }),
+  // Shell del workspace dopo la creazione (null o vuota = predefinita); vale per i terminali aperti da ora.
+  setWorkspaceShell: (id: string, shell: string | null) => invoke<Workspace>("set_workspace_shell", { id, shell }),
 };
 
 /** Eventi emessi dal backend con il tipo del loro payload (usati da `useTauriEvent`). */
@@ -667,11 +527,5 @@ export interface TauriEvents {
   "agent-event": AgentEvent;
   "integrations-changed": IntegrationsState;
   "store-warning": StoreWarning;
-  "hub-update": HubThreadSummary;
-  "hub-notify": HubNotice;
-  "hub-notification-activated": HubThreadRef;
-  "hub-thread-removed": HubThreadRef;
-  "hub-secretary-status": HubSecretaryStatus[];
-  "connector-status": ConnectorStatus[];
   "project-update": ProjectView;
 }

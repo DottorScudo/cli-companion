@@ -1,0 +1,12 @@
+data: {"type":"session.execution.started","data":{"sessionID":"ses_1"}}
+
+data: {"type":"session.tool.called","data":{"sessionID":"ses_1","callID":"call_9","name":"bash","input":{"command":"echo hi > perm.txt"}}}
+
+data: {"type":"permission.asked","data":{"id":"per_1","sessionID":"ses_1","action":"shell","resources":["echo hi > perm.txt"],"save":["echo *"],"source":{"type":"tool","callID":"call_9"}}}
+
+data: {"type":"permission.replied","data":{"sessionID":"ses_1","requestID":"per_1","decision":"once"}}
+
+data: {"type":"session.tool.success","data":{"sessionID":"ses_1","callID":"call_9","output":""}}
+
+data: {"type":"session.execution.succeeded","data":{"sessionID":"ses_1"}}
+

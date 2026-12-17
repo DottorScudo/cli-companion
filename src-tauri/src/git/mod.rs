@@ -1,6 +1,7 @@
-//! Comandi Git di sola lettura per la UI: stato del checkout, storia, branch e
-//! dettaglio dei commit di un repository del workspace. Nulla che modifichi il
-//! repository (niente fetch, checkout, reset).
+//! Comandi Git per la UI, quasi tutti di sola lettura: stato del checkout, storia, branch e
+//! dettaglio dei commit di un repository del workspace. Le uniche
+//! scritture sono la consegna dal pannello della sessione (`publish`: commit, push,
+//! pull request); niente fetch, checkout, reset.
 //!
 //! - `commands`: i comandi Tauri (validano, risolvono il workspace, delegano).
 //! - `status`, `log`, `branches`, `commit`: una query ciascuno, con il parsing
@@ -21,6 +22,7 @@ mod input;
 mod integration_tests;
 mod log;
 mod pr_cache;
+mod publish;
 mod pull_requests;
 pub(crate) mod runner;
 mod status;
@@ -28,3 +30,4 @@ mod status;
 pub(crate) mod testing;
 
 pub use commands::*;
+pub use publish::*;

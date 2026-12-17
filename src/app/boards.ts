@@ -9,7 +9,7 @@ export function storeBoard(board: BoardView): void {
   boardsStore.store(board);
 }
 
-/** Caricamento (o ricaricamento) di una board; l'errore si mostra solo nel Tasks Manager. */
+/** Caricamento (o ricaricamento) di una board; l'errore si mostra solo nella sezione Task. */
 export function loadBoard(workspaceId: string): void {
   api
     .boardGet(workspaceId)

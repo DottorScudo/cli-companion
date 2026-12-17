@@ -1,0 +1,151 @@
+{
+ "data": [
+  {
+   "id": "01a280a3-4d79-79b3-a886-08dc8741255e",
+   "clientTurnId": null,
+   "rootTurnId": "01a280a3-4d79-79b3-a886-08dc8741255e",
+   "items": [
+    {
+     "type": "userMessage",
+     "id": "01a280a3-4da1-74e3-943a-4bbddf3fb6a7",
+     "clientId": null,
+     "content": [
+      {
+       "type": "text",
+       "text": "RUNCMD echo ciao > out2.txt",
+       "text_elements": []
+      }
+     ],
+     "startedAtMs": 1797454515621,
+     "completedAtMs": 1797454515621
+    },
+    {
+     "type": "reasoning",
+     "id": "rs_20",
+     "summary": [
+      "Devo eseguire il comando richiesto."
+     ],
+     "content": [],
+     "startedAtMs": 1797454515639,
+     "completedAtMs": 1797454515640
+    },
+    {
+     "type": "commandExecution",
+     "id": "call_20",
+     "pluginId": null,
+     "scriptPath": null,
+     "command": "\"C:\\\\tools\\\\pwsh.exe\" -Command 'echo ciao > out2.txt'",
+     "cwd": "C:\\work\\proj",
+     "processId": null,
+     "source": "agent",
+     "status": "declined",
+     "commandActions": [
+      {
+       "type": "unknown",
+       "command": "echo ciao > out2.txt"
+      }
+     ],
+     "aggregatedOutput": null,
+     "exitCode": null,
+     "durationMs": null,
+     "startedAtMs": 1797454515667,
+     "completedAtMs": 1797454515668
+    },
+    {
+     "type": "agentMessage",
+     "moderation": null,
+     "id": "msg_21",
+     "text": "Comando eseguito, ecco il risultato.",
+     "phase": null,
+     "memoryCitation": null,
+     "delivery": null,
+     "questions": null,
+     "startedAtMs": 1797454515692,
+     "completedAtMs": 1797454515692
+    }
+   ],
+   "itemsView": "full",
+   "status": "completed",
+   "error": null,
+   "startedAt": 1797454515,
+   "completedAt": 1797454515,
+   "durationMs": 119,
+   "metadata": null
+  },
+  {
+   "id": "01a280a3-49cd-77c0-aa7b-a135395c7cf4",
+   "clientTurnId": null,
+   "rootTurnId": "01a280a3-49cd-77c0-aa7b-a135395c7cf4",
+   "items": [
+    {
+     "type": "userMessage",
+     "id": "01a280a3-4a27-70f2-9177-64e3b563ea64",
+     "clientId": null,
+     "content": [
+      {
+       "type": "text",
+       "text": "RUNCMD echo ciao > out1.txt",
+       "text_elements": []
+      }
+     ],
+     "startedAtMs": 1797454514731,
+     "completedAtMs": 1797454514731
+    },
+    {
+     "type": "reasoning",
+     "id": "rs_18",
+     "summary": [
+      "Devo eseguire il comando richiesto."
+     ],
+     "content": [],
+     "startedAtMs": 1797454514755,
+     "completedAtMs": 1797454514756
+    },
+    {
+     "type": "commandExecution",
+     "id": "call_18",
+     "pluginId": null,
+     "scriptPath": null,
+     "command": "\"C:\\\\tools\\\\pwsh.exe\" -Command 'echo ciao > out1.txt'",
+     "cwd": "C:\\work\\proj",
+     "processId": "19987",
+     "source": "unifiedExecStartup",
+     "status": "completed",
+     "commandActions": [
+      {
+       "type": "unknown",
+       "command": "echo ciao > out1.txt"
+      }
+     ],
+     "aggregatedOutput": null,
+     "exitCode": 0,
+     "durationMs": 359,
+     "startedAtMs": 1797454514786,
+     "completedAtMs": 1797454515309
+    },
+    {
+     "type": "agentMessage",
+     "moderation": null,
+     "id": "msg_19",
+     "text": "Comando eseguito, ecco il risultato.",
+     "phase": null,
+     "memoryCitation": null,
+     "delivery": null,
+     "questions": null,
+     "startedAtMs": 1797454515335,
+     "completedAtMs": 1797454515336
+    }
+   ],
+   "itemsView": "full",
+   "status": "completed",
+   "error": null,
+   "startedAt": 1797454514,
+   "completedAt": 1797454515,
+   "durationMs": 699,
+   "metadata": null
+  }
+ ],
+ "itemsRevision": null,
+ "nextCursor": null,
+ "backwardsCursor": "{\"requestedThreadId\":\"01a280a3-499e-79b0-816b-dd0376681d8a\",\"rolloutOrdinal\":21,\"includeAnchor\":true,\"scope\":{\"kind\":\"turns\"}}"
+}

@@ -14,7 +14,8 @@
 //! MCP), `worker` (stati del worker e tabella degli hook), `persist` (busta e
 //! schema del file, riga dell'archivio), `legacy` (migrazioni dello schema),
 //! `recovery` (recupero dopo un riavvio), `archive` (task conclusi da archiviare),
-//! `review` e `plan` (regole dei task di revisione e pianificazione),
+//! `review` e `plan` (regole dei task di revisione e pianificazione), `phase` (fase
+//! di un task in corso: Prepara, Lavora, Verifica, Consegna),
 //! `relocation` (task che impediscono di cambiare la cartella del workspace).
 
 mod agent;
@@ -29,6 +30,7 @@ mod legacy_settings;
 mod lifecycle;
 mod model;
 mod persist;
+mod phase;
 mod plan;
 mod question;
 mod queue;
@@ -67,8 +69,9 @@ pub use model::{
     STOPPED_NOTE, SUMMARY_MAX, TASK_MAX, TITLE_MAX,
 };
 pub use persist::{archive_line, board_store};
+pub use phase::TaskPhase;
 pub use plan::{check_kind_input, check_plan_report, check_plan_spec, PLAN_KIND_RESERVED};
-pub use question::{parse_question, TaskQuestion, ANSWER_MAX, OPTIONS_MAX, OPTION_MAX, QUESTIONS_KEPT, QUESTION_MAX};
+pub use question::{parse_question, TaskQuestion, OPTIONS_MAX, OPTION_MAX, QUESTIONS_KEPT, QUESTION_MAX};
 pub use relocation::{relocation_blockers, relocation_refusal};
 pub use report::{build_report, parse_report_fields, ReportFields, TaskReport, TestRun, DIFFSTAT_MAX};
 pub use review::{check_review_deps, check_verdict, reviewed_tasks, TaskKind, Verdict};

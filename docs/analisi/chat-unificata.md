@@ -6,7 +6,7 @@
 > (`@earendil-works/pi-coding-agent`). Gli esperimenti sono stati fatti in
 > `F:\Temp\claude\chatexp\` (fuori dal repo) e sono descritti nella sezione 7.
 > I path dei pacchetti npm si intendono sotto `C:\Users\jacob\AppData\Roaming\npm\node_modules\`.
-> Concept visivo: `docs/design/nuova-ui-mockup.html`, schermata 6.
+> Concept visivo: `docs/archivio/nuova-ui-mockup.html`, schermata 6 (archiviato: il riferimento attuale è `docs/design/cli-companion-essenziale.html`).
 
 ## Sintesi
 
@@ -487,6 +487,19 @@ dove indicato).
    complete_task…"). Prova che plugin e regole vivono nel server, e che col
    server avviato dall'app con l'ambiente del tab le notifiche continuano a
    funzionare.
+
+**Limiti noti dell'adattatore** (revisione finale):
+- `GET /api/session/{id}/message` non risulta paginato: la risposta si legge
+  per intero fino a 64 MiB; oltre la chat non e' disponibile e lo dice. Una
+  risposta troncata o non JSON e' un errore (mai una storia vuota) e la
+  riconnessione, dopo 8 tentativi falliti di fila, chiude la chat col motivo.
+- Il flusso `GET /api/event` non ha un timeout di inattivita': non risulta che
+  il server mandi keep-alive, quindi un timeout spezzerebbe le sessioni ferme.
+  Un server che muore chiude il socket e la chat se ne accorge.
+- Alla (ri)connessione si rileggono `GET /api/session/{id}/permission`: le
+  richieste aperte prima del collegamento tornano come card.
+- Con `--continue`/`-c`/`--fork` nella riga di avvio il tab parte senza chat
+  (riscriverle in `--session` ne cambierebbe il senso).
 
 **Non provato**: il TUI interattivo `opencode --server <url>` (serve un
 terminale vero). L'help lo documenta ed è il comportamento predefinito del TUI

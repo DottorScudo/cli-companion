@@ -1,20 +1,22 @@
 import { Loader2 } from "lucide-react";
 import Sidebar from "./sidebar/Sidebar";
 import SidebarFooter from "./sidebar/SidebarFooter";
+import SidebarNav from "./sidebar/SidebarNav";
 import { useStore } from "../hooks/useStore";
-import { useSidebarFooterShown } from "../hooks/useView";
 import { uiStore } from "../stores/ui";
 import { workspacesStore } from "../stores/workspaces";
 
-/** Colonna di sinistra dei terminali: elenco dei workspace (o caricamento / errore) e, senza la barra dei mondi, il piede con le Impostazioni. */
+/**
+ * Sidebar: Home e "In attesa di te", l'albero workspace → sessioni (o caricamento / errore) e il piede con
+ * limiti di utilizzo e Impostazioni.
+ */
 export default function AppSidebar() {
   const status = useStore(workspacesStore, (s) => s.status);
   const error = useStore(workspacesStore, (s) => s.error);
   const sessionReady = useStore(uiStore, (s) => s.sessionReady);
-  const footerShown = useSidebarFooterShown();
 
   return (
-    <aside className="flex w-[260px] flex-shrink-0 flex-col overflow-hidden border-r bg-base">
+    <aside aria-label="Navigazione" className="flex w-[264px] flex-shrink-0 flex-col overflow-hidden border-r bg-base">
       {status === "error" ? (
         <div className="p-4">
           <p className="text-[13px] text-destructive">{error}</p>
@@ -25,9 +27,12 @@ export default function AppSidebar() {
           Caricamento…
         </div>
       ) : (
-        <Sidebar />
+        <>
+          <SidebarNav />
+          <Sidebar />
+        </>
       )}
-      {footerShown && <SidebarFooter />}
+      <SidebarFooter />
     </aside>
   );
 }

@@ -30,7 +30,7 @@
 //! - `roles`: tabella unica dei metodi RPC e dei ruoli che possono chiamarli.
 //! - `state`, `host`, `rpc`: stato Tauri, effetti verso l'esterno, smistamento RPC.
 //! - `agent_probe`: prontezza degli agenti nel target del workspace, in cache.
-//! - `questions`: domande dei worker all'utente (`ask_user`) e consegna della risposta (tasti in `pty::keys`).
+//! - `questions`: domande dei worker all'utente (`ask_user`), chiuse quando l'utente risponde nel terminale.
 //! - `boards`, `worktrees`, `review`, `planner`, `settings`, `skills`, `e2e`, `auto`:
 //!   operazioni sulle board e funzioni dei singoli ambiti.
 
@@ -82,11 +82,7 @@ pub use agent_probe::integrations_changed;
 use auth::authenticate;
 pub use auth::SessionCredential;
 use auth::SessionKeys;
-pub use bridge::{
-    answer_question, board_views, decide_hub_proposal, defer, flush_on_exit, goal_tasks, handle_rpc, hub_board_set,
-    hub_task_action, hub_task_move, hub_task_update, hub_task_update_check, load_boards, on_hook_event,
-    queue_hub_plan_task, user_input, IpcBridge,
-};
+pub use bridge::{defer, flush_on_exit, goal_tasks, handle_rpc, load_boards, on_hook_event, user_input, IpcBridge};
 pub use commands::*;
 pub(crate) use hooks::path_exists_real;
 pub use host::{Host, TauriHost};

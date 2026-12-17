@@ -1,6 +1,8 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FileText, SearchX } from "lucide-react";
 import type { Workspace } from "../../lib/tauri";
+import { isDirty } from "../../lib/editorModel";
+import type { EditorModel } from "../../lib/editorModel";
 import { stateOf } from "../../lib/fileGit";
 import { joinNativePath } from "../../lib/filePaths";
 import { buildRows, isDir, isEntryRow, ROOT_DIR } from "../../lib/fileTree";
@@ -10,7 +12,7 @@ import type { FileView } from "../../lib/fileViews";
 import type { PanelWidthMode } from "../../lib/taskPanelView";
 import { cn } from "@/lib/utils";
 import GitNotice, { GitLoading } from "../git/GitNotice";
-import FilePreview from "./FilePreview";
+import FileEditor from "../editor/FileEditor";
 import FileToolbar from "./FileToolbar";
 import FileTree from "./FileTree";
 import FolderBar from "./FolderBar";
@@ -28,6 +30,13 @@ interface FileBrowserProps {
   /** Il pannello e' in modalita' larga: a destra compare l'anteprima. */
   wide: boolean;
   setWidth: (mode: PanelWidthMode) => void;
+  /** File aperto, deciso da fuori (il pannello della sessione); assente = lo sceglie l'albero. */
+  selectedPath?: string | null;
+  onSelectedPathChange?: (path: string | null) => void;
+  /** Pannello stretto: con un file aperto si vede solo l'editor, con un pulsante per tornare all'albero. */
+  stacked?: boolean;
+  /** Quanti file hanno modifiche non salvate, a ogni cambio. */
+  onDirtyCountChange?: (count: number) => void;
 }
 
 /**
@@ -41,6 +50,10 @@ export default function FileBrowser({
   onShowIgnoredChange,
   wide,
   setWidth,
+  selectedPath: controlledPath,
+  onSelectedPathChange,
+  stacked = false,
+  onDirtyCountChange,
 }: FileBrowserProps) {
   const workspaceId = workspace.id;
   // La `key` e' `view.id`: per tutta la vita del componente la radice e' la stessa. Tenerne una copia
@@ -48,7 +61,33 @@ export default function FileBrowser({
   const [root] = useState(view.root);
   const [reloadKey, setReloadKey] = useState(0);
   const [query, setQuery] = useState("");
-  const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [ownSelectedPath, setOwnSelectedPath] = useState<string | null>(null);
+  const selectedPath = controlledPath !== undefined ? controlledPath : ownSelectedPath;
+  const setSelectedPath = (path: string | null) => {
+    setOwnSelectedPath(path);
+    onSelectedPathChange?.(path);
+  };
+  // Le bozze dei file aperti nell'editor: cambiando file non si perdono, e l'albero segna quelle non salvate.
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, EditorModel>>(new Map());
+  const dirty = useMemo(() => new Set(drafts.keys()), [drafts]);
+  const keepDraft = useCallback((path: string, model: EditorModel) => {
+    setDrafts((prev) => {
+      if (!isDirty(model)) {
+        if (!prev.has(path)) return prev;
+        const next = new Map(prev);
+        next.delete(path);
+        return next;
+      }
+      return new Map(prev).set(path, model);
+    });
+  }, []);
+  const reportDirty = useRef(onDirtyCountChange);
+  useEffect(() => {
+    reportDirty.current = onDirtyCountChange;
+  });
+  useEffect(() => {
+    reportDirty.current?.(dirty.size);
+  }, [dirty]);
   const [activePath, setActivePath] = useState<string | null>(null);
 
   const tree = useFileTree(workspaceId, root, showIgnored, reloadKey);
@@ -110,11 +149,30 @@ export default function FileBrowser({
         activePath={activePath}
         selectedPath={selectedPath}
         git={git.index}
+        dirty={dirty}
         onPick={pick}
         onKeyAction={applyKey}
       />
     );
   }
+
+  const editor =
+    selectedPath === null ? null : (
+      <FileEditor
+        key={selectedPath}
+        workspaceId={workspaceId}
+        root={root}
+        relPath={selectedPath}
+        refreshKey={reloadKey}
+        nativePath={nativePathOf(selectedPath)}
+        gitState={stateOf(git.index, selectedPath)}
+        stored={drafts.get(selectedPath)}
+        onModel={keepDraft}
+        onBack={wide ? undefined : () => setSelectedPath(null)}
+      />
+    );
+  // Stretto e con un file aperto: solo l'editor, l'albero e' un passo indietro.
+  if (stacked && !wide && editor) return <div className="flex min-h-0 flex-1">{editor}</div>;
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -142,24 +200,14 @@ export default function FileBrowser({
         )}
       </div>
       {wide &&
-        (selectedPath === null ? (
+        (editor ?? (
           <div className="flex min-w-0 flex-1 items-center justify-center">
             <GitNotice
               icon={FileText}
               title="Nessun file scelto"
-              detail="Scegli un file dall'albero per vederne il contenuto, in sola lettura."
+              detail="Scegli un file dall'albero per aprirlo, modificarlo e salvarlo."
             />
           </div>
-        ) : (
-          <FilePreview
-            key={selectedPath}
-            workspaceId={workspaceId}
-            root={root}
-            relPath={selectedPath}
-            reloadKey={reloadKey}
-            nativePath={nativePathOf(selectedPath)}
-            gitState={stateOf(git.index, selectedPath)}
-          />
         ))}
     </div>
   );

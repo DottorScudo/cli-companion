@@ -3,14 +3,14 @@
 //! Il core non sa quale agente c'e' dietro: parla solo con il contratto.
 
 mod commands;
+mod controls;
 mod hub;
+mod launch;
+mod launch_book;
 mod limits;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "varianti per domande e automazioni: nessun adattatore le costruisce ancora")
-)]
 mod model;
 mod normalize;
+pub(crate) mod outgoing;
 mod permissions;
 mod state;
 mod terminal;
@@ -19,9 +19,11 @@ mod tests;
 
 pub use commands::*;
 pub use hub::ChatHub;
+pub use launch::*;
 pub use limits::{MAX_ID_BYTES, MAX_ITEMS, MAX_TODO_ITEMS};
 pub use model::{
-    ChatCommand, ChatEvent, ChatFeatures, ChatItem, ChatOrigin, FileDiff, NoticeLevel, TodoEntry, TodoStatus,
-    ToolStatus, TurnOutcome,
+    ChatCommand, ChatEvent, ChatFeatures, ChatItem, ChatOrigin, ChatUsage, FileDiff, NoticeLevel, PermissionDecision,
+    PermissionState, TodoEntry, TodoStatus, ToolStatus, TurnOutcome,
 };
 pub use normalize::cut;
+pub use outgoing::OutgoingMessage;

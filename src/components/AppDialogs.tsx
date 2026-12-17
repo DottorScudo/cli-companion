@@ -4,6 +4,7 @@ import { workspaceAdded } from "../app/actions/workspaces";
 import { flushBeforeExit } from "../app/lifecycle";
 import { uiStore } from "../stores/ui";
 import AddWorkspaceDialog from "./AddWorkspaceDialog";
+import CommandPalette from "./shell/CommandPalette";
 import NoticeCenter from "./NoticeCenter";
 import PluginUpdateDialog from "./PluginUpdateDialog";
 import SettingsDialog from "./SettingsDialog";
@@ -21,6 +22,7 @@ export default function AppDialogs() {
       <PluginUpdateDialog outdated={outdatedPlugins} onClose={closePluginUpdate} onBeforeRestart={flushBeforeExit} />
       <SettingsDialog />
       <WorkspaceLocationDialog />
+      <CommandPalette />
     </>
   );
 }

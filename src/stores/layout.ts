@@ -1,4 +1,4 @@
-// Layout della griglia (gruppi, vista globale) più il workspace "a fuoco senza
+// Layout della griglia (gruppi per workspace) più il workspace "a fuoco senza
 // gruppo": un workspace senza terminali non ha un gruppo nel layout, ma lo si
 // mostra comunque (es. per aprirne il Tasks Manager). Pannelli e barra del
 // titolo seguono il layout *mostrato* (`shownLayout`): mai i terminali di un
@@ -20,19 +20,16 @@ export interface LayoutStoreState {
 export const INITIAL_LAYOUT_STATE: LayoutStoreState = { layout: EMPTY_LAYOUT, focusedWorkspaceId: null };
 
 /**
- * La selezione (gruppo/vista) cambia per una scelta, non da sé. Da sé: il
- * gruppo attivo sparisce chiudendone l'ultimo tab, un gruppo si attiva perché
- * non ce n'era nessuno (tab in secondo piano), la vista globale rimasta vuota
- * torna ai gruppi.
+ * La selezione del gruppo cambia per una scelta, non da sé. Da sé: il gruppo
+ * attivo sparisce chiudendone l'ultimo tab, o un gruppo si attiva perché non
+ * ce n'era nessuno (tab in secondo piano).
  */
 function selectionChosen(prev: LayoutState, next: LayoutState): boolean {
-  const viewChosen =
-    next.activeView !== prev.activeView && !(prev.activeView === "global" && next.global.order.length === 0);
-  const workspaceChosen =
+  return (
     next.activeWorkspaceId !== prev.activeWorkspaceId &&
     prev.activeWorkspaceId !== null &&
-    hasGroup(next, prev.activeWorkspaceId);
-  return viewChosen || workspaceChosen;
+    hasGroup(next, prev.activeWorkspaceId)
+  );
 }
 
 /**
@@ -51,9 +48,9 @@ export function focusWorkspace(s: LayoutStoreState, id: string | null): LayoutSt
   return s.focusedWorkspaceId === id ? s : { ...s, focusedWorkspaceId: id };
 }
 
-/** Workspace mostrato: quello a fuoco senza gruppo, altrimenti il gruppo attivo (null con la vista globale). */
+/** Workspace mostrato: quello a fuoco senza gruppo, altrimenti il gruppo attivo. */
 export function viewWorkspaceId(s: LayoutStoreState): string | null {
-  return s.focusedWorkspaceId ?? (s.layout.activeView === "global" ? null : s.layout.activeWorkspaceId);
+  return s.focusedWorkspaceId ?? s.layout.activeWorkspaceId;
 }
 
 export function hasGroup(layout: LayoutState, workspaceId: string): boolean {
@@ -70,10 +67,10 @@ const shownLayoutCache = new WeakMap<LayoutState, { focusedWorkspaceId: string; 
 export function shownLayout(s: LayoutStoreState): LayoutState {
   const { layout, focusedWorkspaceId } = s;
   if (focusedWorkspaceId === null) return layout;
-  if (layout.activeView === "workspace" && layout.activeWorkspaceId === focusedWorkspaceId) return layout;
+  if (layout.activeWorkspaceId === focusedWorkspaceId) return layout;
   const cached = shownLayoutCache.get(layout);
   if (cached?.focusedWorkspaceId === focusedWorkspaceId) return cached.layout;
-  const shown: LayoutState = { ...layout, activeWorkspaceId: focusedWorkspaceId, activeView: "workspace" };
+  const shown: LayoutState = { ...layout, activeWorkspaceId: focusedWorkspaceId };
   shownLayoutCache.set(layout, { focusedWorkspaceId, layout: shown });
   return shown;
 }
@@ -112,8 +109,7 @@ export function samePaneLayout(a: PaneLayout | undefined, b: PaneLayout | undefi
     a.visible === b.visible &&
     a.focused === b.focused &&
     a.maximized === b.maximized &&
-    a.groupWorkspaceId === b.groupWorkspaceId &&
-    a.pinned === b.pinned
+    a.groupWorkspaceId === b.groupWorkspaceId
   );
 }
 

@@ -280,3 +280,29 @@ fn an_answer_reaches_only_the_request_of_its_tab() {
     // La risposta arrivata prima dell'attesa vale.
     assert_eq!(desk.wait(pending, Duration::ZERO, &|| true), Some(PermissionVerdict::Allow));
 }
+
+/// Un hook che sa ricevere la decisione dell'app.
+struct ApplyingHooks;
+
+impl crate::agents::HookEvents for ApplyingHooks {
+    fn normalize(&self, _: crate::agents::HookEventKind, _: &str) -> crate::agents::HookEvent {
+        crate::agents::HookEvent::default()
+    }
+
+    fn stop_block_output(&self, reason: &str) -> String {
+        reason.to_string()
+    }
+
+    fn permission_output(&self, _: &PermissionVerdict) -> Option<String> {
+        Some("decisione".to_string())
+    }
+}
+
+#[test]
+fn only_a_hook_that_can_receive_the_decision_holds_the_request() {
+    use crate::chat::commands::hook_applies_decisions;
+    assert!(hook_applies_decisions(Some(&ApplyingHooks)));
+    // Un hook che non applica la decisione (base del contratto) o un agente senza hook non trattiene nulla.
+    assert!(!hook_applies_decisions(Some(&FakeIntegration::full(AGENT))));
+    assert!(!hook_applies_decisions(None));
+}

@@ -13,6 +13,10 @@ fn print_help() {
              esce; legge il JSON dell'hook da stdin e l'id tab da CLI_COMPANION_SESSION\n  \
              (eventi non riconosciuti o senza tab: ignorati, exit 0); la porta\n  \
              dell'istanza e' in CLI_COMPANION_PORT (assente: 17421)\n  \
+           cli-companion --chat-bridge <agente>  Processo ponte della vista Chat:\n  \
+             lanciato dall'estensione dell'agente nel terminale, collega la sessione\n  \
+             (stdin/stdout) alla chat del tab; usa CLI_COMPANION_SESSION,\n  \
+             CLI_COMPANION_TOKEN e CLI_COMPANION_PORT (fuori da un tab: esce subito)\n  \
            cli-companion --mcp           Server MCP (stdio) con i tool per orchestrare sessioni\n  \
              automatiche; lanciato da Claude Code, usa CLI_COMPANION_SESSION e\n  \
              CLI_COMPANION_TOKEN (fuori da cli-companion espone zero tool)\n  \
@@ -47,6 +51,16 @@ fn main() {
             Ok(()) => std::process::exit(0),
             Err(e) => {
                 eprintln!("notify fallita: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
+    if let Some(pos) = args.iter().position(|a| a == "--chat-bridge") {
+        let agent = args.get(pos + 1).cloned().unwrap_or_default();
+        match cli_companion_lib::ipc::run_chat_relay(&agent) {
+            Ok(()) => std::process::exit(0),
+            Err(e) => {
+                eprintln!("chat-bridge fallito: {e}");
                 std::process::exit(1);
             }
         }

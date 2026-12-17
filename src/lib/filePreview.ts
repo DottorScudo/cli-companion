@@ -6,6 +6,22 @@ export const MAX_LINE_CHARS = 2000;
 
 const LINE_BREAK = /\r\n|\n/;
 
+const BYTES_PER_UNIT = 1024;
+const SIZE_UNITS = ["B", "KB", "MB", "GB"] as const;
+
+/** «512 B», «1,5 KB», «10 MB»: una cifra decimale (virgola) sotto le dieci unità. */
+export function formatSize(bytes: number): string {
+  let value = Math.max(0, bytes);
+  let unit = 0;
+  while (value >= BYTES_PER_UNIT && unit < SIZE_UNITS.length - 1) {
+    value /= BYTES_PER_UNIT;
+    unit += 1;
+  }
+  const digits = unit === 0 || value >= 10 ? 0 : 1;
+  const text = value.toLocaleString("it-IT", { maximumFractionDigits: digits });
+  return `${text} ${SIZE_UNITS[unit]}`;
+}
+
 /** Le righe del testo (CRLF o LF). L'a-capo finale non apre una riga vuota; un file vuoto non ha righe. */
 export function splitLines(text: string): string[] {
   if (text === "") return [];

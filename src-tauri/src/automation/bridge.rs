@@ -1,8 +1,6 @@
 //! Punti d'ingresso dall'app reale: RPC dal socket, eventi degli hook, input
-//! dell'utente, uscita dall'app, caricamento delle board all'avvio e viste
-//! correnti delle board (la base degli eventi dell'Agents HUB all'accensione),
-//! creazione dei task di pianificazione, decisione delle proposte e risposta alle
-//! domande dei worker per l'HUB, timer condiviso.
+//! dell'utente, uscita dall'app, caricamento delle board all'avvio, task
+//! collegati agli obiettivi del Progetto, timer condiviso.
 
 use super::*;
 
@@ -114,86 +112,9 @@ pub fn load_boards(app: &tauri::App) {
     }
 }
 
-/// Le viste correnti delle board di tutti i workspace, senza pubblicarle.
-/// `lib.rs` la registra come sorgente dell'Agents HUB (`hub::set_board_source`),
-/// che all'accensione ne fa la base degli eventi della board.
-pub fn board_views(app: &AppHandle) -> Vec<BoardView> {
-    app.state::<AutomationState>().views(&TauriHost(app.clone()))
-}
-
 /// I task della board del workspace collegati a un obiettivo del Progetto.
 /// `lib.rs` la registra come sorgente del Progetto (`project::set_task_source`),
 /// che la usa approvando una proposta. Prende il lock del registro.
 pub fn goal_tasks(app: &AppHandle, ws_id: &str) -> crate::project::TaskLinks {
     app.state::<AutomationState>().with_board_tasks(ws_id, project::task_links)
-}
-
-/// Crea un task `plan` in coda nel workspace `ws_id` (vedi
-/// `planner::create_hub_plan_task`): l'API con cui l'Agents HUB delega la
-/// pianificazione, con il Bot scelto dal segretario. Ritorna l'id del task. Fa
-/// git: da chiamare fuori dal main thread.
-pub fn queue_hub_plan_task(app: &AppHandle, ws_id: &str, title: &str, task: &str, bot: &str) -> Result<String, String> {
-    planner::create_hub_plan_task(&app.state::<AutomationState>(), &TauriHost(app.clone()), ws_id, title, task, bot)
-}
-
-/// Consegna la risposta dell'utente a una domanda di un worker (`ask_user`): la segna
-/// sul task e la digita nel terminale del worker (vedi `questions`). L'API con cui
-/// l'Agents HUB risponde per conto dell'utente. Non blocca: la scrittura nel
-/// terminale si accoda.
-pub fn answer_question(
-    app: &AppHandle,
-    ws_id: &str,
-    task_id: &str,
-    question_id: &str,
-    text: &str,
-) -> Result<(), String> {
-    app.state::<AutomationState>().answer_question(&TauriHost(app.clone()), ws_id, task_id, question_id, text)
-}
-
-/// Accetta o scarta una proposta per conto dell'Agents HUB: lo stesso codice
-/// (e la stessa validazione) dei pulsanti del pannello Task. Fa git: da
-/// chiamare fuori dal main thread.
-pub fn decide_hub_proposal(app: &AppHandle, ws_id: &str, proposal_id: &str, accept: bool) -> Result<(), String> {
-    boards::proposal_decide(&app.state::<AutomationState>(), &TauriHost(app.clone()), ws_id, proposal_id, accept)
-        .map(drop)
-}
-
-/// Un'azione su un task per conto dell'Agents HUB (i segretari): lo stesso
-/// codice (e la stessa validazione) del comando `task_action` del pannello Task.
-pub fn hub_task_action(
-    app: &AppHandle,
-    ws_id: &str,
-    task_id: &str,
-    action: board::TaskAction,
-) -> Result<BoardView, String> {
-    boards::task_action(&app.state::<AutomationState>(), &TauriHost(app.clone()), ws_id, task_id, action)
-}
-
-/// Cambia titolo, specifica, dipendenze o modello di un task `queued` o `failed`
-/// per conto dell'Agents HUB: lo stesso codice (e la stessa validazione) del
-/// comando `task_update` del pannello Task.
-pub fn hub_task_update(app: &AppHandle, ws_id: &str, task_id: &str, patch: &Value) -> Result<BoardView, String> {
-    boards::task_update(&app.state::<AutomationState>(), &TauriHost(app.clone()), ws_id, task_id, patch)
-}
-
-/// Verifica una modifica senza applicarla: l'errore che `hub_task_update` darebbe adesso.
-pub fn hub_task_update_check(app: &AppHandle, ws_id: &str, task_id: &str, patch: &Value) -> Result<(), String> {
-    boards::task_update_check(&app.state::<AutomationState>(), &TauriHost(app.clone()), ws_id, task_id, patch)
-}
-
-/// Sposta un task `queued` prima di `before_id` per conto dell'Agents HUB, come
-/// il comando `task_move`.
-pub fn hub_task_move(app: &AppHandle, ws_id: &str, task_id: &str, before_id: &str) -> Result<BoardView, String> {
-    boards::task_move(&app.state::<AutomationState>(), &TauriHost(app.clone()), ws_id, task_id, Some(before_id))
-}
-
-/// Pausa e `max_parallel` della board per conto dell'Agents HUB, con gli stessi
-/// limiti del comando `board_set`.
-pub fn hub_board_set(
-    app: &AppHandle,
-    ws_id: &str,
-    max_parallel: Option<u8>,
-    paused: Option<bool>,
-) -> Result<BoardView, String> {
-    boards::board_set(&app.state::<AutomationState>(), &TauriHost(app.clone()), ws_id, max_parallel, paused)
 }

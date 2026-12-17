@@ -70,7 +70,7 @@ pub enum Method {
     DeleteSkill,
     GetWorkspaceSettings,
     ProposeSettings,
-    /// Domanda bloccante all'utente: solo con l'Agents HUB acceso (vedi `Method::gate`).
+    /// Domanda bloccante all'utente: l'utente risponde nel terminale del worker.
     AskUser,
     /// Lettura del Progetto: solo con il Progetto acceso nel workspace.
     GetProject,
@@ -81,8 +81,6 @@ pub enum Method {
 /// Interruttore senza il quale un metodo non esiste, oltre al ruolo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Gate {
-    /// L'Agents HUB: l'utente risponde attraverso l'HUB, senza non c'e' nessuno che possa farlo.
-    Hub,
     /// Il Progetto del workspace del chiamante (`project_enabled`).
     Project,
 }
@@ -90,7 +88,6 @@ pub enum Gate {
 /// Gli interruttori accesi per una sessione, come li riporta `whoami`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Gates {
-    pub hub: bool,
     pub project: bool,
 }
 
@@ -99,7 +96,6 @@ impl Gates {
     pub fn open(self, gate: Option<Gate>) -> bool {
         match gate {
             None => true,
-            Some(Gate::Hub) => self.hub,
             Some(Gate::Project) => self.project,
         }
     }
@@ -217,9 +213,9 @@ impl Method {
     /// L'interruttore senza il quale il metodo non esiste (`None` = nessuno).
     pub fn gate(self) -> Option<Gate> {
         match self {
-            Method::AskUser => Some(Gate::Hub),
             Method::GetProject | Method::ProposeProjectChanges => Some(Gate::Project),
-            Method::Whoami
+            Method::AskUser
+            | Method::Whoami
             | Method::GetTask
             | Method::CompleteTask
             | Method::RunE2e
@@ -359,19 +355,17 @@ mod tests {
     }
 
     #[test]
-    fn only_ask_user_needs_the_hub_and_only_the_project_tools_need_the_project() {
+    fn only_the_project_tools_need_a_gate_and_ask_user_is_always_on() {
         let gated = |gate: Gate| Method::ALL.into_iter().filter(|m| m.gate() == Some(gate)).collect::<Vec<_>>();
-        assert_eq!(gated(Gate::Hub), vec![Method::AskUser]);
         assert_eq!(gated(Gate::Project), vec![Method::GetProject, Method::ProposeProjectChanges]);
+        assert_eq!(Method::AskUser.gate(), None);
     }
 
     #[test]
     fn a_gate_is_open_only_when_its_switch_is_on() {
         let off = Gates::default();
-        assert!(off.open(None) && !off.open(Some(Gate::Hub)) && !off.open(Some(Gate::Project)));
-        let hub = Gates { hub: true, project: false };
-        assert!(hub.open(Some(Gate::Hub)) && !hub.open(Some(Gate::Project)));
-        let project = Gates { hub: false, project: true };
-        assert!(!project.open(Some(Gate::Hub)) && project.open(Some(Gate::Project)));
+        assert!(off.open(None) && !off.open(Some(Gate::Project)));
+        let project = Gates { project: true };
+        assert!(project.open(None) && project.open(Some(Gate::Project)));
     }
 }

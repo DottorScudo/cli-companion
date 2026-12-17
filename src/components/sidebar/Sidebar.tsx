@@ -3,53 +3,62 @@ import { Plus } from "lucide-react";
 import { openAddWorkspace } from "../../app/actions/settings";
 import { useStore } from "../../hooks/useStore";
 import { useViewWorkspaceId } from "../../hooks/useView";
+import { navStore } from "../../stores/nav";
 import { uiStore } from "../../stores/ui";
 import { visibleWorkspaces, workspacesStore } from "../../stores/workspaces";
+import { usePanelNow } from "../tasks/usePanelNow";
 import WorkspaceRow from "./WorkspaceRow";
 import { sidebarStore } from "./sidebarState";
+import { ICON_BTN } from "./styles";
 
 /**
- * Elenco dei workspace con intestazione e avvisi. Le righe leggono da sole i
- * propri dati: qui cambia solo l'elenco (aggiunta, rimozione, ordine).
+ * Albero dei workspace con intestazione e avvisi: workspace → sessioni. Le righe leggono da sole i propri
+ * dati: qui cambia solo l'elenco (aggiunta, rimozione, ordine).
  */
 function Sidebar() {
   const workspaces = useStore(workspacesStore, visibleWorkspaces);
-  const activeWorkspaceId = useViewWorkspaceId();
+  const shownId = useViewWorkspaceId();
   // Errore dell'ultima operazione, oppure avviso dell'app (es. avvio rifiutato).
   const error = useStore(sidebarStore, (s) => s.error);
   const notice = useStore(uiStore, (s) => s.notice);
+  // Un solo orologio per i tempi delle sessioni di tutte le righe.
+  const now = usePanelNow(true);
 
-  // La card espansa segue il gruppo attivo (ma si può selezionare anche un
-  // workspace senza terminali, che non ha un gruppo).
+  // Il workspace mostrato è sempre aperto nell'albero (gli altri restano come li ha lasciati l'utente).
   useEffect(() => {
-    if (activeWorkspaceId) sidebarStore.expand(activeWorkspaceId);
-  }, [activeWorkspaceId]);
+    if (shownId) navStore.expand(shownId);
+  }, [shownId]);
+
+  // Via dall'albero (e dal filtro di "In attesa di te") i workspace rimossi o archiviati.
+  useEffect(() => {
+    navStore.retainWorkspaces(new Set(workspaces.map((w) => w.id)));
+  }, [workspaces]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="flex items-center justify-between pb-2 pl-4 pr-3 pt-3.5">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">Workspace</span>
+      <div className="flex items-center justify-between pb-1.5 pl-[17px] pr-3 pt-4 text-[11px] font-medium uppercase tracking-[0.07em] text-faint">
+        <span>Workspace</span>
         <button
           type="button"
           onClick={openAddWorkspace}
           title="Aggiungi workspace"
           aria-label="Aggiungi workspace"
-          className="flex h-7 w-7 items-center justify-center rounded-[7px] border border-border-strong text-foreground transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className={ICON_BTN}
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus />
         </button>
       </div>
 
       {(error ?? notice) && <p className="px-4 pb-2 text-xs text-destructive">{error ?? notice}</p>}
 
-      <div className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2">
+      <div className="flex flex-1 flex-col gap-px overflow-y-auto px-2 pb-2">
         {workspaces.length === 0 && (
-          <p className="mt-3 px-2 text-[13px] text-muted-foreground">
+          <p className="mt-2 px-2 text-[13px] text-muted-foreground">
             Nessun workspace. Aggiungi una cartella per iniziare.
           </p>
         )}
         {workspaces.map((ws) => (
-          <WorkspaceRow key={ws.id} ws={ws} />
+          <WorkspaceRow key={ws.id} ws={ws} now={now} />
         ))}
       </div>
     </div>

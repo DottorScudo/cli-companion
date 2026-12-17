@@ -1,11 +1,10 @@
-// Editor dei Bot-agente (Impostazioni › Bot): dal Bot al modulo, dal modulo alla
+// Editor dei Bot-agente (Impostazioni › Ruoli): dal Bot al modulo, dal modulo alla
 // bozza per il backend, validazione e riepiloghi. Funzioni pure a zero
 // dipendenze (solo i tipi dei bindings), importabili sia dall'app sia dai test.
 // Nessun nome di agente o di modello: tutto viene dai dati delle integrazioni.
 
 import type { AgentBot } from "../bindings/AgentBot.ts";
 import type { AgentBotDraft } from "../bindings/AgentBotDraft.ts";
-import type { BotImage } from "../bindings/BotImage.ts";
 import type { BotSkillOption } from "../bindings/BotSkillOption.ts";
 import type { Effort } from "../bindings/Effort.ts";
 import type { IntegrationInfo } from "../bindings/IntegrationInfo.ts";
@@ -71,10 +70,9 @@ export interface BotForm {
   /** I tipi di task automatici del Bot, conservati così come sono. */
   kinds: TaskKind[];
   enabled: boolean;
-  image: BotImage | null;
 }
 
-export type BotField = "name" | "task" | "agent" | "model" | "effort" | "skill" | "image";
+export type BotField = "name" | "task" | "agent" | "model" | "effort" | "skill";
 export type BotFormErrors = Partial<Record<BotField, string>>;
 
 export function emptyBotForm(): BotForm {
@@ -88,7 +86,6 @@ export function emptyBotForm(): BotForm {
     skill: "",
     kinds: [...NEW_BOT_KINDS],
     enabled: true,
-    image: null,
   };
 }
 
@@ -137,7 +134,6 @@ export function formFromBot(bot: AgentBot): BotForm {
     skill: skillValue(bot.skill),
     kinds: [...bot.kinds],
     enabled: bot.enabled,
-    image: bot.image,
   };
 }
 
@@ -163,7 +159,6 @@ export function draftFromForm(form: BotForm): AgentBotDraft {
     skill: skillFromValue(form.skill),
     kinds: [...form.kinds],
     enabled: form.enabled,
-    image: form.image,
   };
 }
 
@@ -172,11 +167,7 @@ export const draftFromBot = (bot: AgentBot): AgentBotDraft => draftFromForm(form
 /** Il modulo è diverso dal Bot salvato (o da un modulo vuoto, per un Bot nuovo). */
 export function isFormDirty(form: BotForm, saved: BotForm): boolean {
   return (Object.keys(form) as (keyof BotForm)[]).some((key) =>
-    key === "image"
-      ? form.image?.png !== saved.image?.png
-      : key === "kinds"
-        ? form.kinds.join() !== saved.kinds.join()
-        : form[key] !== saved[key],
+    key === "kinds" ? form.kinds.join() !== saved.kinds.join() : form[key] !== saved[key],
   );
 }
 
@@ -259,16 +250,17 @@ export function formAfterAgentChange(integrations: readonly IntegrationInfo[], f
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
 const lengthOf = (text: string): number => Array.from(text).length;
 
-function nameError(
-  raw: string,
-  taken: { bots: readonly string[]; secretaries: readonly string[] },
-): string | undefined {
+export interface TakenNames {
+  /** Nomi degli altri Bot (non quello in modifica). */
+  bots: readonly string[];
+}
+
+function nameError(raw: string, taken: TakenNames): string | undefined {
   const name = raw.trim();
   if (name === "" || lengthOf(name) > BOT_NAME_MAX) return `Il nome deve avere da 1 a ${BOT_NAME_MAX} caratteri`;
   if (CONTROL_CHARS.test(name)) return "Il nome contiene caratteri non validi";
   const key = name.toLowerCase();
   if (taken.bots.some((n) => n.toLowerCase() === key)) return `C’è già un Bot di nome “${name}”`;
-  if (taken.secretaries.some((n) => n.toLowerCase() === key)) return `“${name}” è già il nome di un segretario`;
   return undefined;
 }
 
@@ -286,13 +278,6 @@ function modelFieldError(form: BotForm): string | undefined {
   return modelError(form.modelId) ?? undefined;
 }
 
-export interface TakenNames {
-  /** Nomi degli altri Bot (non quello in modifica). */
-  bots: readonly string[];
-  /** Nomi dei segretari dell'Agents HUB. */
-  secretaries: readonly string[];
-}
-
 /** Errori del modulo per campo; vuoto = si può salvare. Il backend convalida comunque. */
 export function validateBotForm(form: BotForm, taken: TakenNames): BotFormErrors {
   const errors: BotFormErrors = {
@@ -307,11 +292,10 @@ export function validateBotForm(form: BotForm, taken: TakenNames): BotFormErrors
 export function fieldOfBackendError(message: string): BotField | null {
   const text = message.toLowerCase();
   const rules: [BotField, RegExp][] = [
-    ["name", /\bnome\b|\bbot di nome\b|segretario/],
+    ["name", /\bnome\b|\bbot di nome\b/],
     ["task", /compito/],
     ["effort", /effort/],
     ["skill", /skill/],
-    ["image", /immagine|\bpng\b|colore/],
     ["model", /modell/],
     ["agent", /agente|integrazion|non si può usare/],
   ];

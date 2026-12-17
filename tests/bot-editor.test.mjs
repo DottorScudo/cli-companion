@@ -53,11 +53,10 @@ const bot = (over = {}) => ({
   skill: null,
   kinds: ["review"],
   enabled: true,
-  image: null,
   preset: null,
   ...over,
 });
-const NONE_TAKEN = { bots: [], secretaries: [] };
+const NONE_TAKEN = { bots: [] };
 
 describe("botEditor: Bot e modulo", () => {
   it("il modulo di un Bot e la sua bozza si corrispondono", () => {
@@ -76,7 +75,6 @@ describe("botEditor: Bot e modulo", () => {
       skill: { kind: "user", id: "mine" },
       kinds: ["review"],
       enabled: true,
-      image: null,
     });
   });
 
@@ -100,10 +98,9 @@ describe("botEditor: Bot e modulo", () => {
     assert.equal(isGeneralBot(bot()), false);
   });
 
-  it("isFormDirty confronta i campi e l'immagine per contenuto", () => {
-    const saved = formFromBot(bot({ image: { png: "AAAA", color: "#000000" } }));
-    assert.equal(isFormDirty({ ...saved, image: { png: "AAAA", color: "#000000" } }, saved), false);
-    assert.equal(isFormDirty({ ...saved, image: null }, saved), true);
+  it("isFormDirty confronta i campi e i tipi di task per contenuto", () => {
+    const saved = formFromBot(bot());
+    assert.equal(isFormDirty({ ...saved }, saved), false);
     assert.equal(isFormDirty({ ...saved, task: "altro" }, saved), true);
     assert.equal(isFormDirty({ ...saved, kinds: ["review"] }, saved), false, "kinds compared by content");
     assert.equal(isFormDirty({ ...saved, kinds: ["work", "review"] }, saved), true);
@@ -212,9 +209,9 @@ describe("botEditor: validazione", () => {
     assert.equal(validateBotForm({ ...valid, name: "😀".repeat(24) }, NONE_TAKEN).name, undefined);
   });
 
-  it("nome già di un altro Bot o di un segretario, senza badare alle maiuscole", () => {
-    assert.match(validateBotForm(valid, { bots: ["REVIEWER"], secretaries: [] }).name, /già un Bot/);
-    assert.match(validateBotForm(valid, { bots: [], secretaries: ["reviewer"] }).name, /segretario/);
+  it("nome già di un altro Bot, senza badare alle maiuscole", () => {
+    assert.match(validateBotForm(valid, { bots: ["REVIEWER"] }).name, /già un Bot/);
+    assert.equal(validateBotForm(valid, { bots: ["Planner"] }).name, undefined);
   });
 
   it("compito vuoto, troppo lungo o su più righe", () => {
@@ -237,7 +234,6 @@ describe("botEditor: errori del backend", () => {
     const cases = [
       ["il nome deve avere da 1 a 24 caratteri", "name"],
       ["c'è già un Bot di nome “A”", "name"],
-      ["“A” è già il nome di un segretario", "name"],
       ["il compito deve avere da 1 a 300 caratteri", "task"],
       ["Alpha non supporta l'effort “max”", "effort"],
       ["skill del plugin sconosciuta: “x”", "skill"],

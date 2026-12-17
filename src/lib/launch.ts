@@ -45,6 +45,22 @@ export function buildLaunchInput(cmd: string): string {
   return `${cmd}\r`;
 }
 
+/**
+ * La riga da scrivere nel terminale: quella che `rewrite` (il backend, per l'agente del tab) restituisce, o
+ * `command` com'è se non risponde o restituisce una riga vuota. Il lancio non si blocca mai.
+ */
+export async function resolveLaunchCommand(
+  command: string,
+  rewrite: (command: string) => Promise<string>,
+): Promise<string> {
+  try {
+    const rewritten = await rewrite(command);
+    return shouldInjectLaunch(rewritten) ? rewritten : command;
+  } catch {
+    return command;
+  }
+}
+
 /** Valore di `default_launch` per la shell vuota. */
 export const SHELL_LAUNCH_ID = "shell";
 

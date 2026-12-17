@@ -430,6 +430,24 @@ fn a_reserved_slot_has_no_live_session_yet() {
     assert_eq!(reserve(&registry, "tab-1").err(), Some(ReserveError::DuplicateTab));
 }
 
+/// Il vecchio flusso della shell finisce dopo che il tab e' stato riaperto: deve poter
+/// distinguere la propria sessione da quella nuova (e non chiudere la chat del tab).
+#[test]
+fn the_session_of_a_reopened_tab_is_told_apart_from_the_one_that_closed() {
+    let registry = new_registry();
+    let old = reserve(&registry, "tab-1").unwrap();
+    let old_id = old.id();
+    assert_eq!(registry.lock().unwrap().session_of_tab("tab-1"), Some(old_id));
+    drop(old);
+    assert_eq!(registry.lock().unwrap().session_of_tab("tab-1"), None);
+
+    let reopened = reserve(&registry, "tab-1").unwrap();
+    let table = registry.lock().unwrap();
+    assert_eq!(table.session_of_tab("tab-1"), Some(reopened.id()));
+    assert_ne!(table.session_of_tab("tab-1"), Some(old_id));
+    assert_eq!(table.session_of_tab("tab-2"), None);
+}
+
 // ---------------------------------------------------------------------------
 // Sessioni vive (PTY reali)
 // ---------------------------------------------------------------------------

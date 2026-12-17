@@ -4,14 +4,14 @@ import { appWindow } from "../lib/appWindow";
 import { report } from "../lib/errors";
 import { startSubscription } from "../lib/subscription";
 import { noticeStore } from "../lib/notices";
-import { parseSession, unavailableAgentsNotice } from "../lib/session";
-import { loadHubSettings } from "../app/actions/hub";
+import { parseSession, rawSessionNav, unavailableAgentsNotice } from "../lib/session";
+import { selectWorkspace } from "../app/actions/view";
 import { stageBotRestoreEnvs, stageBuiltinRestoreEnvs } from "../app/botRestore";
 import { flushBeforeExit } from "../app/lifecycle";
 import { sessionSaver, watchSessionChanges } from "../app/sessionSaver";
 import { configStore } from "../stores/config";
-import { hubStore, reservedBotNames } from "../stores/hub";
 import { layoutStore } from "../stores/layout";
+import { navStore, parseNav } from "../stores/nav";
 import { mergeRestoredLayout, restoredTabs } from "../stores/session";
 import { runtimeStore } from "../stores/tabRuntime";
 import { tabsStore } from "../stores/tabs";
@@ -36,24 +36,15 @@ async function restoreSession(): Promise<void> {
     loaded = false;
   }
   const data = parseSession(raw, workspaceIds);
-  // Bot: nome e avatar di ogni sessione, caricati col ripristino (i nomi dei
-  // tab ripristinati dipendono dalla pool).
+  // Bot: i nomi interni delle sessioni e i Bot-agente, caricati col ripristino
+  // (i nomi dei tab ripristinati dipendono dall'elenco).
   const bots = await api.getBotSettings().catch((e) => {
     report("caricamento delle impostazioni dei bot", e, { notify: true });
     return configStore.getState().botSettings;
   });
   configStore.patch({ botSettings: bots });
-  // I nomi dei segretari sono riservati: le impostazioni dell'HUB servono prima di assegnare i nomi.
-  await loadHubSettings();
   if (data) {
-    const restored = restoredTabs(
-      data,
-      tabsStore.getState(),
-      bots.names,
-      configStore.getState().agentProfiles,
-      undefined,
-      reservedBotNames(hubStore.getState()),
-    );
+    const restored = restoredTabs(data, tabsStore.getState(), bots.names, configStore.getState().agentProfiles);
     for (const [key, init] of Object.entries(restored.runtime)) runtimeStore.seed(key, init);
     if (restored.unavailableAgents.length > 0) {
       noticeStore.push({
@@ -70,14 +61,14 @@ async function restoreSession(): Promise<void> {
       noticeStore.push({ key: "session:headroom", level: "warning", text: headroomWarning });
     }
     tabsStore.merge(restored.tabs);
-    const restoredLayout = {
-      groups: data.groups,
-      activeWorkspaceId: data.activeWorkspaceId,
-      global: data.global,
-      activeView: data.activeView,
-    };
+    const restoredLayout = { groups: data.groups, activeWorkspaceId: data.activeWorkspaceId };
     layoutStore.apply((current) => mergeRestoredLayout(restoredLayout, current));
   }
+  // Navigazione (vista, sezione, workspace mostrato e aperti nella sidebar): vale anche senza tab.
+  const restoredNav = parseNav(rawSessionNav(raw), workspaceIds);
+  navStore.set(restoredNav.nav);
+  if (restoredNav.workspaceId !== null) selectWorkspace(restoredNav.workspaceId);
+
   // Via lo scrollback dei tab che non esistono più (solo se la lettura è riuscita).
   if (loaded) {
     void api

@@ -13,7 +13,6 @@ mod reconcile;
 pub use ids::{current_launch_id, migrate_launch_value};
 
 use crate::agents::registry;
-use crate::bots::commands::secretary_names;
 use crate::bots::BotSettingsStore;
 use crate::launch_settings::LaunchSettingsStore;
 use crate::store::data_dir;
@@ -34,10 +33,8 @@ pub fn reconcile_at_startup(app: &tauri::App) {
         }
     };
     let bots = app.state::<BotSettingsStore>().read(|s| s.agents.clone());
-    let taken = secretary_names(app.handle());
     let context = BotsContext {
         bots: &bots,
-        taken: &taken,
         agent_name: |id: &str| registry::find(id).ok().map(|a| a.display_name().to_string()),
     };
     let plan = reconcile(&app.state::<WorkspaceStore>().all(), &app.state::<LaunchSettingsStore>().get(), &context);

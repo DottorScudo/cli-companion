@@ -1,6 +1,7 @@
 //! Supporto dei test: un `FileSystem` finto e una cartella temporanea vera.
 
-use super::fs::{FileSystem, RawBody, RawEntry, RawFile, RawListing};
+use super::fs::{FileSystem, RawBody, RawEntry, RawFile, RawListing, WriteDone, WriteMode};
+use super::text::content_hash;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -46,8 +47,10 @@ pub struct FakeFileSystem {
     links: HashMap<String, String>,
     missing: HashSet<String>,
     dirs: HashMap<String, RawListing>,
-    files: HashMap<String, Vec<u8>>,
+    files: RefCell<HashMap<String, Vec<u8>>>,
     canonicalized: RefCell<Vec<(String, String)>>,
+    /// Contenuto che un "agente" scrive appena prima del salvataggio (vedi `race`).
+    races: RefCell<HashMap<String, Option<Vec<u8>>>>,
 }
 
 impl FakeFileSystem {
@@ -68,8 +71,20 @@ impl FakeFileSystem {
     }
 
     pub fn file(mut self, path: &str, content: &[u8]) -> Self {
-        self.files.insert(path.to_string(), content.to_vec());
+        self.files.get_mut().insert(path.to_string(), content.to_vec());
         self
+    }
+
+    /// Subito prima della prossima scrittura di `path` un altro processo lo riscrive
+    /// con `content` (o lo cancella, con `None`): l'ultimo controllo di `write` lo vede.
+    pub fn race(self, path: &str, content: Option<&[u8]>) -> Self {
+        self.races.borrow_mut().insert(path.to_string(), content.map(<[u8]>::to_vec));
+        self
+    }
+
+    /// Il contenuto attuale di un file (dopo le scritture).
+    pub fn content(&self, path: &str) -> Option<Vec<u8>> {
+        self.files.borrow().get(path).cloned()
     }
 
     /// Le coppie (radice, destinazione) passate a `canonicalize`, in ordine.
@@ -106,9 +121,35 @@ impl FileSystem for FakeFileSystem {
     }
 
     fn read(&self, path: &str, max_bytes: u64) -> Result<RawFile, String> {
-        let bytes = self.files.get(path).ok_or_else(|| format!("{path}: non e' un file"))?;
+        let files = self.files.borrow();
+        let bytes = files.get(path).ok_or_else(|| format!("{path}: non e' un file"))?;
         let size = bytes.len() as u64;
         let body = if size > max_bytes { RawBody::TooLarge } else { RawBody::Bytes(bytes.clone()) };
         Ok(RawFile { size, body })
+    }
+
+    fn exists(&self, path: &str) -> Result<bool, String> {
+        Ok(self.files.borrow().contains_key(path) || self.dirs.contains_key(path) || self.links.contains_key(path))
+    }
+
+    fn write(&self, path: &str, bytes: &[u8], mode: WriteMode) -> Result<WriteDone, String> {
+        if let Some(raced) = self.races.borrow_mut().remove(path) {
+            let mut files = self.files.borrow_mut();
+            match raced {
+                Some(content) => files.insert(path.to_string(), content),
+                None => files.remove(path),
+            };
+        }
+        let unchanged = match mode {
+            WriteMode::Create => !self.exists(path)?,
+            WriteMode::Replace { expected_hash } => {
+                self.files.borrow().get(path).is_some_and(|b| content_hash(b) == expected_hash)
+            }
+        };
+        if !unchanged {
+            return Ok(WriteDone::Changed);
+        }
+        self.files.borrow_mut().insert(path.to_string(), bytes.to_vec());
+        Ok(WriteDone::Written)
     }
 }

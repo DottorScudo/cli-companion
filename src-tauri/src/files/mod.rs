@@ -1,5 +1,5 @@
-//! Tab File: un esplora risorse di sola lettura sulla radice di un repository del
-//! workspace o sul worktree di un task. Nulla scrive sul disco.
+//! Tab File: un esplora risorse sulla radice di un repository del workspace o sul
+//! worktree di un task, con l'editor. Solo `files_write` (vedi `write`) scrive sul disco.
 //!
 //! - `commands`: i comandi Tauri (risolvono workspace e radice, validano, delegano).
 //! - `path`: validazione lessicale dei percorsi relativi e verifica che il percorso
@@ -12,6 +12,8 @@
 //!   logica in funzioni pure (ordine e tetti, classificazione, parsing di
 //!   `git status`, insieme degli ignorati, percorso per Esplora risorse).
 //! - `viewable`: l'allowlist dei tipi di file che si possono aprire con l'app predefinita.
+//! - `write`, `text`: il salvataggio dell'editor (percorso dentro la radice, conflitto se il
+//!   file e' cambiato, scrittura atomica) e impronta, fine riga e BOM del testo.
 
 mod commands;
 mod content;
@@ -28,7 +30,10 @@ mod root;
 mod status;
 #[cfg(test)]
 mod testing;
+mod text;
 mod viewable;
+mod write;
 mod wsl;
 
 pub use commands::*;
+pub(crate) use dto::FilesRoot;

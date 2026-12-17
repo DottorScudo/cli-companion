@@ -37,6 +37,19 @@ fn complete(st: &AutomationState, h: &FakeHost, session: &str, extra: Value) -> 
 }
 
 #[test]
+fn the_dialog_command_creates_a_plan_task_from_json() {
+    let (st, h) = (AutomationState::default(), FakeHost::with_delivery(DeliveryMode::Commit, false));
+    boards::board_set(&st, &h, "ws-1", None, Some(true)).unwrap();
+    let spec =
+        json!({"title": "Plan dark theme", "task": "Add a dark theme", "model": null, "repo": null, "bot": null});
+    let board = crate::automation::planner::plan_task_create(&st, &h, "ws-1", &spec).unwrap();
+    assert_eq!(board.tasks.len(), 1);
+    assert_eq!(task(&st, &h, "plan-dark-theme")["kind"].as_str(), Some("plan"));
+    let blank = json!({"title": " ", "task": "Add a dark theme"});
+    assert!(crate::automation::planner::plan_task_create(&st, &h, "ws-1", &blank).unwrap_err().contains("title"));
+}
+
+#[test]
 fn the_app_creates_a_plan_task_straight_in_the_queue() {
     let (st, h) = (AutomationState::default(), FakeHost::with_delivery(DeliveryMode::Commit, false));
     boards::board_set(&st, &h, "ws-1", None, Some(true)).unwrap();
@@ -265,7 +278,7 @@ fn a_planner_proposes_once_with_its_task_as_source() {
     let e = call(&st, &h, &p, "propose_tasks", json!({"tasks": [spec("c", &[])]})).unwrap_err();
     assert_eq!(e, PLAN_PROPOSED_ONCE);
     // Anche dopo la decisione dell'utente.
-    boards::proposal_decide(&st, &h, "ws-1", &proposals[0].id, false).unwrap();
+    proposal_decide(&st, &h, "ws-1", &proposals[0].id, false).unwrap();
     assert_eq!(call(&st, &h, &p, "propose_tasks", json!({"tasks": [spec("c", &[])]})).unwrap_err(), PLAN_PROPOSED_ONCE);
     assert!(view(&st, &h).proposals.is_empty());
     // Le regole dell'Intake valgono anche qui.
