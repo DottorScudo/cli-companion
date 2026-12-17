@@ -120,6 +120,8 @@ pub async fn set_workspace_location(
             app.state::<WorkspaceStore>().update(&dir, |list| relocate(list, &id, location, &blockers))
         })?;
         reconcile_automation(&app);
+        // Fuori dai lock: la favicon della cartella precedente non vale piu', si ricerca.
+        crate::favicon::invalidate(&app, &id);
         Ok(out)
     })
     .await

@@ -5,6 +5,7 @@ mod awake;
 pub mod board;
 mod bots;
 mod chat;
+mod favicon;
 mod files;
 mod git;
 mod headroom;
@@ -66,6 +67,7 @@ pub fn run() {
         .manage(chat::ChatHub::default())
         .manage(launch_settings::new_store())
         .manage(bots::new_store())
+        .manage(favicon::FaviconState::default())
         .manage(project::ProjectState::default())
         .manage(project::ProjectTasks::default())
         .manage(AutomationState::default())
@@ -145,6 +147,8 @@ pub fn run() {
             files::files_read,
             files::files_git_status,
             files::files_open,
+            favicon::workspace_favicon,
+            favicon::refresh_workspace_favicon,
             git::git_status_summary,
             git::git_log,
             git::git_branches,

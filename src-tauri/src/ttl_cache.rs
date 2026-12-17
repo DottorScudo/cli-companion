@@ -26,6 +26,10 @@ impl<K: Eq + Hash, V: Clone> TtlCache<K, V> {
         self.map.lock().unwrap().insert(key, (Instant::now(), value));
     }
 
+    pub(crate) fn remove(&self, key: &K) {
+        self.map.lock().unwrap().remove(key);
+    }
+
     pub(crate) fn clear(&self) {
         self.map.lock().unwrap().clear();
     }
@@ -42,6 +46,9 @@ mod tests {
         assert_eq!(c.get(&1), Some(Some("a".to_string())));
         std::thread::sleep(Duration::from_millis(80));
         assert_eq!(c.get(&1), None);
+        c.put(3, None);
+        c.remove(&3);
+        assert_eq!(c.get(&3), None);
         c.put(2, None);
         c.clear();
         assert_eq!(c.get(&2), None);

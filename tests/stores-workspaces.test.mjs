@@ -9,6 +9,7 @@ import {
   removed,
   reordered,
   updated,
+  visibleIdsKey,
   visibleWorkspaces,
   workspaceById,
 } from "../src/stores/workspaces.ts";
@@ -68,6 +69,14 @@ describe("workspaces: letture", () => {
       "stesso elenco = stesso risultato",
     );
     assert.notEqual(visibleWorkspaces(s), visibleWorkspaces(added(s, ws("d"))));
+  });
+
+  it("visibleIdsKey cambia solo se un workspace visibile entra o esce, non con il riordino", () => {
+    const s = loaded(INITIAL_WORKSPACES, [ws("b"), ws("a"), ws("x", { archived: true })]);
+    assert.equal(visibleIdsKey(s), "a\nb");
+    assert.equal(visibleIdsKey(reordered(s, [s.list[1], s.list[0], s.list[2]])), visibleIdsKey(s));
+    assert.equal(visibleIdsKey(updated(s, ws("x"))), "a\nb\nx");
+    assert.equal(visibleIdsKey(removed(s, "a")), "b");
   });
 
   it("workspaceById", () => {

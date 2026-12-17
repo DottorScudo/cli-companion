@@ -56,6 +56,14 @@ export function visibleWorkspaces(s: WorkspacesState): readonly Workspace[] {
   return visible;
 }
 
+/** Chiave stabile dei workspace visibili: cambia solo se ne entrano o escono, non con il riordino. */
+export function visibleIdsKey(s: WorkspacesState): string {
+  return visibleWorkspaces(s)
+    .map((w) => w.id)
+    .sort()
+    .join("\n");
+}
+
 export function workspaceById(s: WorkspacesState, id: string): Workspace | undefined {
   return s.list.find((w) => w.id === id);
 }
