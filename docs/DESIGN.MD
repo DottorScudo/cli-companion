@@ -22,10 +22,11 @@ progetto, [CONTRIBUTING.md](../CONTRIBUTING.md).
   (`conpty.dll` + `OpenConsole.exe` accanto all'eseguibile, vedi `src-tauri/windows/conpty/README.md`), non quello
   di sistema: su Windows 10 quest'ultimo ridisegna male le interfacce a schermo intero dei coding agent
 - Persistenza: **JSON** nella app-data dir di Tauri. Tutti i file strutturati (`workspaces.json`,
-  `launch_settings.json`, `bots.json`, `schedule.json`, `boards/<workspace_id>.json`) passano da `store/`
-  (busta `{schema_version, data}`, migrazioni, backup datati, avvisi). Fanno eccezione `session.json` e
-  `scrollback/<tab_id>.txt` (blob del frontend, `session.rs`) e gli archivi dei task conclusi
-   (`boards/archive/<workspace_id>.jsonl`, una riga per task), scritti con `write_atomic` / in coda al file.
+  `launch_settings.json`, `bots.json`, `notify_sounds.json`, `schedule.json`, `boards/<workspace_id>.json`) passano
+  da `store/` (busta `{schema_version, data}`, migrazioni, backup datati, avvisi). Fanno eccezione `session.json` e
+  `scrollback/<tab_id>.txt` (blob del frontend, `session.rs`), gli archivi dei task conclusi
+   (`boards/archive/<workspace_id>.jsonl`, una riga per task), scritti con `write_atomic` / in coda al file, e i WAV dei
+  suoni di notifica personalizzati (`sounds/<ding|attention>.wav`, `write_atomic_bytes`).
 - Log: **tauri-plugin-log** (file nella cartella dei log dell'app, vedi `store/` più sotto)
 - Board dei task: **React Flow** (`@xyflow/react`) + **dagre** (`@dagrejs/dagre`) per il layout a grafo
 - Contratto Rust ↔ TypeScript: **ts-rs** (vedi "Tipi TypeScript generati")
@@ -164,6 +165,7 @@ Restano confinati ai comandi Tauri e all'host reale; la logica pura non li attra
 | `session.rs` | `session.json` e `scrollback/` |
 | `schedule.rs`, `awake.rs` | fasce orarie (logica pura + `schedule.json`) e blocco dello standby |
 | `launch_settings.rs`, `bots.rs` | impostazioni globali degli avvii e dei Bot (su `store/`) |
+| `notify_sounds/` | suoni di notifica personalizzati (ding e richiamo): validazione del WAV (`wav.rs`, pura), file in `sounds/` con `write_atomic_bytes`, scelta in `notify_sounds.json` su `store/`, comandi `notify_sound*` |
 | `launch_migration/` | migrazione dei vecchi id `builtin:preset:*` verso i Bot: tabella congelata (`ids.rs`), riconciliazione pura (`reconcile.rs`), passo all'avvio (`mod.rs`) |
 | `project.rs`, `project/` | Progetto (spento di default, `project_enabled` per workspace): roadmap di milestone, obiettivi, backlog, decisioni e storia sopra la coda dei task, senza toccarne l'esecuzione; proposte di modifica approvate dall'utente, una sola funzione pura che applica le operazioni (`apply_ops`), `projects/<workspace_id>.json` su `store/`, comandi `project_*` ed evento `project-update`; modello e regole in [PROJECT.MD](PROJECT.MD) |
 | `attachments/` | i file allegati a una sessione: salvataggio, elenco e pulizia, in una cartella dei dati dell'app e mai nella repository dell'utente. Estratto nella 0.32 dagli allegati dell'Agents HUB, che non c'è più |
@@ -181,7 +183,7 @@ Restano confinati ai comandi Tauri e all'host reale; la logica pura non li attra
    `AutomationState`).
 2. `setup`, in quest'ordine: `store::install_emitter` (da qui un avviso dello store diventa un evento
    `store-warning`), `store::legacy::migrate_legacy_data` (copia dei vecchi identifier), caricamento di
-   `workspaces.json`, `launch_settings.json`, `bots.json`, la pulizia dei dati dell'Agents HUB e dei connettori lasciati
+   `workspaces.json`, `launch_settings.json`, `notify_sounds.json`, `bots.json`, la pulizia dei dati dell'Agents HUB e dei connettori lasciati
    dalla 0.31 (vedi "Dati dell'Agents HUB e dei connettori" in `store/`), `launch_migration::reconcile_at_startup`
    (dopo workspace, impostazioni degli avvii e bot:
    crea una volta sola, in modo idempotente, il “Bot derivato” `<bot>-<agente>` a cui punta un avvio predefinito
@@ -1110,7 +1112,7 @@ finche' c'e' un task `running` in un workspace non archiviato. Comandi: `schedul
 ### `store/` — persistenza JSON comune
 
 Componente unico per tutti i file strutturati dell'app: `workspaces.json`, `launch_settings.json`,
-`bots.json`, `schedule.json`, una board per workspace (`boards/<workspace_id>.json`) e il Progetto di un workspace
+`bots.json`, `notify_sounds.json`, `schedule.json`, una board per workspace (`boards/<workspace_id>.json`) e il Progetto di un workspace
 (`projects/<workspace_id>.json`, solo se il Progetto e' stato acceso e modificato). Un file e'
 descritto da un `JsonFile<T>` statico (nome + catena di migrazioni, e opzionalmente
 `.validated(check)` per il controllo semantico e `.decoded_with(f)` per leggere un elenco voce per
@@ -1149,7 +1151,8 @@ testo in memoria, senza I/O. `JsonStore<T>` tiene il dato in memoria come stato 
   notifica appena viene prodotto.
 - **`write_atomic`**: file temporaneo unico, `write_all` + `sync_all`, poi rename; il
   temporaneo e' rimosso se qualcosa fallisce. Su Windows il rename riprova fino a 5 volte con
-  pausa crescente (antivirus/indicizzatore possono bloccare il file per qualche ms).
+  pausa crescente (antivirus/indicizzatore possono bloccare il file per qualche ms). `write_atomic_bytes` fa lo stesso
+  con dei byte qualsiasi e un temporaneo nascosto accanto al file (editor della tab File, WAV di `notify_sounds/`).
 - **Log**: `logging.rs` configura `tauri-plugin-log`, registrato per primo. File
   `cli-companion.log` nella cartella dei log dell'app (`LogDir`), rotazione a 1 MB con 5 file
   conservati; livello `Info` in release e `Debug` in debug (che scrive anche su stdout).
@@ -1283,6 +1286,44 @@ Telegram) non ci sono più: i loro documenti di progetto sono in [archivio/HUB.M
 - `updater.rs`: solo `--check-update` da riga di comando; l'aggiornamento vero lo fa la GUI con `tauri-plugin-updater`
   (vedi [UPDATER.MD](UPDATER.MD)).
 - `logging.rs`: vedi "`store/`", voce Log.
+
+### `notify_sounds/` — suoni di notifica personalizzati
+
+Impostazione globale dell'app (non per workspace): il ding di fine lavoro e il richiamo "serve una risposta" si
+sostituiscono, ciascuno per conto suo, con un suono dell'utente di al massimo 8 secondi (App › Generale › Suoni).
+
+- **Formato unico salvato: WAV PCM.** Il frontend decodifica il file scelto o la registrazione, controlla la durata
+  e lo codifica in WAV PCM 16 bit mono a 44,1 kHz (`src/lib/soundClip.ts`); il backend non si fida e ricontrolla i byte
+  in `wav.rs` (puro): intestazione RIFF/WAVE, chunk `fmt ` PCM intero coerente (1-2 canali, 8-96 kHz, 8/16/24/32 bit,
+  `block_align` e `byte_rate` consistenti), chunk `data` completo e non vuoto, durata dall'intestazione al più 8 s
+  (+50 ms di tolleranza) e dimensione al più 1 MiB. Lo stesso controllo vale per il comando chiamato direttamente e
+  per il file riletto dal disco.
+- **Su disco**: `<data_dir>/sounds/<ding|attention>.wav` con `store::write_atomic_bytes`; quale suono è personalizzato,
+  e quanto dura, in `notify_sounds.json` (`NotifySounds`, busta di `store`). Il file si scrive dentro `JsonStore::update`
+  (modifiche serializzate) e prima delle impostazioni, così un WAV rifiutato o un errore di scrittura lasciano il suono
+  precedente. "Ripristina predefinito" cancella il file (già assente va bene) e azzera l'impostazione.
+- **Comandi** (`commands.rs`, tutti in `crate::blocking`): `notify_sounds_get` (i suoni utilizzabili: un file mancante
+  o non valido vale come predefinito, con un avviso nel log, senza toccare le impostazioni), `notify_sound_set` (corpo
+  raw = il WAV, suono nell'header `x-notify-sound-kind`; oltre 1 MiB rifiutato prima di copiarlo),
+  `notify_sound_reset`, `notify_sound_read` (i byte, come `tauri::ipc::Response`, ricontrollati).
+- **Riproduzione** (frontend): all'avvio `app/actions/notifySounds.ts` (da `useInitialData`) legge i suoni, decodifica i
+  WAV personalizzati con un `OfflineAudioContext` e li registra in `lib/notifySound.ts` (`setCustomSound`).
+  `playDing`/`playAttention` scelgono con `pickSound` (puro) il buffer personalizzato o la sequenza sintetizzata di
+  sempre: valgono per gli eventi degli agenti e per la prova delle notifiche (evento `test`, Agenti › Avanzate), gli
+  unici punti che suonano. Un salvataggio o un ripristino aggiornano subito il buffer; un file illeggibile fa suonare il
+  predefinito (`ignoreError`). Senza suoni personalizzati non cambia nulla.
+- **Interfaccia** (`components/settings/NotifySoundsSection.tsx`, una riga `NotifySoundRow.tsx` per suono, stato in
+  `stores/notifySounds.ts`): Ascolta, Scegli un file…, Registra, Ripristina predefinito. Come ogni scelta delle
+  Impostazioni, un file scelto si salva subito; una registrazione invece si ascolta e si conferma ("Usa questa
+  registrazione"), perché nessuno l'ha ancora sentita. Salvataggi e ripristini passano da `trackSave` (in coda fra loro):
+  l'esito è la conferma unica "Salvato" in cima alla pagina. Accanto ai controlli restano solo i motivi per cui un file o
+  una registrazione non diventano un suono (formato illeggibile, oltre 8 s, file oltre 20 MB, microfono).
+- **Registrazione** (`app/actions/soundRecording.ts`): `getUserMedia({ audio: true })` + `MediaRecorder`, una alla
+  volta, stop automatico a 8 s (e taglio a 8 s dei campioni), anteprima prima della conferma. Il microfono si
+  rilascia alla fine, a un errore, lasciando la pagina o chiudendo le Impostazioni e a `pagehide`. Nessuna
+  configurazione nell'app: Tauri non registra un gestore dei permessi, quindi la richiesta la gestisce la webview
+  (WebView2 su Windows, WebKitGTK su Linux). Con il permesso negato o senza microfono compare il motivo e la scelta di un
+  file resta disponibile.
 
 ### `lib.rs`
 
@@ -1460,15 +1501,16 @@ src/
   backslash → slash, `\\wsl.localhost\<distro>\...` → percorso Linux e distro selezionata, `C:\...` → `/mnt/c/...`.
 - `components/SettingsDialog.tsx`: un dialogo con l'interruttore App · Workspace e le pagine dell'ambito scelto
   (definite in `lib/settingsPages.ts`, testato da `tests/settings-pages.test.mjs`). Pagina e workspace richiesti stanno
-  in `uiStore.settings` (`openSettings(tab, workspaceId)`). App: Generale (avvio predefinito, notifiche con prova, limiti
-  di utilizzo), Agenti (`settings/IntegrationsPage.tsx`: un riquadro per agente con attivo, predefinito e, per ambiente,
-  Installa/Aggiorna; sotto "Avanzate" Headroom), Ruoli (`settings/bots/`), Orari, Workspace (anche gli archiviati),
+  in `uiStore.settings` (`openSettings(tab, workspaceId)`). App: Generale (avvio predefinito, limiti di utilizzo, suoni
+  delle notifiche: vedi "`notify_sounds/`"), Agenti (`settings/IntegrationsPage.tsx`: un riquadro per agente con attivo,
+  predefinito e, per ambiente, Installa/Aggiorna; sotto "Avanzate" Headroom e la prova delle notifiche), Ruoli (`settings/bots/`), Orari, Workspace (anche gli archiviati),
   Aggiornamenti. Workspace: Generale (nome, cartella, shell, archivia, rimuovi), Sessioni, Automazione, Consegna (con il
   Piano), Repository. Salvataggio unico: ogni modifica si salva da sola (interruttori e scelte al cambio, campi di testo
   all'uscita dal campo con `settings/SaveFields.tsx`) e passa da `trackSave` (`app/actions/settingsSave.ts`, stato in
   `stores/settingsSave.ts`, regole in `lib/settingsSave.ts`, test `tests/settings-save.test.mjs`): una sola conferma
   "Salvato" (`settings/SaveStatus.tsx`) in cima alla pagina, che mostra anche l'errore. Nessuna pagina ha un bottone
-  Salva; gli interruttori sono `ui/switch.tsx`.
+  Salva (l'unica conferma esplicita è "Usa questa registrazione" di un suono registrato dal microfono, da ascoltare
+  prima); gli interruttori sono `ui/switch.tsx`.
 - `lib/agents.ts`: logica pura zero-dep (etichette degli env, macchina a
   stati dell'agente per tab, testi delle notifiche), testata da
   `tests/agents.test.mjs`; `lib/integrations.ts` (etichette dei contratti, stato e azioni per env,
@@ -1477,7 +1519,8 @@ src/
   -> running; `finished` -> ✓; `needs-input` -> ❗; qualsiasi input lo toglie. Per
   i tab agente sostituisce il pallino busy/idle. Gli eventi con `tab_id` senza
   tab sono ignorati (tranne `test`: solo suono). Suoni in `notifySound.ts`
-  (`playDing`, `playAttention`); a finestra senza focus anche una notifica di
+  (`playDing`, `playAttention`: il suono personalizzato se c'è, vedi "`notify_sounds/`", altrimenti la sequenza
+  sintetizzata); a finestra senza focus anche una notifica di
   sistema (`systemNotify.ts`, `tauri-plugin-notification`).
 - **Sessioni automatiche** (`lib/automation.ts`, zero-dep, `tests/automation.test.mjs`):
   etichette/colori di stato, tooltip, filtro dei tab automatici. `app/events.ts` gestisce

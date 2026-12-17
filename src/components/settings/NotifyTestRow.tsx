@@ -27,7 +27,7 @@ export default function NotifyTestRow() {
   return (
     <SettingRow
       title="Notifiche"
-      help="Quando un agente ha finito o aspetta te e la finestra non è in primo piano. Prova: invia una notifica di prova da ogni agente."
+      help="Quando un agente ha finito o aspetta te e la finestra non è in primo piano. Prova: invia una notifica di prova da ogni agente e suona il suono di fine lavoro (si cambia in Generale › Suoni)."
     >
       <Button size="sm" variant="outline" disabled={testing} onClick={() => void test()}>
         {testing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}

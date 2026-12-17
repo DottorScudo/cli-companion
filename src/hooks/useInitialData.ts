@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { loadHeadroomSettings } from "../app/actions/headroom";
+import { loadNotifySounds } from "../app/actions/notifySounds";
 import { api } from "../lib/tauri";
 import { ignoreError, report } from "../lib/errors";
 import { configStore } from "../stores/config";
@@ -8,7 +9,7 @@ import { workspacesStore } from "../stores/workspaces";
 
 /**
  * Dati letti una volta all'avvio e scritti negli archivi: workspace, profili
- * degli agenti, impostazioni degli avvii e versione dell'app.
+ * degli agenti, impostazioni degli avvii, suoni di notifica e versione dell'app.
  */
 export function useInitialData(): void {
   useEffect(() => {
@@ -39,6 +40,11 @@ export function useInitialData(): void {
   // Headroom: interruttore e porta (la dashboard sta nel piede della sidebar).
   useEffect(() => {
     void loadHeadroomSettings();
+  }, []);
+
+  // Suoni di notifica personalizzati: pronti prima della prima notifica.
+  useEffect(() => {
+    void loadNotifySounds();
   }, []);
 
   // Versione dell'app (footer della sidebar).

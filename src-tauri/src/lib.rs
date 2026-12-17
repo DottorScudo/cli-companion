@@ -15,6 +15,7 @@ mod legacy_cleanup;
 mod logging;
 pub mod mcp;
 mod net;
+mod notify_sounds;
 mod platform;
 mod project;
 mod pty;
@@ -65,6 +66,7 @@ pub fn run() {
         .manage(PtyState::default())
         .manage(chat::ChatHub::default())
         .manage(launch_settings::new_store())
+        .manage(notify_sounds::new_store())
         .manage(bots::new_store())
         .manage(project::ProjectState::default())
         .manage(project::ProjectTasks::default())
@@ -79,6 +81,7 @@ pub fn run() {
             headroom::start_if_auto();
             startup::timed("workspaces loaded", || workspaces::load_from_disk(app));
             startup::timed("launch settings loaded", || launch_settings::load_from_disk(app));
+            startup::timed("notify sounds loaded", || notify_sounds::load_from_disk(app));
             startup::timed("bots loaded", || bots::load_from_disk(app));
             startup::timed("default launches reconciled", || launch_migration::reconcile_at_startup(app));
             attachments::app::purge_staging_in_background(app.handle());
@@ -118,6 +121,10 @@ pub fn run() {
             launch_settings::get_launch_settings,
             launch_settings::set_global_default_launch,
             launch_settings::set_show_usage,
+            notify_sounds::commands::notify_sounds_get,
+            notify_sounds::commands::notify_sound_set,
+            notify_sounds::commands::notify_sound_reset,
+            notify_sounds::commands::notify_sound_read,
             bots::get_bot_settings,
             bots::commands::list_agent_bots,
             bots::commands::create_agent_bot,

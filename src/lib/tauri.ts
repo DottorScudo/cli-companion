@@ -54,6 +54,8 @@ import type { IntegrationInfo } from "../bindings/IntegrationInfo.ts";
 import type { IntegrationsState } from "../bindings/IntegrationsState.ts";
 import type { IpcStatus } from "../bindings/IpcStatus.ts";
 import type { LaunchSettings } from "../bindings/LaunchSettings.ts";
+import type { NotifySoundKind } from "../bindings/NotifySoundKind.ts";
+import type { NotifySounds } from "../bindings/NotifySounds.ts";
 import type { OutdatedPlugin } from "../bindings/OutdatedPlugin.ts";
 import type { PermissionMode } from "../bindings/PermissionMode.ts";
 import type { PluginUpdateResult } from "../bindings/PluginUpdateResult.ts";
@@ -99,6 +101,8 @@ export type {
   IntegrationInfo,
   IntegrationsState,
   NoticeLevel,
+  NotifySoundKind,
+  NotifySounds,
   OutdatedPlugin,
   PermissionDecision,
   PermissionState,
@@ -129,6 +133,9 @@ export interface NewWorkspace {
   distro?: string;
   shell?: string;
 }
+
+/** Header con il suono di `notify_sound_set` (`SOUND_KIND_HEADER` in `notify_sounds/commands.rs`). */
+const NOTIFY_SOUND_KIND_HEADER = "x-notify-sound-kind";
 
 export const api = {
   listWorkspaces: () => invoke<Workspace[]>("list_workspaces"),
@@ -340,6 +347,19 @@ export const api = {
     invoke<void>("show_agent_notification", { tabId, title, body }),
 
   setShowUsage: (enabled: boolean) => invoke<LaunchSettings>("set_show_usage", { enabled }),
+
+  /** Suoni di notifica personalizzati utilizzabili (file presente e valido). */
+  notifySoundsGet: () => invoke<NotifySounds>("notify_sounds_get"),
+
+  /** Salva un suono personalizzato: WAV PCM di al massimo 8 secondi (il backend lo ricontrolla). */
+  notifySoundSet: (kind: NotifySoundKind, wav: Uint8Array) =>
+    invoke<NotifySounds>("notify_sound_set", wav, { headers: { [NOTIFY_SOUND_KIND_HEADER]: kind } }),
+
+  /** Torna al suono predefinito e cancella il file personalizzato. */
+  notifySoundReset: (kind: NotifySoundKind) => invoke<NotifySounds>("notify_sound_reset", { kind }),
+
+  /** I byte del WAV personalizzato di un suono. */
+  notifySoundRead: (kind: NotifySoundKind) => invoke<ArrayBuffer>("notify_sound_read", { kind }),
 
   getBotSettings: () => invoke<BotSettings>("get_bot_settings"),
 
