@@ -3,6 +3,7 @@
 //! - `model`: il workspace e i suoi avvii; `worker_settings`: le impostazioni dei
 //!   worker, per agente dove dipendono dall'agente;
 //! - `delivery`, `repo_config`, `e2e`: configurazione di consegna e dei repository;
+//! - `defaults`: predefiniti dell'app copiati nei workspace appena aggiunti;
 //! - `validate`: validazione dei valori (errori tipizzati, vedi `crate::validate`);
 //! - `store`, `migrations`: stato in memoria e persistenza su `workspaces.json`;
 //! - `commands`, `launches`, `explorer`: comandi Tauri;
@@ -12,6 +13,7 @@
 //! - `target`: dove girano i comandi del workspace.
 
 mod commands;
+mod defaults;
 mod delivery;
 mod e2e;
 mod explorer;
@@ -28,6 +30,7 @@ mod validate;
 mod worker_settings;
 
 pub use commands::*;
+pub use defaults::*;
 pub use delivery::{Delivery, DeliveryMode, MergeMethod};
 pub use e2e::{E2eConfig, MAX_E2E_TIMEOUT_MIN, MIN_E2E_TIMEOUT_MIN};
 pub use explorer::*;

@@ -69,6 +69,7 @@ import type { StoreWarning } from "../bindings/StoreWarning.ts";
 import type { TargetKind } from "../bindings/TargetKind.ts";
 import type { UsageLimitsReply } from "../bindings/UsageLimitsReply.ts";
 import type { Workspace } from "../bindings/Workspace.ts";
+import type { WorkspaceDefaults } from "../bindings/WorkspaceDefaults.ts";
 import type { BoardView, E2eRun, NewTaskSpec, TaskAction, TaskNotifyEvent, TaskPatch } from "./board.ts";
 import type { ChosenLocation } from "./workspaceLocation.ts";
 
@@ -112,6 +113,7 @@ export type {
   TurnOutcome,
   UsageLimitsReply,
   Workspace,
+  WorkspaceDefaults,
 };
 export type { DeliveryMode } from "../bindings/DeliveryMode.ts";
 // fase 4a: chat
@@ -212,6 +214,11 @@ export const api = {
   /** Prepara l'ambiente Headroom di un tab con avvio integrato (anche al ripristino); restituisce l'avviso, se c'è. */
   headroomStageEnv: (workspaceId: string, agentId: string, tabId: string) =>
     invoke<string | null>("headroom_stage_env", { workspaceId, agentId, tabId }),
+
+  getWorkspaceDefaults: () => invoke<WorkspaceDefaults>("get_workspace_defaults"),
+  setDefaultWorkerPermission: (mode: PermissionMode) =>
+    invoke<WorkspaceDefaults>("set_default_worker_permission", { mode }),
+  setDefaultDelivery: (delivery: Delivery) => invoke<WorkspaceDefaults>("set_default_delivery", { delivery }),
 
   getLaunchSettings: () => invoke<LaunchSettings>("get_launch_settings"),
 

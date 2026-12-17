@@ -16,6 +16,9 @@ export const workspaceSaveKey = (workspaceId: string): string => `workspace:${wo
 /** Chiave di coda dei salvataggi dei ruoli. */
 export const BOTS_SAVE_KEY = "bots";
 
+/** Chiave di coda dei salvataggi dei predefiniti dei nuovi workspace. */
+export const WORKSPACE_DEFAULTS_SAVE_KEY = "workspace-defaults";
+
 /**
  * Esegue un salvataggio e ne mostra l'esito nella conferma unica ("Salvato" per un attimo, o l'errore).
  * Torna `true` se è riuscito. Con `queueKey` i salvataggi con la stessa chiave girano uno dopo l'altro e `op` parte

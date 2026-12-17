@@ -35,7 +35,11 @@ const APP_PAGES: readonly PageInfo[] = [
     label: "Orari",
     description: "Quando le code possono avviare nuovi task. Vale per tutti i workspace, ognuno può ignorarle.",
   },
-  { id: "workspaces", label: "Workspace", description: "Tutti i workspace, anche quelli archiviati." },
+  {
+    id: "workspaces",
+    label: "Workspace",
+    description: "Tutti i workspace, anche quelli archiviati, e come nascono quelli nuovi.",
+  },
   { id: "updates", label: "Aggiornamenti", description: "Versione dell'app e plugin degli agenti." },
 ];
 
